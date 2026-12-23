@@ -3,6 +3,7 @@ const path = require('path');
 const { shell } = require('electron');
 const projects = require('../projects');
 const memoire = require('../memoire');
+const souvenirs = require('../souvenirs');
 const { tagOf } = require('../app-helpers');
 
 function register(ctx) {
@@ -26,6 +27,10 @@ function register(ctx) {
       };
     }));
   });
+  ctx.handle('memoire:lire', (id) => memoire.page(project(id)));
+  ctx.handle('memoire:chercher', (id, mots) => souvenirs.search(project(id).dir, String(mots || '').slice(0, 300), { max: 20 }).map(({ from, text }) => ({ from, text })));
+  ctx.handle('memoire:regle', (id, texte) => { const p = project(id); memoire.retenir(p, { quoi: texte, genre: 'regle' }); memoire.refresh(p, ctx.equipe.board(id).agents); return memoire.page(p); });
+  ctx.handle('memoire:oublier', (id, texte) => { const p = project(id); memoire.oublierRegle(p, String(texte)); memoire.refresh(p, ctx.equipe.board(id).agents); return memoire.page(p); });
   ctx.handle('graphe:dossier', (id) => shell.openPath(path.join(project(id).dir, memoire.DIR)));
 }
 

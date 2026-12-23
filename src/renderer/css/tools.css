@@ -51,3 +51,12 @@
 .git-box .btn.primary { flex: none; }
 .git-link .row { margin-top: 8px; }
 .git-bad { color: var(--red); }
+.memory-head { margin-top: 30px; }
+.memory-add { flex: 1; }
+.memory-rule, .memory-item { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.memory-rules { margin-bottom: 10px; }
+.memory-text { flex: 1; min-width: 0; }
+.memory-item, .memory-text { overflow-wrap: anywhere; }
+.memory-item p { margin: 4px 0; }
+.memory-note { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.memory-note:hover { background: var(--panel-2); }

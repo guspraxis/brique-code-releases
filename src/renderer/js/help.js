@@ -7,7 +7,7 @@ import { state, update } from './store.js';
 const GLOSSARY = [
   ['Agent', 'Une IA (Claude Code, Codex, Antigravity…) qui travaille dans ton projet. Le chef ★ répartit le travail, les aides font chacune une partie.'],
   ['Essaim', 'L’onglet où tu vois tous tes agents travailler côte à côte.'],
-  ['Mémoire commune', 'Le dossier memoire-ia : le plan, les décisions et une petite fiche par partie. Toutes tes IA y lisent et y écrivent en direct.'],
+  ['Mémoire commune', 'Projet › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
   ['MCP', 'Le « câble » qui laisse tes agents parler à Brique : savoir qui fait quoi, te poser une question.'],
   ['Tokens', 'Les morceaux de texte que l’IA lit et écrit. Plus une conversation est longue, plus chaque action en use.'],

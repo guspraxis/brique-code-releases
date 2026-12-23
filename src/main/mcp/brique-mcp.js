@@ -38,6 +38,22 @@ const TOOLS = [
     },
   },
   {
+    name: 'memoire',
+    description: 'La mémoire commune de toutes les IA du projet. "chercher" : fiches, décisions, pièges et demandes déjà faites, par mots (à faire avant de chercher longtemps ou de refaire un choix). "retenir" : une phrase utile aux prochaines IA (un choix et sa raison, un piège et sa solution). genre "regle" : seulement ce que la personne veut toujours ou jamais, quand elle vient de le dire.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['chercher', 'retenir'] },
+        quoi: { type: 'string', description: 'Les mots cherchés, ou la phrase à retenir (300 lettres au plus).' },
+        genre: { type: 'string', enum: ['info', 'decision', 'piege', 'regle'] },
+        fiche: { type: 'string', description: 'La partie du projet, comme « connexion ». Vide : Brique choisit.' },
+        fichiers: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['action', 'quoi'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'presenter',
     description: 'Pose une question à la personne et attends sa réponse, avec des images si besoin. Elle répond Accepter ou Refaire ; avec "choisir", elle choisit un des éléments. Seulement quand son goût compte. Sans réponse, continue puis rappelle avec "suite".',
     inputSchema: {
@@ -124,7 +140,7 @@ async function handle(msg) {
         protocolVersion: params?.protocolVersion || '2025-06-18',
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'Brique', version: VERSION },
-        instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. presenter pose une question à la personne.',
+        instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. memoire "chercher" et "retenir" : ce que les IA savent déjà du projet. presenter pose une question à la personne.',
       } });
     } else if (method === 'tools/list') {
       send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });

@@ -1,0 +1,64 @@
+// « Mémoire »: the person's rules, what was done, the notes, and a search in all of it.
+import { h, icon, clear, toast, whileShown } from './ui.js';
+import { state } from './store.js';
+import { openInFiles } from './files.js';
+
+const FROM = { fait: 'Déjà fait', archive: 'Ancienne note' };
+const when = (at) => new Date(at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+export function renderMemory(root) {
+  const pid = state.project.id;
+  let last = '';
+  const rules = h('div', { class: 'memory-rules' });
+  const found = h('div', { class: 'memory-found' });
+  const done = h('div');
+  const notes = h('div');
+  const add = h('input', { class: 'input memory-add', maxlength: '300', placeholder: 'Exemple : toujours des boutons verts, jamais de tableau' });
+  const search = h('input', { class: 'input memory-search', placeholder: 'Chercher dans la mémoire' });
+
+  function show(page) {
+    const now = JSON.stringify(page);
+    if (now === last) return;
+    last = now;
+    rules.replaceChildren(...(page.regles.length ? page.regles.map((r) => h('div', { class: 'row memory-rule' }, h('span', { class: 'memory-text' }, r),
+      h('button', { class: 'icon-btn', title: 'Enlever cette règle', onclick: () => change(window.brique.memoire.forget(pid, r)) }, '×')))
+      : [h('p', { class: 'faint' }, 'Aucune règle. Écris ce que tes IA doivent toujours faire, ou jamais.')]));
+    done.replaceChildren(...(page.faites.length ? page.faites.map((e) => h('div', { class: 'memory-item' },
+      h('small', { class: 'faint' }, `${when(e.at)} · ${e.agent}`), h('div', {}, e.request), e.fait ? h('p', { class: 'faint' }, e.fait) : null,
+      e.fichiers.length ? h('small', { class: 'faint' }, e.fichiers.join(', ')) : null))
+      : [h('p', { class: 'faint' }, 'Rien encore. Brique note ici chaque demande terminée, tout seul.')]));
+    notes.replaceChildren(...(page.fiches.length ? page.fiches.map((n) => h('button', { class: 'memory-note', onclick: () => openInFiles(`memoire-ia/${n.name}.md`) }, h('b', {}, n.title), h('span', { class: 'faint' }, n.said)))
+      : [h('p', { class: 'faint' }, 'Aucune fiche. Les IA en écrivent une par partie du projet.')]));
+  }
+  const change = (promise) => promise.then((page) => { show(page); return true; }).catch((err) => { toast(err.message, 'error'); return false; });
+  const read = () => window.brique.memoire.read(pid).then(show).catch((err) => toast(err.message, 'error'));
+  async function addRule() {
+    const text = add.value.trim();
+    if (text && await change(window.brique.memoire.rule(pid, text))) add.value = '';
+  }
+
+  let timer = null;
+  let turn = 0;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const mine = ++turn;
+      const words = search.value.trim();
+      const hits = words ? await window.brique.memoire.search(pid, words).catch(() => []) : [];
+      if (mine !== turn) return;
+      found.replaceChildren(...hits.map((x) => h('div', { class: 'memory-item' }, h('small', { class: 'faint' }, FROM[x.from] || x.from), h('div', {}, x.text))),
+        ...(words && !hits.length ? [h('p', { class: 'faint' }, 'Rien trouvé.')] : []));
+    }, 200);
+  });
+  add.addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
+
+  const part = (title, text, ...body) => [h('div', { class: 'view-head memory-head' }, h('div', {}, h('h2', {}, title), h('p', {}, text))), ...body];
+  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap memory', style: { maxWidth: '980px' } },
+    search, found,
+    ...part('Tes règles', 'Données à toutes tes IA, dans ce projet.', rules, h('div', { class: 'row' }, add, h('button', { class: 'btn primary memory-save', onclick: addRule }, icon('plus'), 'Ajouter'))),
+    ...part('Fiches', 'Ce que les IA savent de chaque partie. Clique pour lire ou corriger.', notes),
+    ...part('Déjà fait', 'Noté par Brique. Une IA retrouve ici ce qu’une autre a fait.', done))));
+  read();
+  const stop = whileShown(search, read, 4000);
+  return () => { clearTimeout(timer); turn += 1; stop(); };
+}

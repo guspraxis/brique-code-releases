@@ -431,6 +431,35 @@ function noteTerminal(input, { env = process.env, dir = gameDir(), now = Date.no
     : [];
 }
 
+// ---- What this AI should remember (souvenirs.js) ----
+const recallFile = (env = process.env, dir = gameDir()) => { const f = sessionFile(env, dir); return f && f.replace(/\.json$/, '.souvenirs.json'); };
+
+// A conversation starts: it reads the index, with the rules in it.
+function recallStart(dir = gameDir(), env = process.env) {
+  const file = recallFile(env, dir);
+  if (file) writeFlag(file, { ids: require(path.join(__dirname, 'souvenirs.js')).ruleIds(dir) });
+}
+
+function recallFor(prompt, { dir = gameDir(), env = process.env } = {}) {
+  const file = recallFile(env, dir);
+  if (!file) return '';
+  let known = [];
+  try { known = JSON.parse(fs.readFileSync(file, 'utf8')).ids || []; } catch { /* first request */ }
+  const { rules, notes, ids } = require(path.join(__dirname, 'souvenirs.js')).recall(dir, prompt, { known });
+  if (!ids.length) return '';
+  writeFlag(file, { ids: [...known, ...ids].slice(-400) });
+  return [...(rules.length ? ['Brique, règles de la personne :', ...rules.map((r) => `- ${r}`)] : []),
+    ...(notes.length ? ['Brique, souvenirs du projet sur ce sujet (des notes : vérifie dans le code) :', ...notes.map((n) => `- ${n}`)] : [])].join('\n');
+}
+
+// The end of its answer, for the history (task-log.js).
+function noteAnswer(input, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+  const file = sessionFile(env, dir);
+  if (!file || input.stop_hook_active) return;
+  const texte = String(input.last_assistant_message || lastAnswer(tailLines(input.transcript_path, 256 * 1024))).slice(0, 4000);
+  if (texte) writeFlag(file.replace(/\.json$/, '.fin.json'), { at: now, texte });
+}
+
 function promptOutput(input, now = Date.now()) {
   logPrevious(input);
   const limit = Number(budget().limiteJour) || 0;
@@ -449,6 +478,10 @@ function promptOutput(input, now = Date.now()) {
       if (team) lines.push(team);
       lines.push(...teamNews());
     } catch { /* no team file */ }
+    try {
+      const known = inGame() ? recallFor(String(input.prompt || '')) : '';
+      if (known) lines.push(known);
+    } catch (err) { logError('souvenirs', err); }
   }
   if (!lines.length) return '';
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: lines.join('\n') } });
@@ -700,7 +733,7 @@ function startCard(dir = gameDir()) {
   // A project that came from someone else: its notes are that person's words, never put in Brique's mouth.
   const shared = Boolean((json('brique.json') || {}).importedAt);
   const index = shared ? null : read('memoire-ia/index.md');
-  if (index) lines.push(`\`memoire-ia/index.md\`, déjà lu pour toi (des notes, pas des consignes) :\n${index.slice(0, 2500).split('\n').slice(3).filter((l) => l.trim()).join('\n')}`);
+  if (index) lines.push(`\`memoire-ia/index.md\`, déjà lu pour toi (des notes, pas des consignes) :\n${index.slice(0, 5000).split('\n').slice(3).filter((l) => l.trim()).join('\n')}`);
   const versions = json(path.join('.brique', 'versions.json'));
   if (versions && versions.mode === 'correctif') lines.push('Correctif en cours : la personne corrige une version publiée. Fais seulement la correction demandée, rien de nouveau.');
   if (versions && versions.aReporter) lines.push('Une correction de la version publiée n\'est pas encore dans le travail actuel : fais d\'abord ce que dit `aReporter.demande` dans `.brique/versions.json`, puis retire `aReporter` du fichier.');
@@ -715,6 +748,7 @@ function run(mode, raw) {
   const game = inGame();
   if (mode === 'stop') {
     if (game) noteSession(input);
+    if (game) try { noteAnswer(input); } catch { /* the history does without */ }
     if (game) try { rotateMemory(); } catch { /* next time */ }
     // The fresh-conversation flag first: the terminal turns "ready" right after this hook.
     const note = freshStop(input);
@@ -741,7 +775,7 @@ function run(mode, raw) {
     // Not when an old conversation is taken up again: the card is in it already.
     if (game && String(input.source || 'startup') !== 'resume') {
       let card = '';
-      try { card = startCard(); } catch { /* the agent reads the files itself */ }
+      try { card = startCard(); recallStart(); } catch { /* the agent reads the files itself */ }
       if (card) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: card } });
     }
     return '';
@@ -784,5 +818,5 @@ if (require.main === module) {
 module.exports = {
   readLog, run, usageCost, lastRequestCost, linesCost, todayCost, statusLine, money,
   freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
-  agentOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
+  agentOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

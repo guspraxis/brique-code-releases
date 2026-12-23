@@ -36,9 +36,11 @@ ${sharedRules(project)}${commandLines(project.commands)}
 Toutes les IA du projet y lisent et y écrivent en direct.
 
 - Au début, lis seulement \`index.md\` (sauf si Brique te l'a déjà donné), puis la fiche de la partie que tu vas toucher.
+- Outil \`memoire\` du serveur MCP \`Brique\` : \`chercher\` avant de refaire un choix ou de fouiller longtemps ; \`retenir\` dès que
+  tu apprends quelque chose d'utile aux autres (un choix et sa raison, un piège et sa solution), sans attendre la fin.
+- La personne dit « toujours », « jamais » ou te corrige : \`retenir\` avec le genre \`regle\`. Les règles de l'index se suivent.
 - Qui utilise un fichier : cherche son nom dans \`carte.md\`, sans la lire en entier.
-- À la fin, si ça sert à la suite : 1 à 4 lignes dans la fiche de la partie, une décision qui touche tout le projet
-  dans \`decisions.md\`.
+- Brique note seul chaque demande faite : n'écris pas de journal.
 - Une fiche par partie (\`connexion.md\`), 15 lignes au plus : \`# Titre\`, une phrase qui dit à quoi ça sert,
   \`Fichiers : src/a.js, src/b/\`, les choix faits, et les fiches liées : \`[[panier]]\`. Corrige ce qui est devenu faux.
 

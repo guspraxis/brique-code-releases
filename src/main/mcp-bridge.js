@@ -1,5 +1,5 @@
 // MCP Brique: the tools every agent gets from the app (mcp/brique-mcp.js forwards each call here, on 127.0.0.1 with a
-// secret token). etat: the project and its agents; equipe: who does what (equipe.js); presenter: ask the person
+// secret token). etat: the project and its agents; equipe: who does what (equipe.js); memoire: what the AIs know (souvenirs.js); presenter: ask the person
 // (asks.js); github: send the project (github.js); aide: how the app works (aide.js).
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +9,8 @@ const { answerText } = require('./asks');
 const aide = require('./aide');
 const depot = require('./depot');
 const { lineOf } = require('./equipe');
+const memoire = require('./memoire');
+const souvenirs = require('./souvenirs');
 
 const ASK_MAX_S = 160; // Claude Code gives a tool 3 minutes
 const MAX_BODY = 4 * 1024 * 1024;
@@ -19,8 +21,8 @@ class McpBridge {
   // file: where the port and token are written. notify(ask, project): the desktop notification.
   // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
   // agentIn(project, folder): the tag of the AI that works alone in that folder.
-  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, file, log = null }) {
-    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, file, log });
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, said = null, onMemory = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
     this.githubWait = 150 * 1000;
     this.server = null;
@@ -100,6 +102,7 @@ class McpBridge {
       const res = await this.equipeTool(project, args, tag, agent);
       return text(res.text, !res.ok);
     }
+    if (tool === 'memoire') return text(this.memoireTool(project, args));
     if (tool === 'presenter') {
       const res = await this.presenter(project, args, agent, tag);
       return text(res.text, !res.ok);
@@ -110,6 +113,16 @@ class McpBridge {
     }
     if (tool === 'aide') return text(aide.aideText(args.question));
     throw new Error(`Outil inconnu : ${tool}`);
+  }
+
+  memoireTool(project, args = {}) {
+    if (args.action === 'retenir') {
+      const { fiche, deja } = memoire.retenir(project, args);
+      this.onMemory?.(project);
+      return deja ? `Déjà noté dans ${fiche}.md.` : `Noté dans memoire-ia/${fiche}.md : toutes les IA l’auront.`;
+    }
+    const hits = souvenirs.search(project.dir, args.quoi, { max: 8 });
+    return hits.length ? `Des notes, à vérifier dans le code :\n${hits.map((it) => `- ${souvenirs.told(it, 400)}`).join('\n')}` : 'Rien là-dessus dans la mémoire. Si tu trouves la réponse et qu’elle resservira, note-la avec "retenir".';
   }
 
   // --- equipe: who does what among the project's agents (equipe.js), in the shared plan ---
@@ -130,6 +143,7 @@ class McpBridge {
       }
       if (args.action === 'finir') {
         const done = equipe.finir(project.id, tag, { note: args.quoi });
+        this.said?.(project, tag, args.quoi);
         if (!done) return { ok: true, text: 'Tu n’avais rien pris : rien à finir.' };
         return { ok: true, text: done.attend ? `« ${done.part.quoi} » : noté prêt. Brique le cochera quand ton travail sera dans le projet.` : `« ${done.part.quoi} » : coché dans le plan.` };
       }

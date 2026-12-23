@@ -53,9 +53,13 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   plus ». Tu peux modifier le plan quand tu veux.
 - **Entre elles** : les IA peuvent s'envoyer de courts messages et se demander un avis. Elles ne reçoivent d'ordres que de
   toi.
-- **Mémoire commune** : le dossier `memoire-ia` du projet, le même pour toutes les IA, en direct. Le plan, les décisions
-  et une petite fiche par partie. Une IA lit seulement le sommaire, puis la fiche dont elle a besoin : ça use peu de
-  tokens. Tu peux l'ouvrir et l'écrire toi-même dans Fichiers, ou l'ouvrir dans Obsidian.
+- **Mémoire commune** (Projet › Mémoire) : la même pour toutes les IA, en direct.
+  - **Tes règles** : ce que tes IA doivent toujours faire, ou jamais. Écris-les là, ou dis-le à une IA : elle la note.
+  - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger.
+  - **Déjà fait** : Brique note tout seul chaque demande finie, son résultat et les fichiers changés.
+  - À chaque demande, Brique rappelle à l'IA les 2 ou 3 notes qui parlent du sujet, une seule fois : ça use peu de
+    tokens. Une demande tapée directement dans le terminal de Codex, Antigravity, Gemini ou OpenCode n'a pas ce rappel.
+  - Les fiches sont dans le dossier `memoire-ia`, qui s'ouvre aussi dans Obsidian.
 - **Limite d'abonnement** : quand une IA l'atteint, elle se met en pause et reprend toute seule à la remise à zéro
   (laisse Brique ouvert). « Passer à… » donne la suite tout de suite à une autre IA, avec un court résumé. Pour que ce
   soit automatique : Comptes IA, « Passer la suite à une autre IA ». Les jauges de Claude et Codex sont au même endroit.

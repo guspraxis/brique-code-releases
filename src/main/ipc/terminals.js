@@ -57,13 +57,13 @@ async function typeRequest(ctx, id, text, { quiet = false, stillOk = null } = {}
   if (stillOk && !stillOk()) return 'plus-tard';
   const task = quiet ? { id: taskId(id, { byBrique: true }), snapshot: null } : null;
   ctx.taskLog.noteRequest(id, shown, task);
-  return typeNow(ctx, id, quiet ? text : `${text}${teamNews(ctx, meta)}`);
+  return typeNow(ctx, id, quiet ? text : `${text}${teamNews(ctx, meta, text)}`);
 }
 
 // Claude reads it from Brique's hooks; the other AIs at the end of the request (../equipe.js suite).
-function teamNews(ctx, meta) {
+function teamNews(ctx, meta, text) {
   if (meta?.kind !== 'agent' || meta.agentId === 'claude' || !meta.projectId) return '';
-  try { return ctx.equipe?.suite(meta.projectId, tagOf(meta)) || ''; } catch { return ''; }
+  try { return ctx.equipe?.suite(meta.projectId, tagOf(meta), text) || ''; } catch { return ''; }
 }
 
 // true once the line and its Enter are really typed (terminals.js typeLine), false when the agent is gone or stopped

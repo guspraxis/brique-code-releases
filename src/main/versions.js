@@ -171,6 +171,10 @@ class Versions {
     });
   }
 
+  files(project, hash) {
+    return this.serial(project, async () => (await this.run(project, ['show', '--format=', '--name-only', '-z', hash])).out.split('\0').map((f) => f.trim()).filter(Boolean));
+  }
+
   // What a version changed: the list of files and the lines (cut when long).
   changes(project, hash) {
     return this.serial(project, async () => {

@@ -142,9 +142,11 @@ const listed = (names, n = 4) => `${names.slice(0, n).join(', ')}${names.length 
 class Equipe {
   // projects: { get(id) }. team(projectId): the game's agents now [{ tag, agent, status, request, since, espace }]
   // (main.js: terminals and the task log). onChange(projectId): the board changed (main.js writes it).
-  constructor({ projects, team = () => [], now = Date.now, onChange = null } = {}) {
-    Object.assign(this, { projects, team, now, onChange });
+  // onBoard(projectId, agents): it was written.
+  constructor({ projects, team = () => [], now = Date.now, onChange = null, onBoard = null } = {}) {
+    Object.assign(this, { projects, team, now, onChange, onBoard });
     this.said = new Map(); // `${project}/${tag}` -> [{ at, texte }], what an AI sent lately
+    this.known = new Map(); // `${project}/${tag}` -> what it was reminded of (souvenirs.js)
     this.told = new Map(); // `${project}/${tag}` -> what suite() said last
   }
 
@@ -370,18 +372,30 @@ class Equipe {
   }
 
   // Added at the end of a request typed to an AI without Brique's hooks (Codex, Antigravity, Gemini, OpenCode): where
-  // to start, what the others do when it changed, and its messages. '' most of the time.
-  suite(projectId, tag) {
+  // to start, what the others do when it changed, what it should remember for this request, and its messages.
+  suite(projectId, tag, asked = '') {
     const dir = this.dir(projectId);
     if (!dir) return '';
     const id = `${projectId}/${tag}`;
-    const bits = this.told.has(id) ? [] : ['lis d’abord memoire-ia/index.md.'];
+    const first = !this.told.has(id);
+    const bits = first ? ['lis d’abord memoire-ia/index.md.'] : [];
     const others = this.board(projectId).agents.filter((x) => x.tag !== tag && x.part).map((x) => `${x.agent} : ${oneLine(x.part.quoi, 70)}${x.part.cibles.length ? ` [${listed(x.part.cibles, 3)}]` : ''}`);
     const now = others.slice(0, 4).join(' ; ');
     if (now && this.told.get(id) !== now) bits.push(`en ce moment, ${now}.`);
     this.told.set(id, now);
+    bits.push(...this.remember(dir, id, asked, first));
     bits.push(...this.news(projectId, tag));
     return bits.length ? ` (Brique : ${bits.join(' ')})` : '';
+  }
+
+  remember(dir, id, asked, first) {
+    const souvenirs = require('./souvenirs');
+    try {
+      const known = first ? souvenirs.ruleIds(dir) : this.known.get(id) || [];
+      const { rules, notes, ids } = souvenirs.recall(dir, asked, { known, max: 2, size: 180 });
+      this.known.set(id, [...known, ...ids].slice(-400));
+      return [...(rules.length ? [`règles de la personne : ${rules.join(' ; ')}.`] : []), ...(notes.length ? [`notes du projet, à vérifier : ${notes.join(' ; ')}.`] : [])];
+    } catch { return []; }
   }
 
   // A file an agent changed in its own copy, now in the project (assemblage.js): noted for the others, and the part of
@@ -407,6 +421,7 @@ class Equipe {
     const dir = this.dir(projectId);
     if (dir && TAG.test(String(tag))) fs.rmSync(path.join(dir, ...BOXES, tag), { recursive: true, force: true });
     this.told.delete(`${projectId}/${tag}`);
+    this.known.delete(`${projectId}/${tag}`);
     this.said.delete(`${projectId}/${tag}`);
     return this.rendre(projectId, tag, { stopped: true });
   }

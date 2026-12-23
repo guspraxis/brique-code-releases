@@ -84,6 +84,7 @@ class Assemblage {
     const before = this.asks.get(id);
     try {
       const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual(), meta, review: this.reads() && !before?.read });
+      if (done.state === 'ajoute') this.ctx.taskLog?.files?.(project.id, entry.id, done.files);
       const ask = askAgent(done);
       const count = (before?.count || 0) + 1;
       if (ask && count <= MAX_ASKS && this.ctx.delivery.push(id, ask, { quiet: true }) !== false) this.asks.set(id, { count, message: done.message, read: before?.read || done.state === 'relecture' });

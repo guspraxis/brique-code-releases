@@ -7,6 +7,7 @@ import { modeMenu } from './modes.js';
 import { renderTasks } from './tasks.js';
 import { renderFiles } from './files.js';
 import { renderGraph } from './graph.js';
+import { renderMemory } from './memory.js';
 import { renderPreview } from './preview.js';
 import { renderSwarm } from './swarm.js';
 import { renderGame } from './game-view.js';
@@ -28,6 +29,7 @@ export const PAGES = [
   { id: 'tasks', in: 'projet', label: 'Tâches', icon: 'grid', render: renderTasks },
   { id: 'files', in: 'projet', label: 'Fichiers', icon: 'folder', render: renderFiles, pc: true },
   { id: 'preview', in: 'projet', label: 'Aperçu', icon: 'monitor', render: renderPreview, pc: true },
+  { id: 'memory', in: 'projet', label: 'Mémoire', icon: 'sparkles', render: renderMemory, pc: true },
   { id: 'graph', in: 'projet', label: 'Carte', icon: 'graph', render: renderGraph, pc: true },
   { id: 'changes', in: 'historique', label: 'À valider', icon: 'check', render: renderChanges },
   { id: 'history', in: 'historique', label: 'Tâches faites et versions', icon: 'history', render: renderHistory },

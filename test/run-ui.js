@@ -179,6 +179,7 @@ const tests = [
   { name: 'undo', script: 'ui-annuler.js' },
   { name: 'tasks', script: 'ui-taches.js' },
   { name: 'graph', script: 'ui-graphe.js' },
+  { name: 'memory', script: 'ui-memoire.js' },
   { name: 'tools', script: 'ui-outils.js' },
   { name: 'github', script: 'ui-github.js', envFor: gitHubFake, after: gitHubSent },
   { name: 'limits', script: 'ui-limites.js' },

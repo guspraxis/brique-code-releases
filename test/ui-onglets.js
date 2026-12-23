@@ -15,9 +15,9 @@
   check(names('.tab') === 'Essaim, Projet, Historique', `tabs: ${names('.tab')}`);
   check(names('.subtab') === '' && on() === 'Essaim', 'no page under « Essaim »');
   press('.tab', 'Projet');
-  check(names('.subtab') === 'Plan, Tâches, Fichiers, Aperçu, Carte', `pages: ${names('.subtab')}`);
+  check(names('.subtab') === 'Plan, Tâches, Fichiers, Aperçu, Mémoire, Carte', `pages: ${names('.subtab')}`);
   check(on() === 'Projet, Plan' && document.querySelector('.plan-editor'), `the plan first: ${on()}`);
-  for (const [label, el] of [['Tâches', '.task-columns'], ['Fichiers', '.files'], ['Aperçu', '.preview'], ['Carte', '.graph']]) {
+  for (const [label, el] of [['Tâches', '.task-columns'], ['Fichiers', '.files'], ['Aperçu', '.preview'], ['Mémoire', '.memory'], ['Carte', '.graph']]) {
     press('.subtab', label);
     check(document.querySelector(el) && on() === `Projet, ${label}`, `${label}: ${on()}`);
   }
@@ -49,7 +49,7 @@
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
   check(await until(() => document.querySelector('.palette-item')), 'Ctrl+K');
   const items = [...document.querySelectorAll('.palette-item b')].map((x) => x.textContent);
-  for (const label of ['Essaim', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Carte', 'À valider', 'Tâches faites et versions', 'GitHub', 'Comptes IA', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
+  for (const label of ['Essaim', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Mémoire', 'Carte', 'À valider', 'Tâches faites et versions', 'GitHub', 'Comptes IA', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
   const input = document.querySelector('.palette-input');
   input.value = 'carte';
   input.dispatchEvent(new Event('input', { bubbles: true }));

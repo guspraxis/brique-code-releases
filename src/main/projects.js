@@ -115,6 +115,7 @@ function writeOwnFiles(dir, hookFile, made = null) {
   for (const folder of SKILL_FOLDERS) for (const [name, text] of Object.entries(SKILLS)) write(`${folder}/${name}/SKILL.md`, text);
   copy('agent-hook.js', hookFile);
   copy('equipe.js', path.join(path.dirname(hookFile), 'equipe.js')); // the hook applies the same rules
+  copy('souvenirs.js', path.join(path.dirname(hookFile), 'souvenirs.js'));
   copy(path.join('mcp', 'brique-mcp.js'), path.join(dir, '.brique', 'mcp', 'brique-mcp.js'));
   // A project with "type": "module" in its package.json would have Node read these scripts as ES modules.
   for (const folder of [path.dirname(hookFile), path.join(dir, '.brique', 'mcp')]) writeIfChanged(path.join(folder, 'package.json'), '{ "type": "commonjs" }\n');
@@ -271,7 +272,7 @@ function writeAgentFiles(project, home = os.homedir()) {
   }
   // Kept short (agent-hook.js rotateMemory): the oldest lines go to .brique/memoire-archive.md.
   try { rotateMemory(dir); } catch { /* next open */ }
-  if (!fs.existsSync(path.join(dir, memoire.DIR, 'index.md'))) memoire.refresh(project);
+  memoire.refresh(project);
   writeIfChanged(path.join(dir, '.brique', 'mcp.json'), JSON.stringify({ mcpServers: { Brique: brique } }, null, 2));
 
   // Git for Windows' shell, when it is there: PowerShell then leaves the agent's tool list (agents.js claudeOffTools).

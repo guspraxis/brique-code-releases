@@ -181,6 +181,12 @@ contextBridge.exposeInMainWorld('brique', {
     browser: (projectId) => call('apercu:browser', projectId),
     onChanged: (fn) => on('apercu:changed', fn),
   },
+  memoire: {
+    read: (projectId) => call('memoire:lire', projectId),
+    search: (projectId, words) => call('memoire:chercher', projectId, words),
+    rule: (projectId, text) => call('memoire:regle', projectId, text),
+    forget: (projectId, text) => call('memoire:oublier', projectId, text),
+  },
   graph: {
     read: (projectId) => call('graphe:lire', projectId),
     live: (projectId) => call('graphe:direct', projectId),

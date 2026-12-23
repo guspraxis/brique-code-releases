@@ -271,8 +271,8 @@ test('two copies change the same file: the one that did not take it is told once
 test('index: who does what and what is free, under 500 tokens', () => {
   const w = world();
   w.take('codex-2', 'Panier', 'src/panier.js');
-  w.equipe.onBoard = (_id, agents) => memoire.refresh(w.p, agents);
-  w.equipe.write(w.p.id);
+  const equipe = new Equipe({ projects: w.equipe.projects, team: w.equipe.team, onBoard: (_id, agents) => memoire.refresh(w.p, agents) });
+  equipe.write(w.p.id);
   const index = fs.readFileSync(path.join(w.p.dir, 'memoire-ia/index.md'), 'utf8');
   assert.match(index, /- Codex #2 : Panier \(src\/panier\.js\)/);
   assert.match(index, /1 étape sur 4 faite\. Libres : 3\. Compte client ; 4\. Tests\./);

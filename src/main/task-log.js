@@ -14,6 +14,7 @@ const { readJson, writeJsonAtomic, setAside } = require('./json-file');
 const log = require('./log');
 const { usageCost } = require('./agent-hook');
 const { placeOf } = require('./espaces');
+const { short } = require('./souvenirs');
 
 const KEEP = 5000; // the task count in « Historique » comes from here
 // Written without indentation: up to 5000 tasks, rewritten when a task starts, ends, gets its tokens or its copy.
@@ -204,6 +205,10 @@ async function codexUsage(dir, from, to, { home = os.homedir(), marks = new Map(
       try { const p = JSON.parse(line).payload; if (p?.type === 'token_count' && limitOf(p)) firstLimit = limitOf(p); } catch { /* cut line */ }
     }
     await readLines(file, start, (line) => {
+      if (line.includes('"last_agent_message"')) {
+        try { const end = JSON.parse(line); if (inWindow(end.timestamp, from, to) && end.payload?.last_agent_message) total.fait = short(end.payload.last_agent_message); } catch { /* cut line */ }
+        return;
+      }
       if (!line.includes('"token_count"')) return;
       let j;
       try { j = JSON.parse(line); } catch { return; }
@@ -229,6 +234,15 @@ async function codexUsage(dir, from, to, { home = os.homedir(), marks = new Map(
     if (firstLimit) total.limit5hUsed = Math.max(0, lastLimit.five - firstLimit.five);
   }
   return total;
+}
+
+// The end of Claude's answer, kept by the project's hook (agent-hook.js noteAnswer). undefined: none since that moment.
+function lastWords(dir, slot, since) {
+  if (!dir || !/^[\w-]{1,40}$/.test(String(slot || ''))) return undefined;
+  try {
+    const end = JSON.parse(fs.readFileSync(path.join(dir, '.brique', 'sessions', `${slot}.fin.json`), 'utf8'));
+    return end.at >= since ? short(end.texte) || undefined : undefined;
+  } catch { return undefined; }
 }
 
 class TaskLog extends EventEmitter {
@@ -293,6 +307,7 @@ class TaskLog extends EventEmitter {
     // The link to a copy of the scripts may have been saved meanwhile (setSnapshot): never lose it.
     const old = saved.find((e) => e.id === entry.id);
     if (old?.snapshot && !entry.snapshot) entry.snapshot = old.snapshot;
+    if (old?.fichiers && !entry.fichiers) entry.fichiers = old.fichiers;
     const all = [entry, ...saved.filter((e) => e.id !== entry.id)];
     writeJsonAtomic(this.file(project), all.slice(0, KEEP), WRITE);
     this.emit('update', { projectId, entry });
@@ -360,6 +375,7 @@ class TaskLog extends EventEmitter {
     entry.end = Date.now();
     entry.seconds = Math.round((entry.end - entry.at) / 1000);
     entry.status = status;
+    if (!entry.fait && entry.agentId === 'claude') entry.fait = lastWords(this.getProject(projectId)?.dir, slot, entry.at);
     this.trySave(projectId, entry);
     // Versions (versions.js): a version of the game's scripts is saved after each task.
     this.emit('finish', { projectId, entry, id });
@@ -371,6 +387,7 @@ class TaskLog extends EventEmitter {
         entry.usage = entry.agentId === 'claude'
           ? await claudeUsage(placeOf(project, { espace }), entry.at, entry.end, { ...opts, note: sessionNote(project.dir, id) })
           : await codexUsage(placeOf(project, { espace }), entry.at, entry.end, opts);
+        if (entry.usage?.fait) { if (!entry.fait) entry.fait = entry.usage.fait; delete entry.usage.fait; }
         if (!entry.usage) return;
         this.trySave(projectId, entry);
         this.count(id, slot, entry.usage);
@@ -397,6 +414,18 @@ class TaskLog extends EventEmitter {
   // Resolves once the tokens being read are saved (tests).
   async idle() {
     while (this.reading.size) await Promise.all([...this.reading]);
+  }
+
+  // The files a finished task changed, for the memory (souvenirs.js).
+  files(projectId, id, fichiers) {
+    const entry = fichiers.length && this.list(projectId).find((e) => e.id === id);
+    if (entry) this.trySave(projectId, { ...entry, fichiers: fichiers.slice(0, 12) });
+  }
+
+  // What an AI says it finished, in its own words (equipe « finir »).
+  said(id, text) {
+    const running = this.running.get(id);
+    if (running && text) running.entry.fait = short(text);
   }
 
   // A copy of the scripts saved after its request left (typed in the terminal, or slow): link it to the task.

@@ -385,7 +385,11 @@ app.whenReady().then(() => {
     }
     if (!project || process.env.BRIQUE_NO_VERSIONS) { over(); return; }
     versions.save(project, versionName(entry), mine?.by)
-      .then((v) => { if (v) send('versions:changed', { projectId }); })
+      .then((v) => {
+        if (!v) return null;
+        send('versions:changed', { projectId });
+        return entry.status === 'done' ? versions.files(project, v.hash).then((files) => taskLog.files(projectId, entry.id, files)) : null;
+      })
       .catch((err) => {
         log.warn('versions', { jeu: projectId, message: err.message });
         // Said to the person (once per game and session): a history that stops silently would surprise them later.
@@ -495,6 +499,8 @@ app.whenReady().then(() => {
       return there.length === 1 ? tagOf(there[0].meta) : null;
     },
     agentDir: (project, tag) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); return s?.meta.espace ? placeOf(project, s.meta) : null; },
+    said: (project, tag, text) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); if (s) taskLog.said(s.id, text); },
+    onMemory: (project) => boardLater(project.id),
     notifyGithub: (texte) => notifyDesktop(texte),
     avis: (project, tag, question) => ctx.assemblage.avis(project, agentSessions(project.id).find((x) => tagOf(x.meta) === tag)?.meta, question),
     notify: (ask, project) => notifyDesktop(`À valider : ${ask.question}`, 'asks:open', { projectId: project?.id, id: ask.id }),
