@@ -1,0 +1,83 @@
+// The person's own tools on a project: its files (../fichiers.js), its site (../apercu.js), its Git (../depot.js).
+const { shell, clipboard } = require('electron');
+const projects = require('../projects');
+const fichiers = require('../fichiers');
+const depot = require('../depot');
+const prereqs = require('../prereqs');
+const { GitHub, Accords, PAGE } = require('../github');
+const { mask } = require('../log');
+
+function register(ctx) {
+  const { handle } = ctx;
+  const project = (id) => {
+    const p = projects.get(id);
+    if (!p) throw new Error('Projet introuvable.');
+    return p;
+  };
+  const trusted = (id) => {
+    const p = project(id);
+    if (projects.untrustedImport(p)) throw new Error('Ce projet vient d’une autre personne : clique d’abord « J’ai regardé ce projet ».');
+    return p;
+  };
+
+  handle('fichiers:list', (id, rel) => fichiers.list(project(id).dir, rel));
+  handle('fichiers:read', (id, rel) => fichiers.read(project(id).dir, rel));
+  handle('fichiers:write', (id, rel, text, at) => fichiers.write(project(id).dir, rel, text, at));
+  handle('fichiers:search', (id, words) => fichiers.search(project(id).dir, words));
+
+  handle('apercu:state', (id) => ctx.apercu.state(id));
+  handle('apercu:start', (id) => ctx.apercu.start(trusted(id)));
+  handle('apercu:stop', (id) => { ctx.apercu.stop(id); return true; });
+  handle('apercu:browser', (id) => {
+    const { url } = ctx.apercu.state(id);
+    if (url) shell.openExternal(url);
+    return Boolean(url);
+  });
+
+  // One Git job at a time in a repository.
+  const jobs = new Map();
+  const queue = (id, job) => {
+    const p = trusted(id);
+    const next = (jobs.get(id) || Promise.resolve()).catch(() => {}).then(() => job(p));
+    jobs.set(id, next.catch(() => {}));
+    return next;
+  };
+  const git = (channel, job) => handle(channel, (id, ...args) => queue(id, (p) => job(p.dir, ...args)));
+  const github = new GitHub();
+  const accords = new Accords();
+  // The PC's window only, never a tablet.
+  const tell = (channel, payload) => { if (ctx.win && !ctx.win.isDestroyed()) ctx.win.webContents.send(channel, payload); };
+  github.on('change', () => tell('depot:account', github.connexion));
+  github.on('code', (code, page) => {
+    if (process.env.BRIQUE_FAKE_GH) return;
+    clipboard.writeText(code);
+    shell.openExternal(page).catch(() => {});
+  });
+  accords.on('change', (list) => tell('depot:asks', list));
+
+  const suggest = async (p) => {
+    const { versions = [] } = (await ctx.versions?.list(p).catch(() => null)) || {};
+    return mask(await depot.suggest(p.dir, versions));
+  };
+  const send = (p, message, who) => github.send(p.dir, p.name, message, who);
+  git('depot:info', (dir) => depot.info(dir));
+  git('depot:connect', async (dir, url) => { await depot.start(dir); await depot.connect(dir, url); });
+  git('depot:pull', (dir) => github.pull(dir));
+  git('depot:online', (dir) => github.online(dir));
+  git('depot:setPublic', (dir, isPublic) => github.setPublic(dir, isPublic === true));
+  handle('depot:suggest', (id) => queue(id, suggest));
+  handle('depot:send', (id, message, who) => queue(id, (p) => send(p, message, who)));
+
+  handle('depot:account', async () => ({ ...await github.state(), page: PAGE, git: prereqs.has('git'), winget: prereqs.status().winget }));
+  handle('depot:signIn', () => github.signIn());
+  handle('depot:cancelSignIn', () => github.cancel());
+  handle('depot:signOut', () => github.signOut());
+  handle('depot:repos', () => github.repos());
+  handle('depot:asks', () => accords.list());
+  handle('depot:answer', (id, yes) => accords.answer(id, yes));
+
+  // The AIs' tool « github » (mcp-bridge.js).
+  ctx.github = { queue, github, accords, suggest, send };
+}
+
+module.exports = { register };

@@ -1,0 +1,12 @@
+.task-new { display: flex; gap: 10px; align-items: stretch; margin-bottom: 16px; }
+.task-new textarea { flex: 1; resize: vertical; min-width: 0; }
+.task-who { width: 210px; }
+.task-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.task-column { display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); }
+.task-column h3 { margin: 2px 4px; font-size: 13px; display: flex; justify-content: space-between; }
+.task-column h3 small { color: var(--muted); }
+.task { display: grid; gap: 6px; padding: 10px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border); font-size: 13px; }
+.task-said { overflow-wrap: anywhere; white-space: pre-wrap; }
+.task .row { gap: 4px; }
+.task-by { font-size: 12px; font-weight: 600; }
+@media (max-width: 900px) { .task-columns { grid-template-columns: 1fr; } .task-new { flex-wrap: wrap; } }

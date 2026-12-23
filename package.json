@@ -1,0 +1,89 @@
+{
+  "name": "brique-code",
+  "productName": "Brique Code",
+  "version": "0.7.4",
+  "description": "Plusieurs IA qui codent ensemble sur le même projet.",
+  "main": "src/main/main.js",
+  "author": "guspraxis",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "pack": "electron-builder --win --dir --publish never",
+    "test:packaged": "node test/packaged.js",
+    "dist": "npm test && npm run pack && npm run test:packaged && electron-builder --win nsis --prepackaged dist/win-unpacked --publish never",
+    "test:ui": "node test/run-ui.js",
+    "publier": "node build/publier.js"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron-updater": "^6.8.11",
+    "node-pty": "^1.1.0"
+  },
+  "devDependencies": {
+    "electron": "^44.7.2",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "fr.brique.code",
+    "productName": "Brique Code",
+    "copyright": "Brique Code",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map",
+      "!node_modules/@xterm/*/src/**",
+      "!node_modules/node-pty/{deps,third_party,src,scripts}/**",
+      "!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}/**",
+      "!node_modules/node-pty/lib/**/*.test.js"
+    ],
+    "asarUnpack": [
+      "node_modules/node-pty/**",
+      "src/main/voice/**"
+    ],
+    "npmRebuild": false,
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "executableName": "Brique Code"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Brique Code",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "artifactName": "Brique-Code-Setup-${version}.exe"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "guspraxis",
+      "repo": "brique-code-releases"
+    },
+    "afterPack": "build/after-pack.js"
+  }
+}

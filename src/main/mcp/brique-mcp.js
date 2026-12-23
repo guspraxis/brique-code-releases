@@ -1,0 +1,172 @@
+// MCP Brique: the MCP server every agent starts, copied in each project (.brique/mcp/). It speaks MCP over stdin/stdout
+// and forwards each tool call to the app (mcp-bridge.js) on 127.0.0.1, with the port and token of pont-mcp.json.
+// Nothing but Node itself. Logs go to stderr only (stdout is the MCP channel).
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const readline = require('readline');
+
+const VERSION = '1.0.0';
+const GAME_DIR = path.resolve(__dirname, '..', '..');
+const GAME_ID = path.basename(GAME_DIR);
+const PONT = process.env.BRIQUE_PONT || path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Brique Code', 'pont-mcp.json');
+// Who calls: the agent's terminal tag (BRIQUE_TAG, « claude-2 »), passed down by the agent's CLI; Brique shows its name.
+const AGENT = process.env.BRIQUE_AGENT || process.env.BRIQUE_TAG || null;
+const CALL_MS = 10 * 60 * 1000
+
+const TOOLS = [
+  {
+    name: 'etat',
+    description: 'Le projet et les IA qui y travaillent en ce moment.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'equipe',
+    description: 'Travailler à plusieurs IA. "prendre" AVANT de modifier : une étape du plan ou ta demande (quoi) et les fichiers que tu vas changer (cibles). "finir" : fait et testé (quoi : une ligne utile aux autres). "rendre" : tu laisses. "dire" : 300 lettres à une autre IA, sans attendre de réponse. "avis" : la réponse d’une autre IA sur un choix difficile. "voir" : qui fait quoi.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['prendre', 'finir', 'rendre', 'dire', 'avis', 'voir'] },
+        quoi: { type: 'string', description: 'Numéro ou texte de l’étape, note, message ou question.' },
+        cibles: { type: 'array', items: { type: 'string' } },
+        a: { type: 'string', description: 'Avec dire : « Codex #2 ». Vide : toutes.' },
+      },
+      required: ['action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'presenter',
+    description: 'Pose une question à la personne et attends sa réponse, avec des images si besoin. Elle répond Accepter ou Refaire ; avec "choisir", elle choisit un des éléments. Seulement quand son goût compte. Sans réponse, continue puis rappelle avec "suite".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: 'Courte et claire.' },
+        elements: {
+          type: 'array',
+          description: 'Ce que tu montres (8 au plus). fichier : une image png ou jpg du projet.',
+          items: { type: 'object', properties: { titre: { type: 'string' }, fichier: { type: 'string' }, detail: { type: 'string' } } },
+        },
+        choisir: { type: 'boolean', description: 'true : la personne choisit un des éléments (2 au moins).' },
+        attendre: { type: 'number', description: 'Secondes à attendre (10 à 160, défaut 150).' },
+        suite: { type: 'string', description: 'L’id d’une demande déjà faite, pour attendre sa réponse.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'github',
+    description: 'Le GitHub du projet. "envoyer" (crée le dépôt privé s’il manque) et "creer" : seulement si la personne vient de te le demander ; elle confirme à l’écran.',
+    inputSchema: {
+      type: 'object',
+      properties: { action: { type: 'string', enum: ['etat', 'creer', 'envoyer'] }, message: { type: 'string', description: 'Avec envoyer : ce qui a changé, court.' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'aide',
+    description: 'Le mode d’emploi de Brique, pour répondre à la personne sur l’application elle-même.',
+    inputSchema: { type: 'object', properties: { question: { type: 'string' } }, additionalProperties: false },
+  },
+];
+
+function send(message) {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+function readPont() {
+  try { return JSON.parse(fs.readFileSync(PONT, 'utf8')); } catch { return null; }
+}
+
+// Calls under way, by JSON-RPC id: one the agent cancels is hung up.
+const inflight = new Map();
+const cancelled = new Set();
+
+function forward(tool, args, id = null) {
+  const pont = readPont();
+  if (!pont?.port || !pont?.token) return Promise.resolve({ isError: true, content: [{ type: 'text', text: 'Brique n’est pas ouvert : demande à la personne d’ouvrir Brique (les outils Brique passent par lui).' }] });
+  const body = JSON.stringify({ jeu: GAME_ID, agent: AGENT, dossier: process.cwd(), args: args || {} });
+  return new Promise((resolve) => {
+    // agent: false: a new connection each call . A kept-alive one that Brique's server closes after
+    // 5 s idle, reused at that moment, answered ECONNRESET to a call Brique never saw.
+    const req = http.request({
+      host: '127.0.0.1', port: pont.port, method: 'POST', path: `/outil/${tool}`, timeout: CALL_MS, agent: false,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'x-brique-pont': pont.token },
+    }, (res) => {
+      const chunks = [];
+      // Brique closed mid-answer (it quits while sending a big image): an answer, never a crash of this server.
+      const cut = () => resolve({ isError: true, content: [{ type: 'text', text: 'Brique ne répond pas (réponse coupée) : il est peut-être fermé.' }] });
+      res.on('error', cut);
+      res.on('aborted', cut);
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch {
+          resolve({ isError: true, content: [{ type: 'text', text: `Brique a répondu de travers (HTTP ${res.statusCode}).` }] });
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('trop long')));
+    req.on('error', (err) => resolve({ isError: true, content: [{ type: 'text', text: `Brique ne répond pas (${err.code || err.message}) : il est peut-être fermé.` }] }));
+    req.on('close', () => { if (inflight.get(id) === req) inflight.delete(id); });
+    if (id != null) inflight.set(id, req);
+    req.end(body);
+  });
+}
+
+async function handle(msg) {
+  const { id, method, params } = msg;
+  const isRequest = id !== undefined && id !== null;
+  try {
+    if (method === 'initialize') {
+      send({ jsonrpc: '2.0', id, result: {
+        protocolVersion: params?.protocolVersion || '2025-06-18',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'Brique', version: VERSION },
+        instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. presenter pose une question à la personne.',
+      } });
+    } else if (method === 'tools/list') {
+      send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    } else if (method === 'tools/call') {
+      const name = params?.name;
+      if (!TOOLS.some((t) => t.name === name)) send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Outil inconnu : ${name}` } });
+      else {
+        const result = await forward(name, params?.arguments, id);
+        // A cancelled call gets no answer (MCP: the client already dropped it).
+        if (!cancelled.delete(id)) send({ jsonrpc: '2.0', id, result });
+      }
+    } else if (method === 'ping') {
+      send({ jsonrpc: '2.0', id, result: {} });
+    } else if (method === 'notifications/cancelled') {
+      const req = inflight.get(params?.requestId);
+      if (req) {
+        cancelled.add(params.requestId);
+        inflight.delete(params.requestId);
+        req.destroy(new Error('annulé'));
+      }
+    } else if (isRequest) {
+      send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Méthode inconnue : ${method}` } });
+    }
+    // Notifications (notifications/initialized, cancelled…): nothing to answer.
+  } catch (err) {
+    if (isRequest) send({ jsonrpc: '2.0', id, error: { code: -32603, message: err.message } });
+  }
+}
+
+// Run by an agent: listens on stdin. Required by Brique's tests: only gives its tool list.
+if (require.main === module) {
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on('line', (line) => {
+    if (!line.trim()) return;
+    let msg;
+    try { msg = JSON.parse(line); } catch {
+      send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON illisible' } });
+      return;
+    }
+    handle(msg);
+  });
+  rl.on('close', () => process.exit(0));
+}
+
+module.exports = { TOOLS };

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" href="/build/icon.png">
+  <title>Brique Code</title>
+  <style>
+    :root { color-scheme: dark; --bg: #1a1714; --card: #241f1b; --line: #3a322b; --text: #f2ebe4; --muted: #b9aea4; --accent: #e8743b; --bad: #ff8a7a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px; }
+    main { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 28px 24px; }
+    img { width: 56px; height: 56px; border-radius: 14px; }
+    h1 { font-size: 24px; margin: 12px 0 4px; }
+    p { color: var(--muted); margin: 0 0 18px; }
+    label { display: block; font-weight: 600; margin: 14px 0 6px; }
+    input { width: 100%; font: inherit; font-size: 22px; letter-spacing: .12em; text-transform: uppercase; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+    input#nom { font-size: 17px; letter-spacing: 0; text-transform: none; }
+    button { width: 100%; margin-top: 20px; font: inherit; font-weight: 700; padding: 14px; border: 0; border-radius: 12px; background: var(--accent); color: #1a1714; }
+    button:disabled { opacity: .6; }
+    #erreur { color: var(--bad); min-height: 1.5em; margin: 12px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/build/icon.png" alt="">
+    <h1>Brique sur cet appareil</h1>
+    <p>Sur ton PC, ouvre Brique → Comptes → Accès depuis la tablette → « Nouveau code ». Tape le code ici.</p>
+    <form id="form">
+      <label for="code">Code affiché sur le PC</label>
+      <input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EF23" maxlength="12" required>
+      <label for="nom">Nom de cet appareil</label>
+      <input id="nom" maxlength="40" placeholder="Ma tablette">
+      <button id="ok" type="submit">Connecter</button>
+      <div id="erreur" role="alert"></div>
+    </form>
+  </main>
+  <script src="/web/connexion.js"></script>
+</body>
+</html>

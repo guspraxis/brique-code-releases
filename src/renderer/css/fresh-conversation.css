@@ -1,0 +1,8 @@
+/* « Remise à zéro automatique des longues conversations »: the setting in Comptes IA › Claude, the toast and the
+   agent's last answer kept after the reset. */
+.fresh-toggle, .relay-toggle { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.fresh-toggle input, .relay-toggle input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.fresh-toggle > span, .relay-toggle > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fresh-toggle .faint, .relay-toggle .faint { font-size: 12.5px; }
+.fresh-toast { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.fresh-answer { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; line-height: 1.5; }

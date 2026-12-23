@@ -1,0 +1,213 @@
+// MCP Brique: the tools every agent gets from the app (mcp/brique-mcp.js forwards each call here, on 127.0.0.1 with a
+// secret token). etat: the project and its agents; equipe: who does what (equipe.js); presenter: ask the person
+// (asks.js); github: send the project (github.js); aide: how the app works (aide.js).
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const { answerText } = require('./asks');
+const aide = require('./aide');
+const depot = require('./depot');
+const { lineOf } = require('./equipe');
+
+const ASK_MAX_S = 160; // Claude Code gives a tool 3 minutes
+const MAX_BODY = 4 * 1024 * 1024;
+
+const text = (t, isError = false) => ({ isError, content: [{ type: 'text', text: t }] });
+
+class McpBridge {
+  // file: where the port and token are written. notify(ask, project): the desktop notification.
+  // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
+  // agentIn(project, folder): the tag of the AI that works alone in that folder.
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, file, log });
+    this.githubDone = new Map(); // project id -> what came of the last github request
+    this.githubWait = 150 * 1000;
+    this.server = null;
+    this.port = 0;
+    this.token = crypto.randomBytes(24).toString('hex');
+  }
+
+  start() {
+    return new Promise((resolve) => {
+      const server = http.createServer((req, res) => this.handle(req, res));
+      server.once('error', (err) => { this.log?.warn('mcp-brique', { message: err.message }); resolve(0); });
+      server.listen(0, '127.0.0.1', () => {
+        this.server = server;
+        this.port = server.address().port;
+        try {
+          fs.mkdirSync(path.dirname(this.file), { recursive: true });
+          fs.writeFileSync(this.file, JSON.stringify({ port: this.port, token: this.token, pid: process.pid }));
+        } catch (err) { this.log?.warn('mcp-brique', { message: `pont-mcp.json : ${err.message}` }); }
+        resolve(this.port);
+      });
+    });
+  }
+
+  stop() {
+    if (this.server) { this.server.close(); this.server = null; }
+    try {
+      const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (saved.token === this.token) fs.rmSync(this.file, { force: true });
+    } catch { /* already gone */ }
+  }
+
+  handle(req, res) {
+    const reply = (code, data) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(data));
+    };
+    const m = /^\/outil\/([a-z_]+)$/.exec(req.url || '');
+    const given = Buffer.from(String(req.headers['x-brique-pont'] || ''));
+    const expected = Buffer.from(String(this.token || ''));
+    const tokenOk = given.length === expected.length && expected.length > 0 && crypto.timingSafeEqual(given, expected);
+    if (req.method !== 'POST' || req.headers.origin || !tokenOk || !m) {
+      reply(403, { error: 'refusé' });
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) req.destroy(); else chunks.push(c); });
+    req.on('end', async () => {
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { reply(400, { error: 'JSON' }); return; }
+      if (!body.agent && body.dossier) try { body.agent = this.agentIn?.(this.projects.get(String(body.jeu || '')), String(body.dossier)); } catch { /* unknown */ }
+      try { reply(200, this.withNews(await this.call(m[1], body), body)); } catch (err) { reply(200, text(err.message, true)); }
+    });
+  }
+
+  // « Claude Code #2 » for the tag an agent's MCP copy sends (BRIQUE_TAG); the tag itself when Brique does not know it.
+  nameOf(projectId, tag) {
+    if (!tag) return null;
+    try { return this.agentName?.(projectId, String(tag)) || String(tag).slice(0, 40); } catch { return String(tag).slice(0, 40); }
+  }
+
+  // The messages that wait for this AI go with any answer.
+  withNews(answer, { jeu, agent } = {}) {
+    let news = [];
+    try { news = this.equipe?.news(String(jeu || ''), agent) || []; } catch { /* the answer alone */ }
+    return news.length ? { ...answer, content: [...answer.content, { type: 'text', text: news.join('\n') }] } : answer;
+  }
+
+  // One tool call: { jeu: project id, agent: the agent's tag, args }. Answers MCP content.
+  async call(tool, { jeu, agent: tag = null, args = {} } = {}) {
+    const project = this.projects.get(String(jeu || ''));
+    if (!project) throw new Error('Brique ne trouve pas ce projet : lance l’agent depuis Brique, dans le dossier du projet.');
+    tag = tag ? String(tag).slice(0, 40) : null;
+    const agent = this.nameOf(project.id, tag);
+    if (tool === 'etat') return text(`Projet « ${project.name} » (${project.dir}).\n\n${this.equipe ? this.equipe.boardText(project.id) : ''}`.trim());
+    if (tool === 'equipe') {
+      const res = await this.equipeTool(project, args, tag, agent);
+      return text(res.text, !res.ok);
+    }
+    if (tool === 'presenter') {
+      const res = await this.presenter(project, args, agent, tag);
+      return text(res.text, !res.ok);
+    }
+    if (tool === 'github') {
+      const res = await this.githubTool(project, args, tag, agent);
+      return text(res.text, !res.ok);
+    }
+    if (tool === 'aide') return text(aide.aideText(args.question));
+    throw new Error(`Outil inconnu : ${tool}`);
+  }
+
+  // --- equipe: who does what among the project's agents (equipe.js), in the shared plan ---
+  async equipeTool(project, args = {}, tag = null, agent = null) {
+    if (!this.equipe) return { ok: false, text: 'L’équipe n’est pas prête dans Brique.' };
+    const { equipe } = this;
+    const board = () => equipe.boardText(project.id);
+    try {
+      if (args.action === 'prendre') {
+        if (!args.quoi) return { ok: false, text: `Mets dans "quoi" l’étape ou ce que tu fais, et tes fichiers dans "cibles".\n${board()}` };
+        const r = equipe.prendre(project.id, tag, agent || tag, { quoi: args.quoi, cibles: args.cibles });
+        if (!r.ok) return { ok: true, text: `PAS PRIS. ${r.pourquoi}${r.libres.length ? ` Étapes libres : ${r.libres.join(' ; ')}.` : ''}` };
+        const lines = [`Pris : ${r.part.quoi}${r.part.cibles.length ? ` [${r.part.cibles.join(', ')}]` : ''}. C’est noté dans le plan. À la fin : action "finir".`];
+        if (r.liens) lines.push(`À savoir : ${r.liens}. Garde les noms et les formats que l’autre utilise.`);
+        const others = equipe.board(project.id).agents.filter((a) => a.tag !== tag && a.part);
+        if (others.length) lines.push('Les autres :', ...others.map(lineOf));
+        return { ok: true, text: lines.join('\n') };
+      }
+      if (args.action === 'finir') {
+        const done = equipe.finir(project.id, tag, { note: args.quoi });
+        if (!done) return { ok: true, text: 'Tu n’avais rien pris : rien à finir.' };
+        return { ok: true, text: done.attend ? `« ${done.part.quoi} » : noté prêt. Brique le cochera quand ton travail sera dans le projet.` : `« ${done.part.quoi} » : coché dans le plan.` };
+      }
+      if (args.action === 'rendre') return { ok: true, text: equipe.rendre(project.id, tag) ? 'Rendu : une autre IA peut le prendre.' : 'Tu n’avais rien pris.' };
+      if (args.action === 'dire') {
+        const { to, deja } = equipe.dire(project.id, tag, { texte: args.quoi, a: args.a });
+        return { ok: true, text: deja ? 'Déjà dit.' : `${to.join(', ')} le lira à sa prochaine action. N’attends pas de réponse, continue.` };
+      }
+      if (args.action === 'avis') {
+        if (!this.avis) return { ok: false, text: 'Pas d’avis possible ici : décide toi-même.' };
+        const { by, text: said } = await this.avis(project, tag, args.quoi);
+        return { ok: true, text: `Avis de ${by} (tu restes libre de ton choix) : ${said}` };
+      }
+      return { ok: true, text: board() };
+    } catch (err) {
+      return { ok: false, text: `ERREUR : ${err.message}` };
+    }
+  }
+
+  // --- github: the project's repository. Making it and sending wait for the person's yes on the PC; never public. ---
+  async githubTool(project, args = {}, tag = null, agent = null) {
+    if (!this.github) return { ok: false, text: 'GitHub n’est pas prêt dans Brique.' };
+    const { queue, github, accords, suggest, send } = this.github;
+    try {
+      const { g, online, login, message } = await queue(project.id, async (p) => {
+        const info = await depot.info(p.dir);
+        return { g: info, login: (await github.account())?.login, online: info.remote ? await github.online(p.dir) : null, message: args.action === 'envoyer' ? String(args.message || '').trim().slice(0, 200) || await suggest(p) : null };
+      });
+      const where = online ? `${online.name} (${online.private ? 'privé' : 'PUBLIC'})` : g.page || (g.remote ? 'son dépôt' : null);
+      if (!['creer', 'envoyer'].includes(args.action)) {
+        const last = this.githubDone.get(project.id);
+        const waiting = accords.list().some((a) => a.projectId === project.id);
+        return { ok: true, text: [login ? `Compte : ${login}.` : 'La personne n’est pas connectée à GitHub.', where ? `Dépôt : ${where}${g.page ? ` ${g.page}` : ''}.` : 'Pas encore de dépôt en ligne.',
+          g.git ? `${g.total} fichier(s) changé(s), ${g.remote ? g.ahead : g.commits} commit(s) à envoyer.` : '', waiting ? 'Une demande attend la réponse de la personne.' : last ? `Dernière demande : ${last}` : ''].filter(Boolean).join('\n') };
+      }
+      const make = args.action === 'creer';
+      if (make && g.remote) return { ok: true, text: `Le projet a déjà son dépôt : ${where}.` };
+      if (!login && !g.remote) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui de cliquer « Se connecter » dans la case GitHub du projet, puis réessaie.' };
+      if (!make && g.git && !g.total && g.remote && !g.ahead) return { ok: true, text: 'Tout est déjà en ligne.' };
+      const texte = make ? 'Créer un dépôt privé sur GitHub pour ce projet, sans rien envoyer.'
+        : `${where ? `Envoyer le projet dans ${where}` : 'Créer un dépôt privé et y envoyer le projet'}${g.total ? `, avec le message « ${message} »` : ''}.`;
+      const yes = accords.ask({ projectId: project.id, project: project.name, agent, texte });
+      this.githubDone.delete(project.id);
+      try { this.notifyGithub?.(`${agent || 'Une IA'} attend ton accord pour GitHub.`); } catch { /* the window shows it */ }
+      const job = yes.then(async (ok) => {
+        if (!ok) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };
+        return queue(project.id, async (p) => {
+          if (make) return { ok: true, text: `Dépôt privé créé : ${await github.create(p.dir, p.name)}. Rien n’est encore envoyé.` };
+          const { secrets } = await send(p, message);
+          const own = this.agentDir?.(p, tag) ? ' Seul le travail déjà ajouté au projet est parti, pas ce que tu viens de changer dans ta copie.' : '';
+          return { ok: true, text: `Envoyé : ${(await depot.info(p.dir)).page || 'fait'}.${secrets.length ? ` Gardé sur le PC, car ça ressemble à une clé : ${secrets.join(', ')}.` : ''}${own}` };
+        });
+      }).catch((err) => ({ ok: false, text: `ERREUR : ${err.message}` }))
+        .then((res) => { this.githubDone.set(project.id, res.text); return res; });
+      let timer;
+      const late = new Promise((resolve) => { timer = setTimeout(resolve, this.githubWait, { ok: true, text: 'Pas encore fini : la personne n’a pas répondu, ou l’envoi est en cours. Continue le reste, et regarde plus tard avec "etat".' }); });
+      return await Promise.race([job, late]).finally(() => clearTimeout(timer));
+    } catch (err) { return { ok: false, text: `ERREUR : ${err.message}` }; }
+  }
+
+  // --- presenter: show the person what was made, wait for Accepter / Refaire / Choisir (asks.js) ---
+  async presenter(project, args = {}, agent = null, agentTag = null) {
+    if (!this.asks) return { ok: false, text: 'Brique ne peut pas montrer de demande ici.' };
+    const seconds = Math.max(10, Math.min(ASK_MAX_S, Number(args.attendre) || 150));
+    let ask;
+    if (args.suite) {
+      ask = this.asks.read(project, String(args.suite));
+      if (!ask) return { ok: false, text: `La demande ${args.suite} n’existe plus.` };
+    } else {
+      try {
+        ask = this.asks.create(project, { question: args.question, elements: args.elements, choisir: Boolean(args.choisir), agent, agentTag, from: this.agentDir?.(project, agentTag) });
+      } catch (err) { return { ok: false, text: `ERREUR : ${err.message}` }; }
+      try { this.notify?.(ask, project); } catch { /* the page shows it anyway */ }
+    }
+    const done = await this.asks.wait(project, ask.id, seconds * 1000);
+    if (!done) return { ok: true, text: `Pas encore de réponse (demande ${ask.id}). Continue ce qui n’en dépend pas, puis rappelle presenter avec "suite": "${ask.id}".` };
+    return { ok: true, text: answerText(done) };
+  }
+}
+
+module.exports = { McpBridge };

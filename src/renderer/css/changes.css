@@ -1,0 +1,28 @@
+.diff { display: grid; gap: 8px; }
+.diff-file { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); overflow: hidden; }
+.diff-file summary { display: flex; gap: 8px; align-items: center; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+.diff-file summary b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-file pre { margin: 0; padding: 8px 0; max-height: 55vh; overflow: auto; background: #0f0d0c; font: 12px/1.5 var(--mono); }
+.diff-file pre span { display: block; padding: 0 12px; min-width: max-content; }
+.diff .plus { color: var(--green); }
+.diff .minus { color: var(--red); }
+.diff pre .plus { background: rgba(90, 214, 138, .08); }
+.diff pre .minus { background: rgba(240, 113, 103, .08); }
+.diff pre .at { color: var(--blue); }
+.change-list { display: grid; gap: 12px; }
+.change-card.todo { border-color: var(--yellow); }
+.change-card .row { flex-wrap: wrap; }
+.test-output { margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; background: #0f0d0c; border-radius: 8px; font: 12px/1.5 var(--mono); }
+.switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.switch input { margin-top: 3px; accent-color: var(--accent); }
+.switch small { display: block; color: var(--muted); }
+.tab .count, .subtab .count { min-width: 18px; padding: 1px 5px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11px; text-align: center; }
+.pane-head .copy { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 0; background: var(--panel-3); color: var(--muted); font-weight: 600; }
+.pane-head .copy.todo { background: rgba(243, 198, 75, .14); color: var(--yellow); }
+
+.limit-bar { padding: 10px 12px; border-bottom: 1px solid var(--border); background: rgba(243, 198, 75, .1); }
+.usages { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 5px; }
+.usage { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.usage-bar { width: 90px; height: 5px; border-radius: 9px; background: var(--panel-3); overflow: hidden; }
+.usage-bar i { display: block; height: 100%; background: var(--green); }
+.usage-bar i.high { background: var(--yellow); }

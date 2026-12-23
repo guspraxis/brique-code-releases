@@ -1,0 +1,57 @@
+// Shared app state with a tiny subscribe/notify, plus helpers used by several views.
+
+const listeners = new Set();
+
+export const state = {
+  view: 'home', // home | workspace | accounts
+  project: null,
+  tab: 'swarm',
+  catalog: [],
+  sessions: new Map(), // terminal id -> { id, status, meta }
+  copies: [], // the agents' own copies of the open project (changes.js)
+  focusedId: null,
+  maximizedId: null, // agent pane shown alone, big (button on its head, or swipe between agents)
+};
+
+export function update(changes) {
+  Object.assign(state, changes);
+  for (const fn of listeners) fn(state, changes);
+}
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+// Opens another game (app.js sets it: it owns openProject). True when that game is the open one after.
+let gameOpener = null;
+export function setGameOpener(fn) { gameOpener = fn; }
+export async function openGame(projectId) {
+  if (!projectId) return false;
+  if (state.project?.id !== projectId && gameOpener) await gameOpener(projectId);
+  return state.project?.id === projectId;
+}
+
+// Calls fn once when the open game is no longer projectId: a window about one game closes when the person opens
+// another one, so its buttons never act on the wrong game. Returns the function that stops watching.
+export function onGameLeft(projectId, fn) {
+  const off = subscribe((s, changes) => {
+    if ('project' in changes && s.project?.id !== projectId) { off(); fn(); }
+  });
+  return off;
+}
+
+export function projectSessions() {
+  if (!state.project) return [];
+  return [...state.sessions.values()]
+    .filter((s) => s.meta.kind === 'agent' && s.meta.projectId === state.project.id)
+    .sort((a, b) => a.meta.number - b.meta.number);
+}
+
+export function liveSessions() {
+  return projectSessions().filter((s) => s.status !== 'exited');
+}
+
+export function agentInfo(agentId) {
+  return state.catalog.find((a) => a.id === agentId) || { id: agentId, name: agentId, color: '#999', installed: false };
+}

@@ -1,0 +1,419 @@
+// "Essaim": the agents' real terminals side by side, and a request bar.
+import { h, icon, clear, toast, timeAgo, modal, whenIs } from './ui.js';
+import { state, subscribe, liveSessions, projectSessions, agentInfo, update, onGameLeft } from './store.js';
+import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
+import { startAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
+import { micButton, settleDictation } from './voice-ui.js';
+import { copyText, toDecide } from './changes.js';
+import { modeMenu } from './modes.js';
+import { paneMenu, showTokens } from './pane-menu.js';
+import { ACCEPT, mention, saveFiles, fromClipboard, acceptDrops } from './attach.js';
+
+const STATUS_TEXT = {
+  starting: ['yellow pulse', 'Démarre…'],
+  busy: ['orange pulse', 'Travaille…'],
+  ready: ['green', 'Prêt'],
+  exited: ['red', 'Arrêté'],
+};
+// The agent's CLI asks the person something (a permission) in its pane: it waits for their answer (main terminals.js).
+const ASKING_TEXT = ['yellow pulse', 'Attend ta réponse'];
+
+// The request being written for each game, with its attachments (already saved in the game folder): going to another
+// tab and back keeps it.
+const drafts = new Map(); // project id -> { text, attached }
+
+const ALL = '__tous';
+
+export function renderSwarm(root) {
+  const projectId = state.project?.id;
+  const panes = h('div', { class: 'panes' });
+  const emptyBox = h('div', { class: 'swarm-empty' });
+  const target = h('select', { title: 'Agent qui reçoit la demande' });
+  const input = h('textarea', { rows: 1, placeholder: 'Demande quelque chose à ton équipe IA… (Entrée pour envoyer, F8 pour parler)' });
+  const sendBtn = h('button', { class: 'btn primary small', onclick: submit }, icon('send'), 'Envoyer');
+  // Images and documents for the request: pasted (Ctrl+V), dropped, or picked with the paperclip.
+  let attached = [];
+  const keepDraft = () => {
+    if (input.value || attached.length) drafts.set(projectId, { text: input.value, attached: [...attached] });
+    else drafts.delete(projectId);
+  };
+  // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
+  target.addEventListener('change', () => { if (target.value && target.value !== ALL && target.value !== state.focusedId) update({ focusedId: target.value }); });
+  const chips = h('div', { class: 'attach-chips' });
+  const picker = h('input', { type: 'file', multiple: true, accept: ACCEPT, style: { display: 'none' } });
+  const clipBtn = h('button', { class: 'icon-btn', title: 'Joindre une image ou un document (ou colle-le / glisse-le ici)', onclick: () => picker.click() }, icon('clip'));
+  picker.addEventListener('change', async () => { add(await saveFiles(picker.files)); picker.value = ''; });
+  const sendBar = h('div', { class: 'send-bar' }, target, clipBtn, input, micButton(input, { onSend: () => submit() }), sendBtn, picker);
+  const swarm = h('div', { class: 'swarm' }, panes, emptyBox, chips, sendBar);
+  acceptDrops(sendBar, add);
+  acceptDrops(emptyBox, add);
+
+  function add(files) {
+    attached = [...attached, ...files].slice(-10);
+    drawChips();
+    keepDraft();
+    input.focus();
+  }
+
+  function drawChips() {
+    chips.style.display = attached.length ? '' : 'none';
+    chips.replaceChildren(...attached.map((f, i) => h('span', { class: 'attach-chip', title: f.file },
+      icon(f.kind === 'image' ? 'image' : 'plan'), h('span', {}, f.name),
+      h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { attached.splice(i, 1); drawChips(); keepDraft(); } }, icon('x')))));
+  }
+  const autosize = () => {
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(140, input.scrollHeight)}px`;
+  };
+  const draft = drafts.get(projectId);
+  if (draft) { input.value = draft.text; attached = [...draft.attached]; }
+  drawChips();
+
+  input.addEventListener('paste', async (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) {
+      e.preventDefault();
+      add(await saveFiles(files));
+      return;
+    }
+    // A screenshot or Explorer files that the page cannot see: ask the system clipboard.
+    if (!e.clipboardData?.getData('text')) {
+      e.preventDefault();
+      const saved = await fromClipboard();
+      if (saved.length) add(saved);
+    }
+  });
+  clear(root).append(swarm);
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+  });
+  input.addEventListener('input', () => { autosize(); keepDraft(); });
+  if (draft) requestAnimationFrame(autosize);
+
+  // One request per Enter: typing it into the agent takes a moment, a second Enter meanwhile would send it twice.
+  let sending = false;
+  async function submit() {
+    if (sending) return;
+    sending = true;
+    sendBtn.disabled = true;
+    let ok = false;
+    let text = '';
+    let sent = attached;
+    try {
+      // A dictation still writing in the box: its end lands first, then the whole request goes (it was cut before).
+      await settleDictation(input);
+      text = input.value.trim();
+      sent = attached;
+      if (!text && !attached.length) return;
+      const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
+      ok = target.value === ALL ? await askAll(request) : await askAgent(request, { sessionId: target.value || null });
+    } finally {
+      sending = false;
+      sendBtn.disabled = false;
+    }
+    if (!ok) return;
+    // What was typed after Enter (while it was being sent) stays in the box.
+    if (input.value.trim() === text) { input.value = ''; input.style.height = ''; drafts.delete(projectId); }
+    // The files sent leave the box and the saved draft (one added meanwhile stays): else they would go again with the
+    // next request.
+    const left = attached.filter((f) => !sent.includes(f));
+    if (left.length !== attached.length) { attached = left; drawChips(); keepDraft(); }
+  }
+
+  const paneEls = new Map();
+  let autoBig = false;
+
+  // One agent big (button on its head, double-click on the head, Échap to come back). With several agents, the
+  // arrows, the dots and a finger swipe go from one to the next.
+  function maximize(id) {
+    update({ maximizedId: id, focusedId: id || state.focusedId });
+    if (id) setTimeout(() => focusTerm(id), 60);
+  }
+  function step(delta) {
+    const list = projectSessions();
+    if (list.length < 2) return;
+    const i = Math.max(0, list.findIndex((x) => x.id === (state.maximizedId || state.focusedId)));
+    const next = list[(i + delta + list.length) % list.length];
+    if (state.maximizedId) maximize(next.id);
+    else update({ focusedId: next.id });
+  }
+  const onKey = (e) => {
+    if (e.key === 'Escape' && state.maximizedId && !e.target.closest?.('.xterm')) maximize(null);
+  };
+  document.addEventListener('keydown', onKey);
+
+  // Finger on a pane: sideways = next / previous agent, up and down = scroll the terminal.
+  function touchable(el, id) {
+    let start = null;
+    let lastY = 0;
+    el.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { start = null; return; }
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), axis: null };
+      lastY = start.y;
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (!start) return;
+      const t = e.touches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (!start.axis && Math.hypot(dx, dy) > 12) start.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (start.axis === 'y' && e.target.closest('.pane-body')) {
+        const lines = Math.trunc((lastY - t.clientY) / 18);
+        if (lines) { scrollTerm(id, lines); lastY -= lines * 18; }
+        e.preventDefault();
+      }
+    }, { passive: false });
+    el.addEventListener('touchend', (e) => {
+      if (!start) return;
+      const dx = e.changedTouches[0].clientX - start.x;
+      if (start.axis === 'x' && Math.abs(dx) > 70 && Date.now() - start.t < 800) step(dx < 0 ? 1 : -1);
+      start = null;
+    });
+  }
+
+  // Each CLI's own command for a fresh conversation (same terminal, same game files).
+  const NEW_CHAT = { claude: '/clear', codex: '/new', gemini: '/clear', agy: '/clear', opencode: '/new' };
+  async function newConversation(session) {
+    const command = NEW_CHAT[session.meta.agentId];
+    if (!command) return;
+    if (session.status === 'busy') { toast('Attends que l’agent ait fini sa demande.', 'error'); return; }
+    try {
+      await window.brique.term.send(session.id, command);
+      toast('Nouvelle conversation : l’agent repart léger (le projet, le plan et la mémoire restent).', 'ok');
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  // An agent at its subscription's limit: it goes on by itself, or another AI takes its task now.
+  async function renderLimit(session, bar) {
+    const { limite } = session.meta;
+    const key = limite ? String(limite.until) : '';
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    bar.style.display = limite ? 'flex' : 'none';
+    if (!limite) return;
+    const said = h('span', {}, `Limite de l’abonnement atteinte. Reprise toute seule ${whenIs(limite.until, limite.said)}.`);
+    const act = (label, fn) => h('button', { class: 'btn small', onclick: () => fn().catch((err) => toast(err.message, 'error')) }, label);
+    const go = act('Reprendre maintenant', () => window.brique.term.goOn(session.id));
+    bar.replaceChildren(said, go);
+    const others = await window.brique.term.relays(session.id).catch(() => []);
+    if (bar.dataset.key === key) bar.replaceChildren(said, h('div', { class: 'row' }, go, ...others.slice(0, 2).map((id) => act(`Passer à ${agentInfo(id).name}`, () => window.brique.term.relay(session.id, id)))));
+  }
+
+  function paneFor(session) {
+    let entry = paneEls.get(session.id);
+    if (entry) return entry;
+    const info = agentInfo(session.meta.agentId);
+    const stateEl = h('span', { class: 'state' });
+    const roleEl = h('span', { class: 'role' }, 'IA générale');
+    // Helper started by the chief for a team request: its team name ("interface", "map"...).
+    const teamEl = h('span', { class: 'team', title: 'Aide lancée par l’IA générale' });
+    const copyEl = h('button', { class: 'copy', style: { display: 'none' }, onclick: () => update({ tab: 'changes' }) });
+    const modeEl = modeMenu({
+      title: session.meta.agentId === 'gemini' ? 'Son mode se choisit au lancement' : 'Éco : rapide et économe. À fond : plus fort, plus cher. Il garde sa conversation.',
+      disabled: session.meta.agentId === 'gemini', hidden: session.meta.agentId === 'opencode', onPick: (mode) => changeMode(session.id, mode),
+    });
+    const tokensEl = h('span', { class: 'tokens', style: { display: 'none' } });
+    const menu = paneMenu(session, { newConversation, restart: restartAgent });
+    const body = h('div', { class: 'pane-body' });
+    const trustBar = h('div', { class: 'pane-exit', style: { display: 'none', padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--accent-soft)' } },
+      h('span', {}, 'L’agent demande s’il peut travailler dans le dossier de ton projet.'),
+      h('button', { class: 'btn primary small', onclick: () => { answerTrust(session.id, session.meta.agentId); focusTerm(session.id); } }, icon('check'), 'Oui, je fais confiance'));
+    const limitBar = h('div', { class: 'pane-exit limit-bar', style: { display: 'none' } });
+    const exitBar = h('div', { class: 'pane-exit exit-bar', style: { display: 'none' } },
+      h('span', {}, 'Cet agent s’est arrêté.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small', onclick: () => restartAgent(session.id) }, icon('restart'), 'Relancer'),
+        h('button', { class: 'btn subtle small', onclick: () => stopAgent(session.id) }, 'Fermer')));
+    const sizeBtn = h('button', { class: 'icon-btn pane-size', onclick: () => maximize(state.maximizedId === session.id ? null : session.id) });
+    // The agent has the size of another screen (PC window or tablet) where the person used it last: its text may be
+    // cut badly here; one tap gives it this screen's size.
+    const otherSizeBtn = h('button', {
+      class: 'btn subtle small pane-other-size', style: { display: 'none' },
+      title: 'L’agent est à la taille de l’autre écran (PC ou tablette) : son texte peut être mal coupé ici. Un clic l’adapte à cet écran.',
+      // No keyboard popping up on a tablet: the person wanted to read, maybe not to type.
+      onclick: () => { claimTerm(session.id); if (!window.brique.web) focusTerm(session.id); },
+    }, '↔ Adapter à cet écran');
+    const prevBtn = h('button', { class: 'icon-btn pane-nav', title: 'Agent précédent (ou glisse vers la droite)', onclick: () => step(-1) }, '‹');
+    const nextBtn = h('button', { class: 'icon-btn pane-nav', title: 'Agent suivant (ou glisse vers la gauche)', onclick: () => step(1) }, '›');
+    const dots = h('span', { class: 'pane-dots' });
+    const el = h('section', {
+      class: 'pane',
+      'data-id': session.id,
+      style: { '--agent': info.color },
+      onmousedown: () => { if (state.focusedId !== session.id) update({ focusedId: session.id }); },
+    },
+      h('div', { class: 'pane-head', ondblclick: (e) => { if (!e.target.closest('button')) maximize(state.maximizedId === session.id ? null : session.id); } },
+        h('span', { class: 'grip' }, '⋮⋮'),
+        prevBtn,
+        h('span', { class: 'name' }, '›_ ', info.name, h('small', {}, `#${session.meta.number}`)),
+        roleEl,
+        teamEl,
+        copyEl,
+        tokensEl,
+        modeEl,
+        stateEl,
+        otherSizeBtn,
+        dots,
+        nextBtn,
+        sizeBtn,
+        menu.button,
+        h('button', { class: 'icon-btn', title: 'Arrêter cet agent', onclick: () => stopAgent(session.id) }, icon('x'))),
+      menu.el, trustBar, limitBar, exitBar, body);
+    el.style.setProperty('--agent', info.color);
+    const offTrust = onTrustChange(session.id, (on) => { trustBar.style.display = on ? 'flex' : 'none'; });
+    trustBar.style.display = hasTrustPrompt(session.id) ? 'flex' : 'none';
+    touchable(el, session.id);
+    entry = { el, stateEl, roleEl, teamEl, copyEl, modeEl, tokensEl, body, exitBar, limitBar, mounted: false, offTrust, sizeBtn, prevBtn, nextBtn, dots, otherSizeBtn };
+    paneEls.set(session.id, entry);
+    return entry;
+  }
+
+  function render() {
+    const sessions = projectSessions();
+    for (const [id, entry] of paneEls) {
+      if (!state.sessions.has(id)) { entry.offTrust(); entry.el.remove(); paneEls.delete(id); }
+    }
+    const n = sessions.length;
+    if (state.maximizedId && !sessions.some((s) => s.id === state.maximizedId)) state.maximizedId = null;
+    // Tablet or phone: several terminals side by side are unreadable; start with one big, swipe for the others.
+    if (window.brique.web && window.innerWidth < 1100 && n > 1 && !state.maximizedId && !autoBig) {
+      autoBig = true;
+      state.maximizedId = sessions.some((s) => s.id === state.focusedId) ? state.focusedId : sessions[0].id;
+    }
+    const big = state.maximizedId;
+    panes.style.display = n ? '' : 'none';
+    emptyBox.style.display = n ? 'none' : '';
+    panes.classList.toggle('one-big', Boolean(big));
+    root.classList.toggle('pane-big', Boolean(big));
+    panes.style.gridTemplateColumns = big ? '1fr' : `repeat(${n <= 1 ? 1 : n <= 4 ? 2 : 3}, minmax(0, 1fr))`;
+    sessions.forEach((s, i) => {
+      const entry = paneFor(s);
+      if (panes.children[i] !== entry.el) panes.insertBefore(entry.el, panes.children[i] || null);
+      if (!entry.mounted) { mount(s.id, entry.body); entry.mounted = true; }
+      const [dot, label] = s.meta.limite && s.status === 'ready' ? ['yellow', 'En pause (limite)'] : s.asking && s.status !== 'exited' ? ASKING_TEXT : STATUS_TEXT[s.status] || STATUS_TEXT.ready;
+      const waiting = pendingCount(s.id);
+      entry.stateEl.replaceChildren(h('span', { class: `dot ${dot}` }), waiting ? `${label} · ${waiting} en attente` : label);
+      entry.el.classList.toggle('focused', state.focusedId === s.id && n > 1);
+      entry.exitBar.style.display = s.status === 'exited' ? 'flex' : 'none';
+      renderLimit(s, entry.limitBar);
+      entry.modeEl.value = s.meta.mode || 'normal';
+      entry.roleEl.style.display = s.meta.role === 'main' ? '' : 'none';
+      entry.teamEl.textContent = s.meta.teamName ? `aide · ${s.meta.teamName}` : '';
+      entry.teamEl.style.display = s.meta.teamName && s.meta.role !== 'main' ? '' : 'none';
+      showTokens(entry.tokensEl, s.meta.tokens);
+      const copy = state.copies.find((c) => c.id === s.id);
+      entry.copyEl.style.display = s.meta.espace ? '' : 'none';
+      entry.copyEl.textContent = copy?.status === 'assemble' ? 'Assemble…' : copy && toDecide(copy) ? 'À voir' : 'Sa copie';
+      entry.copyEl.classList.toggle('todo', Boolean(copy && toDecide(copy)));
+      entry.copyEl.title = copy ? copyText(copy) : 'Travaille dans sa copie du projet';
+      const isBig = big === s.id;
+      setBig(s.id, isBig);
+      entry.el.style.display = big && !isBig ? 'none' : '';
+      entry.sizeBtn.replaceChildren(icon(isBig ? 'shrink' : 'expand'));
+      entry.sizeBtn.title = isBig ? 'Réduire (Échap) : revoir tous les agents' : 'Agrandir cet agent (double-clic sur sa barre)';
+      for (const b of [entry.prevBtn, entry.nextBtn]) b.style.display = isBig && n > 1 ? '' : 'none';
+      entry.dots.style.display = isBig && n > 1 ? '' : 'none';
+      if (isBig && n > 1) entry.dots.replaceChildren(...sessions.map((x) => h('span', { class: `pane-dot${x.id === s.id ? ' on' : ''}`, style: { '--agent': agentInfo(x.meta.agentId).color } })));
+    });
+    // Terminals take their new size once the layout changed.
+    requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
+    if (!n) renderEmpty(emptyBox);
+    renderTargets();
+  }
+
+  function renderSizes() {
+    for (const [id, entry] of paneEls) entry.otherSizeBtn.style.display = state.sessions.get(id)?.status !== 'exited' && otherSize(id) ? '' : 'none';
+  }
+
+  let targetsKey = '';
+  function renderTargets() {
+    const live = liveSessions();
+    const options = live.length ? live.map((s) => [s.id, `${s.meta.role === 'main' ? '★ ' : ''}${s.meta.name} #${s.meta.number}`]) : [['', 'Nouvel agent']];
+    // « Envoyer à tous »: the same request to every agent of the game (a rule for all, « arrêtez », « relisez le plan »).
+    if (live.length > 1) options.push([ALL, `Tous les agents (${live.length})`]);
+    const key = JSON.stringify(options);
+    // Rebuilt only when the agents change: an open list must not close under the finger at each status change.
+    if (key !== targetsKey) {
+      targetsKey = key;
+      const previous = target.value;
+      target.replaceChildren(...options.map(([value, label]) => h('option', { value }, label)));
+      target.value = previous;
+    }
+    const wanted = target.value === ALL && live.length > 1 ? ALL : live.some((s) => s.id === state.focusedId) ? state.focusedId : target.value;
+    if (target.value !== wanted) target.value = wanted;
+    if (!target.value && live[0]) target.value = live[0].id;
+  }
+
+  render();
+  const off = subscribe((_s, changes) => {
+    // project: its agents' records changed (« Pause », « Supprimer ») — the empty screen shows the paused session.
+    if ('sessions' in changes || 'focusedId' in changes || 'catalog' in changes || 'maximizedId' in changes || 'project' in changes || 'copies' in changes) render();
+  });
+  const onResize = () => projectSessions().forEach((s) => refit(s.id));
+  window.addEventListener('resize', onResize);
+  const offSizes = onSizesChange(renderSizes);
+  return () => {
+    off(); offSizes(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    for (const entry of paneEls.values()) entry.offTrust();
+  };
+}
+
+function renderEmpty(box) {
+  const installed = state.catalog.filter((a) => a.installed);
+  // « Pause » of last time: the whole team comes back with its conversations.
+  const paused = pausedSession();
+  if (paused) {
+    clear(box).append(h('div', { class: 'box paused-session' },
+      h('h2', {}, 'Session en pause trouvée'),
+      h('p', { class: 'muted' }, `${paused.count} agent${paused.count > 1 ? 's' : ''} en pause ${timeAgo(paused.at)}. Chacun reprend sa conversation là où il s’était arrêté.`),
+      h('div', { class: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '14px' } },
+        h('button', { class: 'btn primary', onclick: () => resumeAgents() }, icon('play'), 'Reprendre la session'),
+        h('button', { class: 'btn subtle', onclick: () => confirmDrop(paused) }, 'Supprimer'))));
+    return;
+  }
+  clear(box).append(h('div', { class: 'box' },
+    h('h2', {}, 'Lance ton IA générale'),
+    h('p', { class: 'muted' }, 'Le premier agent devient le chef d’équipe : il découpe le travail et peut confier des tâches à d’autres agents. Tu peux en lancer plusieurs, de marques différentes : Brique leur dit qui fait quoi pour qu’ils ne se gênent pas.'),
+    installed.length
+      ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
+        class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startAgent(a.id),
+      }, h('span', { class: 'logo' }, a.name.slice(0, 1)), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
+      : h('div', { style: { marginTop: '20px' } },
+        h('p', { class: 'muted' }, 'Aucun agent IA n’est installé sur ce PC.'),
+        h('button', { class: 'btn primary', onclick: () => document.getElementById('open-accounts').click() }, icon('sparkles'), 'Connecter mon IA')),
+    state.project?.agents?.length
+      ? h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn subtle', onclick: () => import('./agents.js').then((m) => m.resumeAgents()) }, icon('history'), 'Reprendre là où j’en étais'))
+      : null));
+}
+
+// « Supprimer », right next to « Reprendre la session »: asked first, the paused team cannot come back after.
+function confirmDrop(paused) {
+  const pid = state.project?.id;
+  if (!pid) return;
+  let leave = () => {};
+  const many = paused.count > 1;
+  const m = modal({
+    title: 'Supprimer la session en pause ?',
+    body: [
+      h('p', { style: { margin: 0 } }, many
+        ? `Les ${paused.count} agents en pause ne reprendront plus leur conversation : tes prochains agents commencent une conversation neuve.`
+        : 'L’agent en pause ne reprendra plus sa conversation : ton prochain agent commence une conversation neuve.'),
+      h('p', { class: 'faint', style: { margin: '8px 0 0' } }, 'Ton projet, son plan et sa mémoire ne changent pas.'),
+    ],
+    footer: [
+      h('div', { class: 'spacer' }),
+      h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Annuler'),
+      h('button', { class: 'btn danger strong', onclick: () => { m.close(); dropPausedSession(); } }, icon('trash'), 'Supprimer la session'),
+    ],
+    onClose: () => leave(),
+  });
+  // Another game opened meanwhile: the window goes, it never drops that game's session.
+  leave = onGameLeft(pid, () => m.close());
+}
+
+export function focusAfterRender() {
+  if (state.focusedId) setTimeout(() => focusTerm(state.focusedId), 50);
+}
+
+export { toast };

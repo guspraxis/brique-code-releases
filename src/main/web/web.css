@@ -1,0 +1,29 @@
+/* Brique in a tablet or phone browser: same app, room for fingers. */
+html, body { height: 100%; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* The PC lost: everything still shows, the stream comes back by itself. */
+html[data-hors-ligne] body::before {
+  content: 'Connexion au PC perdue… Brique réessaie (PC allumé ? Tailscale allumé ?)';
+  position: fixed; z-index: 9999; left: 50%; top: 10px; transform: translateX(-50%);
+  padding: 8px 14px; border-radius: 10px; background: var(--red, #e5534b); color: #fff; font-weight: 600; font-size: 14px;
+}
+
+@media (pointer: coarse) {
+  .btn, button, .tab, .engine-option { min-height: 40px; }
+  .btn.small { min-height: 36px; padding-left: 12px; padding-right: 12px; }
+  input, textarea, select { font-size: 16px !important; } /* iPad zooms into smaller fields */
+}
+
+/* No window buttons to leave room for in a browser. */
+.titlebar { padding-right: 12px; }
+
+/* Tablet held upright: a narrower side panel, the status chips go. Phone: the side panel goes. */
+@media (max-width: 1000px) {
+  .side { width: 270px; }
+  .titlebar-status { display: none; }
+}
+@media (max-width: 700px) {
+  .side { display: none; }
+  .brand-name { display: none; }
+}

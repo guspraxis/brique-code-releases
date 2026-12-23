@@ -1,0 +1,51 @@
+name: Installeur Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [package.json, 'test/**', .github/workflows/installeur.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: installeur
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    if: github.repository == 'guspraxis/brique-code-releases' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brique-Code-Setup
+          path: dist/Brique-Code-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mise-a-jour
+          path: |
+            dist/latest.yml
+            dist/*.blockmap
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publier la version
+        if: github.repository == 'guspraxis/brique-code-releases' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qx "$v"; then echo "$v est déjà en ligne"; exit 0; fi
+          gh release create "$v" --target "$GITHUB_SHA" dist/Brique-Code-Setup-*.exe dist/*.blockmap dist/latest.yml --title "Brique Code $v" --notes "" --latest

@@ -1,0 +1,117 @@
+// « Aide » (title bar): the words to know in plain French, the shortcuts,
+// and « Signaler un problème », a ready report (version, PC, what happened, Brique's log) to paste to whoever helps.
+// Also « Ctrl+K »: type a few letters to go to a game, a tab or a page.
+import { h, icon, toast, modal } from './ui.js';
+import { state, update } from './store.js';
+
+const GLOSSARY = [
+  ['Agent', 'Une IA (Claude Code, Codex, Antigravity…) qui travaille dans ton projet. Le chef ★ répartit le travail, les aides font chacune une partie.'],
+  ['Essaim', 'L’onglet où tu vois tous tes agents travailler côte à côte.'],
+  ['Mémoire commune', 'Le dossier memoire-ia : le plan, les décisions et une petite fiche par partie. Toutes tes IA y lisent et y écrivent en direct.'],
+  ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
+  ['MCP', 'Le « câble » qui laisse tes agents parler à Brique : savoir qui fait quoi, te poser une question.'],
+  ['Tokens', 'Les morceaux de texte que l’IA lit et écrit. Plus une conversation est longue, plus chaque action en use.'],
+];
+
+const SHORTCUTS = [
+  ['Ctrl + K', 'Aller à un projet, un onglet ou une page'],
+  ['F8', 'Parler au lieu d’écrire (dictée)'],
+  ['Entrée / Maj + Entrée', 'Envoyer / aller à la ligne'],
+  ['Échap', 'Fermer une fenêtre, sortir du plein écran d’un agent'],
+];
+
+export function showHelp() {
+  const what = h('textarea', { class: 'textarea', rows: 2, placeholder: 'Ce que tu faisais (ex. : j’ai cliqué sur Reprendre)' });
+  const happened = h('textarea', { class: 'textarea', rows: 2, placeholder: 'Ce qui s’est passé (le message d’erreur, ce qui bloque)' });
+  async function report() {
+    try {
+      const facts = await window.brique.setup.facts().catch(() => ({}));
+      const journal = await window.brique.journal.text(state.project?.id || null).catch(() => '');
+      const text = [
+        '## Problème avec Brique',
+        `Ce que je faisais : ${what.value.trim() || '(pas dit)'}`,
+        `Ce qui s’est passé : ${happened.value.trim() || '(pas dit)'}`,
+        '',
+        `Brique ${facts.version || '?'}`,
+        ...(facts.pc?.lines || []).map((l) => `${l.label} : ${l.detail}`),
+        state.project ? `Projet ouvert : ${state.project.name}` : 'Aucun projet ouvert',
+        '',
+        '## Journal',
+        journal,
+      ].join('\n');
+      if (window.brique.web && navigator.clipboard) await navigator.clipboard.writeText(text);
+      else await window.brique.clipboard.write(text);
+      toast('Rapport copié : colle-le (Ctrl+V) dans ton message à la personne qui t’aide. Tes clés et mots de passe n’y sont jamais.', 'ok', 8000);
+    } catch (err) { toast(`Rapport pas copié : ${err.message}`, 'error'); }
+  }
+  const section = (title, ...children) => h('div', { class: 'help-section' }, h('h4', {}, title), ...children);
+  const m = modal({
+    title: 'Aide',
+    wide: true,
+    body: h('div', { class: 'help' },
+      section('Signaler un problème',
+        h('p', { class: 'faint' }, 'Brique prépare un rapport complet (version, PC, journal) à coller dans ton message. Tes clés et tes mots de passe n’y sont jamais.'),
+        what, happened,
+        h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
+          h('button', { class: 'btn primary small help-report', onclick: report }, icon('copy'), 'Copier le rapport'),
+          window.brique.web ? null : h('button', { class: 'btn subtle small', onclick: () => { m.close(); update({ view: 'accounts' }); } }, icon('check'), 'Vérifier ce qui marche (Comptes IA › Ça marche pas ?)'))),
+      section('Les mots à connaître', h('dl', { class: 'help-glossary' }, ...GLOSSARY.flatMap(([w, d]) => [h('dt', {}, w), h('dd', {}, d)]))),
+      section('Raccourcis', h('div', { class: 'help-keys' }, ...SHORTCUTS.flatMap(([k, d]) => [h('kbd', {}, k), h('span', {}, d)]))),
+      window.brique.web ? null : h('button', { class: 'btn subtle small', onclick: () => { m.close(); update({ view: 'setup' }); } }, icon('play'), 'Rejouer « Bien démarrer »'),
+      h('p', { class: 'faint legal' }, 'Brique est une application indépendante, ni affiliée ni approuvée par Anthropic, OpenAI ou Google.')),
+  });
+}
+
+// ---- Ctrl+K ----
+const fold = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+export function initPalette(pages) {
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (!document.querySelector('.palette')) openPalette(pages);
+    }
+  });
+}
+
+async function openPalette(pages) {
+  let games = [];
+  try { games = await window.brique.projects.list(); } catch { /* none */ }
+  const go = (changes) => () => update(changes);
+  const items = [
+    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ projet: 'Projet', historique: 'Historique' }[p.in] || 'Tes agents'} · ${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
+    ...games.map((g) => ({ label: g.name, hint: 'Ouvrir ce projet', icon: 'folder', run: () => window.__brique.openProject(g) })),
+    { label: 'Accueil', hint: 'Tes projets', icon: 'home', run: go({ view: 'home' }) },
+    { label: 'Comptes IA', hint: 'Tes IA, la tablette, le journal', icon: 'key', run: go({ view: 'accounts' }) },
+    { label: 'Bien démarrer', hint: 'Vérifier l’installation', icon: 'check', run: go({ view: 'setup' }) },
+    { label: 'Aide', hint: 'Glossaire, signaler un problème', icon: 'help', run: showHelp },
+  ];
+  const input = h('input', { class: 'input palette-input', placeholder: 'Aller à… (un projet, un onglet, une page)', autocomplete: 'off' });
+  const list = h('div', { class: 'palette-list' });
+  const MAX = 40;
+  let shown = items;
+  let at = 0;
+  const box = h('div', { class: 'palette' }, input, list);
+  const backdrop = h('div', { class: 'modal-backdrop palette-backdrop', onmousedown: (e) => { if (e.target === backdrop) close(); } }, box);
+  function close() { backdrop.remove(); }
+  function draw() {
+    const q = fold(input.value.trim());
+    shown = q ? items.filter((i) => fold(`${i.label} ${i.hint}`).includes(q)) : items;
+    at = Math.min(at, Math.max(0, shown.length - 1));
+    list.replaceChildren(...(shown.length ? shown.slice(0, MAX).map((i, n) => h('button', {
+      class: `palette-item${n === at ? ' on' : ''}`, onmouseenter: () => { if (at !== n) { at = n; draw(); } }, onclick: () => pick(i),
+    }, icon(i.icon), h('b', {}, i.label), h('span', { class: 'faint' }, i.hint))) : [h('p', { class: 'faint', style: { padding: '10px 14px', margin: 0 } }, 'Rien trouvé.')]));
+  }
+  const inSight = () => list.children[at]?.scrollIntoView({ block: 'nearest' });
+  function pick(i) { close(); i?.run(); }
+  input.addEventListener('input', () => { at = 0; draw(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); at = Math.min(at + 1, Math.min(shown.length, MAX) - 1); draw(); inSight(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, at - 1); draw(); inSight(); }
+    if (e.key === 'Enter') { e.preventDefault(); pick(shown[at]); }
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  document.getElementById('modal-root').append(backdrop);
+  draw();
+  setTimeout(() => input.focus(), 20);
+}
