@@ -15,7 +15,7 @@ const states = (r) => Object.fromEntries(r.checks.map((c) => [c.id, c.state]));
 
 test('diagnostic: all fine, nothing repaired', async () => {
   const dir = tmpDir();
-  for (const f of ['guides/equipe.md', 'hooks/brique-hook.js', 'mcp/brique-mcp.js']) {
+  for (const f of ['guides/equipe.md', 'hooks/brique-hook.js', 'hooks/package.json', 'mcp/brique-mcp.js', 'mcp/package.json']) {
     fs.mkdirSync(path.dirname(path.join(dir, '.brique', f)), { recursive: true });
     fs.writeFileSync(path.join(dir, '.brique', f), 'x');
   }

@@ -7,7 +7,7 @@ const dns = require('dns');
 
 const LOW_DISK = 2 * 1024 ** 3;
 const HOSTS = ['api.anthropic.com', 'chatgpt.com', 'google.com'];
-const OWN_FILES = ['.brique/guides/equipe.md', '.brique/hooks/brique-hook.js', '.brique/mcp/brique-mcp.js'];
+const OWN_FILES = ['.brique/guides/equipe.md', '.brique/hooks/brique-hook.js', '.brique/hooks/package.json', '.brique/mcp/brique-mcp.js', '.brique/mcp/package.json'];
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
 const withTimeout = (promise, ms, fallback) => Promise.race([Promise.resolve(promise).catch(() => fallback), wait(ms).then(() => fallback)]);

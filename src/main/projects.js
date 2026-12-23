@@ -116,6 +116,8 @@ function writeOwnFiles(dir, hookFile, made = null) {
   copy('agent-hook.js', hookFile);
   copy('equipe.js', path.join(path.dirname(hookFile), 'equipe.js')); // the hook applies the same rules
   copy(path.join('mcp', 'brique-mcp.js'), path.join(dir, '.brique', 'mcp', 'brique-mcp.js'));
+  // A project with "type": "module" in its package.json would have Node read these scripts as ES modules.
+  for (const folder of [path.dirname(hookFile), path.join(dir, '.brique', 'mcp')]) writeIfChanged(path.join(folder, 'package.json'), '{ "type": "commonjs" }\n');
 }
 
 // « Ça marche pas ? » (diagnostic.js): Brique's files written again now, when one went missing.

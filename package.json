@@ -1,7 +1,7 @@
 {
   "name": "brique-code",
   "productName": "Brique Code",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "Plusieurs IA qui codent ensemble sur le même projet.",
   "main": "src/main/main.js",
   "author": "guspraxis",
