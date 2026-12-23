@@ -124,10 +124,8 @@ export function renderSetup(root, { done }) {
     if (!missing.length) {
       rows.push(a.installed ? ok(`${a.name} est installé`)
         : h('div', { class: 'setup-todo' }, h('b', {}, `Installer ${a.name}`),
-          a.installUrl
-            ? [h('p', {}, `Télécharge et installe ${a.name} depuis le site officiel, puis reviens ici.`),
-              h('div', { class: 'row' }, button(`Télécharger ${a.name}`, 'external', () => open(a.installUrl)), button('C’est installé', 'refresh', recheck, 'subtle'))]
-            : [h('p', {}, `Brique installe l’outil officiel de ${a.maker}. Une minute environ.`), h('div', { class: 'row' }, button(`Installer ${a.name}`, 'download', () => installAgent(a)))]));
+          h('p', {}, `Brique installe l’outil officiel de ${a.maker}. Une minute environ. Si tu as déjà l’appli, elle reste.`),
+          h('div', { class: 'row' }, button(`Installer ${a.name}`, 'download', () => installAgent(a)))));
     }
     if (!missing.length && a.installed) {
       rows.push(h('div', { class: 'setup-todo' }, h('b', {}, `Te connecter à ${a.name}`),
@@ -208,7 +206,7 @@ export function renderSetup(root, { done }) {
     if (!a || busy || !facts.loaded || facts.logins[a.id] === true) return;
     const missing = missingPrereqs(a);
     if (missing.length) return;
-    if (!a.installed && !a.installUrl) installAgent(a);
+    if (!a.installed) installAgent(a);
   }
 
   async function whisper() {

@@ -24,6 +24,9 @@ function register(ctx) {
     if (!path.basename(file).toLowerCase().startsWith(agent.bin)) {
       throw new Error(`Ce fichier n’est pas ${agent.name} : choisis ${agent.bin}.exe (ou ${agent.bin}.cmd).`);
     }
+    if (require('../paths').isDesktopApp(agent.bin, file)) {
+      throw new Error(`C’est la fenêtre de l’appli ${agent.name}, Brique ne peut pas la piloter. Clique sur « Installer » : ton appli reste, Brique ajoute l’outil qu’il lui faut.`);
+    }
     const map = { ...(prefs.get('agentPaths') || {}), [agent.bin]: file };
     prefs.set('agentPaths', map);
     require('../paths').setCustomPaths(map);

@@ -52,14 +52,14 @@ const AGENTS = [
   },
   {
     // Google's agent (successor of Gemini CLI for personal accounts): Google sign-in, Gemini models,
-    // built-in generate_image (Nano Banana). Installed from antigravity.google, not npm.
+    // built-in generate_image (Nano Banana). Its app does not bring the command-line program: Google's own installer
+    // puts agy.exe in %LOCALAPPDATA%\agy\bin, which Brique searches.
     id: 'agy',
     name: 'Antigravity',
     maker: 'Google',
     color: '#4f8ff7',
     bin: 'agy',
-    install: null,
-    installUrl: 'https://antigravity.google/download',
+    install: ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://antigravity.google/cli/install.ps1 | iex']],
     login: ['agy', []],
     // Its models come from Google's servers: a list means a sign-in that works now (agents.js remember).
     status: ['agy', ['models'], (out) => agyStatus(out)],
@@ -110,7 +110,6 @@ function catalog() {
     maker: a.maker,
     color: a.color,
     plan: a.plan,
-    installUrl: a.installUrl || null,
     needs: a.needs || [],
     installed: installed(a.id),
   }));

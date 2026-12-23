@@ -32,9 +32,6 @@ export function renderAccounts(root, { back }) {
   const signClass = (a) => `btn small${perdus[a.id] || signedIn[a.id] === false ? ' primary' : signedIn[a.id] === true ? ' subtle' : ''}`;
 
   function action(a) {
-    if (!a.installed && a.installUrl) {
-      return h('button', { class: 'btn primary small', onclick: () => window.brique.openExternal(a.installUrl) }, icon('download'), 'Télécharger');
-    }
     if (!a.installed) {
       return h('div', { class: 'row', style: { gap: '6px' } },
         h('button', { class: 'btn subtle small', onclick: () => locate(a), title: `Déjà installé ? Montre à Brique où est ${a.bin}.exe` }, icon('search'), 'Je l’ai déjà'),
@@ -73,6 +70,7 @@ export function renderAccounts(root, { back }) {
       h('div', { class: 'logo' }, a.name.slice(0, 1)),
       // The account it is signed in with, in a few words (« Claude Max 20x »), else what it needs.
       h('div', { class: 'meta' }, h('b', {}, a.name), h('span', {}, `${a.maker} · ${a.installed && signedIn[a.id] === true && comptes[a.id] ? comptes[a.id] : a.plan}`),
+        a.installed || !['claude', 'codex', 'agy'].includes(a.id) ? null : h('span', { class: 'faint' }, 'Tu as déjà l’appli ? Clique quand même sur « Installer » : elle reste, Brique ajoute l’outil qu’il lui faut.'),
         used[a.id] ? h('div', { class: 'usages' }, gauge('5 h', used[a.id].five), gauge('Semaine', used[a.id].week)) : null),
       h('div', { class: 'spacer' }),
       badge(a),

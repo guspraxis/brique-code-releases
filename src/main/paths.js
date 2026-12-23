@@ -124,11 +124,12 @@ function findOpencode(dirs) {
 
 function findOnPath(name) {
   const exts = isWin ? ['.exe', '.cmd', '.bat', ''] : [''];
-  try { if (customPaths[name] && fs.statSync(customPaths[name]).isFile()) return customPaths[name]; } catch { /* moved: search again */ }
+  try { if (customPaths[name] && !isDesktopApp(name, customPaths[name]) && fs.statSync(customPaths[name]).isFile()) return customPaths[name]; } catch { /* moved: search again */ }
   if (isWin && name === 'opencode') return findOpencode(searchDirs());
   for (const dir of searchDirs()) {
     for (const ext of exts) {
       const file = path.join(dir, name + ext);
+      if (isDesktopApp(name, file)) continue;
       try { if (fs.statSync(file).isFile()) return file; } catch { /* keep looking */ }
     }
   }
@@ -138,9 +139,36 @@ function findOnPath(name) {
   return null;
 }
 
-// Command-line programs shipped inside a desktop app, not on PATH. OpenCode's desktop app carries the full CLI.
+// The window of an AI's desktop app, named like its command-line program: it cannot be driven.
+function isDesktopApp(name, file) {
+  if (name !== 'claude' && name !== 'codex') return false;
+  return /[\\/](?:WindowsApps|AnthropicClaude|Programs[\\/](?:Claude|Codex))[\\/]/i.test(file) && !/[\\/]resources[\\/]/i.test(file);
+}
+
+const subfolders = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => path.join(dir, d.name)); } catch { return []; } };
+const written = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+
+// Claude's app: claude-code/<version>[/<build>]/claude.exe, the newest version first.
+function claudeInApp(local, roaming) {
+  const packages = subfolders(path.join(local, 'Packages')).filter((d) => /^Claude_/i.test(path.basename(d)));
+  const roots = [path.join(roaming, 'Claude'), ...subfolders(path.join(local, 'Claude-Data')), ...packages.map((d) => path.join(d, 'LocalCache', 'Roaming', 'Claude'))];
+  const versions = roots.flatMap((root) => subfolders(path.join(root, 'claude-code'))).filter((d) => /^\d+(\.\d+)+$/.test(path.basename(d)));
+  versions.sort((a, b) => path.basename(b).localeCompare(path.basename(a), 'en', { numeric: true }));
+  return versions.flatMap((dir) => [dir, ...subfolders(dir)].map((d) => path.join(d, 'claude.exe'))).filter(realExe);
+}
+
+// Codex's app copies its program to OpenAI/Codex/bin/<build>, the last one written is the one it uses.
+function codexInApp(local) {
+  const packages = subfolders(path.join(local, 'Packages')).filter((d) => /^OpenAI\.Codex_/i.test(path.basename(d)));
+  const roots = [local, ...packages.map((d) => path.join(d, 'LocalCache', 'Local'))].map((d) => path.join(d, 'OpenAI', 'Codex', 'bin'));
+  return roots.flatMap((bin) => [bin, ...subfolders(bin)].map((d) => path.join(d, 'codex.exe'))).filter(realExe).sort((a, b) => written(b) - written(a));
+}
+
+// Command-line programs shipped inside a desktop app, not on PATH.
 function bundledCli(name) {
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  if (name === 'claude') return claudeInApp(local, process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'));
+  if (name === 'codex') return codexInApp(local);
   if (name === 'opencode') return [path.join(local, 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe')];
   return [];
 }
@@ -190,4 +218,4 @@ function withFreshPath(env) {
   return env;
 }
 
-module.exports = { isWin, projectsRoot, mkdirInGame, gitBash, findOnPath, findOpencode, resolveCommand, setCustomPaths, searchDirs, clearPathCache, withFreshPath };
+module.exports = { bundledCli, isDesktopApp, isWin, projectsRoot, mkdirInGame, gitBash, findOnPath, findOpencode, resolveCommand, setCustomPaths, searchDirs, clearPathCache, withFreshPath };
