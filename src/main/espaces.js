@@ -48,14 +48,24 @@ async function removeDir(dir) {
       else if (e.isDirectory() && depth < 6) walk(full, depth + 1);
     }
   };
-  try {
-    walk(dir, 0);
-    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 });
-    return true;
-  } catch (err) {
-    if (!['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'].includes(err.code)) throw err;
-    return false;
-  }
+  const rm = async (target) => {
+    try {
+      await fs.promises.rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 });
+      return true;
+    } catch (err) {
+      if (!['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'].includes(err.code)) throw err;
+      return false;
+    }
+  };
+  // .git first: without it, what is left is never taken for an agent's work.
+  if (!(await rm(path.join(dir, '.git')))) return false;
+  // A link still there: nothing more is removed, what it points to is the project's.
+  try { walk(dir, 0); } catch { return false; }
+  // One by one: Windows refuses a folder in use before it empties it.
+  let list = [];
+  try { list = fs.readdirSync(dir); } catch { /* gone */ }
+  await Promise.all(list.map((f) => rm(path.join(dir, f))));
+  return rm(dir);
 }
 
 const isEmpty = (dir) => { try { return !fs.readdirSync(dir).length; } catch (err) { return err.code === 'ENOENT'; } };
