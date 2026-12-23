@@ -36,8 +36,9 @@ function linkTo(from, to) {
   }
 }
 
-// Removes a copy. Its links go first, alone: what they point to is the project's.
-function removeDir(dir) {
+// Removes a copy. Its links go first, alone: what they point to is the project's. False: a program still uses it
+// (Windows then keeps the folder, often empty).
+async function removeDir(dir) {
   const walk = (d, depth) => {
     let list = [];
     try { list = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
@@ -47,9 +48,17 @@ function removeDir(dir) {
       else if (e.isDirectory() && depth < 6) walk(full, depth + 1);
     }
   };
-  walk(dir, 0);
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  try {
+    walk(dir, 0);
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 });
+    return true;
+  } catch (err) {
+    if (!['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'].includes(err.code)) throw err;
+    return false;
+  }
 }
+
+const isEmpty = (dir) => { try { return !fs.readdirSync(dir).length; } catch (err) { return err.code === 'ENOENT'; } };
 
 // Without what is Brique's own.
 function cleanEnv() {
@@ -114,7 +123,8 @@ class Espaces {
         }
       } else {
         await v.saveNow(project, 'Avant l’arrivée d’une IA');
-        if (fs.existsSync(dir)) removeDir(dir);
+        // Git can fill a folder still in use once it is empty.
+        if (fs.existsSync(dir) && !(await removeDir(dir)) && !isEmpty(dir)) throw Object.assign(new Error('Un autre programme utilise encore cette copie.'), { code: 'OCCUPE' });
         fs.mkdirSync(path.dirname(dir), { recursive: true });
         await v.run(project, ['worktree', 'prune']);
         await v.must(project, ['worktree', 'add', '-q', '--force', '-B', branchOf(n), dir, BRANCH], 'copier le projet');
@@ -302,7 +312,8 @@ class Espaces {
       const dir = dirOf(project.id, n);
       if (!this.exists(project, n)) return true;
       if (!force && await this.touched(dir)) return false;
-      removeDir(dir);
+      await removeDir(dir);
+      if (this.exists(project, n)) return false;
       await this.versions.run(project, ['worktree', 'prune']);
       await this.versions.run(project, ['branch', '-q', '-D', branchOf(n)]);
       this.states.delete(`${project.id}/${n}`);
@@ -315,11 +326,11 @@ class Espaces {
   }
 
   // The project is deleted or taken off the list.
-  removeAll(projectId) {
+  async removeAll(projectId) {
     const dir = path.join(root(), String(projectId));
     if (!root() || !/^[a-z0-9-]+$/.test(String(projectId)) || !fs.existsSync(dir)) return;
-    for (const n of fs.readdirSync(dir)) removeDir(path.join(dir, n));
-    fs.rmSync(dir, { recursive: true, force: true });
+    for (const n of fs.readdirSync(dir)) await removeDir(path.join(dir, n));
+    await removeDir(dir);
   }
 }
 

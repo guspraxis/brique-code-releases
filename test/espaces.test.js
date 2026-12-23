@@ -140,7 +140,7 @@ test('a copy with work is kept, an empty one goes without touching what its link
   assert.strictEqual(read(project.dir, 'node_modules/lib/index.js'), 'module.exports = 1;');
   assert.strictEqual(read(project.dir, '.brique/guides/x.md'), 'guide');
   await espaces.open(project, 1);
-  espaces.removeAll('site');
+  await espaces.removeAll('site');
   assert.strictEqual(read(project.dir, 'node_modules/lib/index.js'), 'module.exports = 1;');
 });
 
@@ -242,4 +242,44 @@ test('a late helper report includes the result of the completed merge', async ()
   const told = [];
   w.a.report('t2', (more) => told.push(more));
   assert.match(told[0], /Brique a ajouté son travail au projet/);
+});
+
+// A program that works in a folder: Windows then refuses to remove it.
+async function hold(dir) {
+  const child = require('child_process').spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise((resolve) => { child.stdout.once('data', resolve); });
+  return () => new Promise((resolve) => { child.once('exit', resolve); child.kill(); });
+}
+function refuse(t, dir, keeps) {
+  const { rm } = fs.promises;
+  t.mock.method(fs.promises, 'rm', async (target, opts) => {
+    if (path.resolve(target) !== path.resolve(dir)) return rm(target, opts);
+    for (const f of fs.readdirSync(dir)) if (f !== keeps) await rm(path.join(dir, f), opts);
+    throw Object.assign(new Error(`EPERM, Permission denied: ${dir}`), { code: 'EPERM' });
+  });
+}
+
+test('a copy still used by another program never stops an AI from starting', async (t) => {
+  const w = world({ 'src/b.txt': 'b' });
+  const dir = await w.espaces.open(w.project, 1);
+  const win = process.platform === 'win32';
+  // Its folder is in use: emptied, then filled again.
+  let free = null;
+  if (win) free = await hold(dir); else refuse(t, dir);
+  assert.strictEqual(await w.espaces.close(w.project, 1), true);
+  assert.ok(fs.existsSync(dir));
+  assert.strictEqual(await w.a.place(w.project), 1);
+  assert.strictEqual(w.read(dir, 'src/b.txt'), 'b');
+  assert.strictEqual(w.read(w.project.dir, 'node_modules/lib/index.js'), 'module.exports = 1;');
+  await free?.();
+  t.mock.restoreAll();
+
+  // Something in it cannot go: another copy, also for an AI that comes back.
+  if (win) free = await hold(path.join(dir, 'src')); else refuse(t, dir, 'src');
+  fs.rmSync(path.join(dir, '.git'));
+  assert.strictEqual(await w.a.place(w.project), 2);
+  assert.strictEqual(await w.a.place(w.project, { wanted: 1, used: [1, 2] }), 3);
+  await free?.();
+  t.mock.restoreAll();
+  assert.strictEqual(await w.a.place(w.project, { wanted: 1 }), 1);
 });

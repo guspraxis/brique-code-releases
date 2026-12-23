@@ -49,12 +49,23 @@ class Assemblage {
   async place(project, { wanted = null, used = [] } = {}) {
     if (!wanted && !this.manual() && !this.on()) return null;
     if (process.env.BRIQUE_NO_VERSIONS) throw new Error('Impossible de créer une copie sans les versions.');
-    let n = wanted;
-    if (!n) {
-      const no = new Set([...used, ...this.espaces.numbers(project)]);
-      n = 1;
-      while (no.has(n) || this.taken.has(`${project.id}/${n}`)) n += 1;
+    const no = new Set([...used, ...this.espaces.numbers(project)]);
+    for (let tries = 1; ; tries += 1) {
+      let n = wanted;
+      if (!n) {
+        n = 1;
+        while (no.has(n) || this.taken.has(`${project.id}/${n}`)) n += 1;
+      }
+      try { return await this.make(project, n); } catch (err) {
+        if (err.code !== 'OCCUPE' || tries >= 6) throw err;
+        // A program still uses that folder: the next one.
+        no.add(n);
+        wanted = null;
+      }
     }
+  }
+
+  async make(project, n) {
     const key = `${project.id}/${n}`;
     if (this.taken.has(key)) throw new Error('Cette copie est déjà en cours de préparation.');
     this.taken.add(key);
@@ -63,7 +74,7 @@ class Assemblage {
       return n;
     } catch (err) {
       log.warn('espaces', { jeu: project.id, message: err.message });
-      throw new Error(`Impossible de préparer la copie. L’IA n’a pas démarré. ${err.message}`);
+      throw Object.assign(new Error(`Impossible de préparer la copie. L’IA n’a pas démarré. ${err.message}`), { code: err.code });
     } finally { this.taken.delete(key); }
   }
 

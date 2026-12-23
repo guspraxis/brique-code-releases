@@ -54,7 +54,7 @@ function register(ctx) {
       });
       // Every window (and the tablet) forgets the game and its agents.
       send('projects:removed', { id: done.id });
-      ctx.assemblage?.espaces.removeAll(done.id);
+      await ctx.assemblage?.espaces.removeAll(done.id).catch(() => {});
       // Its daily copies (up to ~2 GB, in Brique's own folder) go to the Recycle Bin too: nothing prunes them once the
       // game is gone. A failure keeps them (the game itself is deleted already).
       try {
