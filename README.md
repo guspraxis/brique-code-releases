@@ -5,6 +5,8 @@ Plusieurs IA codent ensemble sur le même projet, avec tes abonnements.
 Marche avec Claude Code, Codex, Antigravity, Gemini et OpenCode. Brique lance leurs programmes officiels : tu te
 connectes chez eux, Brique ne voit pas tes mots de passe.
 
+Tu écris ta demande, tu vois ce que l'IA fait, sa réponse et les fichiers changés. Un clic annule.
+
 Pour Windows : prends le fichier `.exe` de la [dernière version](https://github.com/guspraxis/brique-code-releases/releases/latest).
 Ensuite, l'appli se met à jour toute seule.
 

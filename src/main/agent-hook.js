@@ -1,6 +1,6 @@
 // Claude Code hooks for a project folder, copied to .brique/hooks/brique-hook.js and run by Brique Code's own
 // executable. Reads the hook input (JSON) on stdin. Modes: prompt, agent (before a tool), post (after an edit),
-// stop (end of a request: cost, long conversations), session (start card), status (the line under Claude Code).
+// stop (end of a request: cost, long conversations), session (start card), status (the line under Claude Code), codex (garde.js).
 const fs = require('fs');
 const path = require('path');
 
@@ -86,24 +86,24 @@ function postContext(input) {
 }
 
 // ---- Cost ----
-// API prices in dollars per million tokens (Anthropic, November 2026): input, output, cache read.
+// API prices in dollars per million tokens (Anthropic, December 2026): input, output, cache read.
 // Cache writes cost 1.25 × input (5 minutes) or 2 × input (1 hour). First match wins (a model before its family);
 // unknown models count as Opus.
 const PRICES = [
   [/(?:fable|mythos)-5-2/, 8, 40, 0.2],
   [/(?:fable|mythos)-5(?![-.]?\d)/, 10, 50, 1],
   [/fable|mythos/, 10, 50, 0.25],
-  [/opus-5-5/, 4, 20, 0.2],
+  [/opus-5-[56]/, 4, 20, 0.2],
   [/opus/, 5, 25, 0.5],
   [/sonnet-4/, 3, 15, 0.3],
-  [/sonnet-5-5/, 2, 10, 0.1],
+  [/sonnet-5-[56]/, 2, 10, 0.1],
   [/sonnet/, 2, 10, 0.2],
   [/haiku-4/, 1, 5, 0.1],
   [/haiku/, 0.1, 0.5, 0.01],
 ];
 const EUR_PER_USD = 0.86; // approximate, for display only
 
-const UNKNOWN_PRICE = PRICES.find(([re]) => re.test('claude-opus-5-5'));
+const UNKNOWN_PRICE = PRICES.find(([re]) => re.test('claude-opus-5-6'));
 
 function price(model) {
   const row = PRICES.find(([re]) => re.test(String(model || ''))) || UNKNOWN_PRICE;
@@ -712,11 +712,13 @@ const REGENERATED = /^(node_modules|dist|build|out|coverage|target|\.next|\.nuxt
 const ASK_FIRST = [
   [/\b(npm|pnpm|yarn|bun)(\.cmd)?\s+publish\b|\b(vercel|netlify|firebase|wrangler|surge|flyctl|heroku)\b(?!\s+(dev|--version|-v)\b)/i, 'met quelque chose en ligne'],
   [/\bgit\s+(reset\s+--hard|clean\b|filter-branch|branch\s+-D|stash\s+(drop|clear))/i, 'peut effacer du travail'],
-  [/\b(npm|pnpm|yarn|bun)(\.cmd)?\s+(?:\S+\s+)*(-g|--global|global)\b|\b(winget|choco|scoop|brew|apt|apt-get)\s+(install|uninstall|remove|upgrade)\b/i, 'installe ou enlève un programme sur le PC'],
   [/\b(sudo|runas|shutdown|schtasks|diskpart|bcdedit|setx|Set-ExecutionPolicy)\b|\breg(\.exe)?\s+(add|delete|import)\b|\bformat\s+[a-z]:/i, 'change des réglages du PC'],
   [/\b(ssh|scp|sftp|rsync|ftp)\s/i, 'se connecte à une autre machine'],
   [/\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|]*\|\s*(ba|z)?(sh|iex|powershell|Invoke-Expression)\b/i, 'lance un programme pris sur internet'],
 ];
+const INSTALLS = /\b(npm|pnpm|yarn|bun)(\.cmd)?\s+(?:\S+\s+)*(-g|--global|global)\b|\b(winget|choco|scoop|brew|apt|apt-get)\s+(install|uninstall|remove|upgrade)\b/i;
+const REMOVES = /\b(uninstall|remove|rm|un)\b/i;
+const ERASES = /^\s*(rm|rmdir|rd|del|erase|Remove-Item|ri|unlink)\b/i;
 const WRITES = /\b(rm|rmdir|mv|cp|del|erase|move|copy|xcopy|robocopy|mkdir|md|touch|tee|ln|chmod|New-Item|Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|Rename-Item)\b|>/i;
 const DELETES = /\brm\s+(?:-\S+\s+)*-\w*r|\brm\s+.*--recursive|\bRemove-Item\b.*-Recurse|\b(rmdir|rd)\s+\/s|\bdel\s+(?:\/\S\s+)*\/s/i;
 
@@ -736,11 +738,14 @@ function isOutside(word, from, roots) {
 }
 
 // Why this command waits for the person, or null.
-function askReason(command, from, roots = [from]) {
+// open: the person's folders when they gave « La main partout » (BRIQUE_PARTOUT): writing there and installing no longer ask, erasing does.
+function askReason(command, from, roots = [from], open = []) {
   const text = String(command || '');
+  if (INSTALLS.test(text) && (!open.length || REMOVES.test(text))) return 'installe ou enlève un programme sur le PC';
   for (const [re, why] of ASK_FIRST) if (re.test(text)) return why;
-  if (WRITES.test(text) && words(text).some((w) => isOutside(w, from, roots))) return 'touche à des fichiers hors du projet';
+  if (WRITES.test(text) && words(text).some((w) => isOutside(w, from, [...roots, ...open]))) return 'touche à des fichiers hors du projet';
   for (const part of text.split(/&&|\|\||[;\n]/)) {
+    if (open.length && ERASES.test(part) && words(part).some((w) => isOutside(w, from, roots))) return 'supprime des fichiers hors du projet';
     if (!DELETES.test(part)) continue;
     const targets = words(part).slice(1).filter((w) => !/^-/.test(w) && !/^\/\w$/.test(w));
     if (!targets.every((t) => REGENERATED.test(path.basename(t.replace(/[\\/]+\*?$/, ''))))) return 'supprime un dossier entier';
@@ -753,15 +758,14 @@ function onGitHub(dir) {
   try { return /url\s*=\s*\S*github\.com/i.test(fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8')); } catch { return true; }
 }
 
-function freeOutput(input, { env = process.env, dir = gameDir() } = {}) {
+function freeOutput(input, { env = process.env, dir = gameDir(), own = env.CLAUDE_PROJECT_DIR || dir } = {}) {
   if (!/^(Bash|PowerShell)$/.test(String(input.tool_name || ''))) return '';
   const command = String((input.tool_input && input.tool_input.command) || '');
   const say = (permissionDecision, permissionDecisionReason) => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } });
   if (/\bgit\s+(?:-c\s+\S+\s+|-C\s+\S+\s+)*push\b/.test(command) && onGitHub(dir)) return say('deny', 'Brique : envoie avec l’outil `github` du serveur Brique, action "envoyer". Il est déjà connecté et crée le dépôt privé s’il manque.');
   if (/(^|[;&|]\s*)gh(\.exe)?\s/.test(command)) return say('deny', 'Brique : passe par l’outil `github` du serveur Brique (etat, envoyer, lire, ecrire), déjà connecté au compte.');
-  // An agent in its own copy works there (espaces.js).
-  const own = env.CLAUDE_PROJECT_DIR || dir;
-  const why = askReason(command, input.cwd || own, [dir, own]);
+  // own: an agent in its own copy works there (espaces.js).
+  const why = askReason(command, input.cwd || own, [dir, own], String(env.BRIQUE_PARTOUT || '').split(path.delimiter).filter(Boolean));
   return why ? say('ask', `Brique : cette commande ${why}.`) : '';
 }
 
@@ -773,7 +777,7 @@ function agentOutput(input) {
   // Only the sub-agent tool itself (never TaskStop, TaskOutput…).
   if (!/^(Agent|Task)$/.test(String(input.tool_name || ''))) {
     // Never to a sub-agent: its main agent is the one to know.
-    const news = input.agent_id ? [] : teamNews();
+    const news = [...(input.agent_id ? [] : teamNews()), postContext(input)].filter(Boolean);
     return news.length ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: news.join('\n') } }) : '';
   }
   const type = String((input.tool_input && input.tool_input.subagent_type) || '').trim();
@@ -782,8 +786,37 @@ function agentOutput(input) {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 }
 
+// ---- Codex ----
+// The same stop as Claude's, but Codex's hooks can only refuse: the person is asked in Brique from here (direct.js).
+function askBrique(body, { env = process.env } = {}) {
+  return new Promise((resolve, reject) => {
+    const { port, token } = JSON.parse(fs.readFileSync(env.BRIQUE_PONT, 'utf8'));
+    const req = require('http').request({ host: '127.0.0.1', port, path: '/direct', method: 'POST', headers: { 'x-brique-pont': token, 'x-brique-terminal': env.BRIQUE_TERM_ID } }, (res) => {
+      let got = '';
+      res.on('data', (d) => { got += d; });
+      res.on('end', () => { try { resolve(JSON.parse(got || '{}')); } catch (err) { reject(err); } });
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify(body));
+  });
+}
+
+async function codexOutput(raw, { env = process.env, ask = askBrique } = {}) {
+  const input = JSON.parse(raw);
+  const said = freeOutput(input, { env, dir: env.BRIQUE_DOSSIER || process.cwd(), own: process.cwd() });
+  if (!said) return '';
+  const { permissionDecision, permissionDecisionReason } = JSON.parse(said).hookSpecificOutput;
+  if (permissionDecision === 'deny') return said;
+  let answer = {};
+  try { answer = await ask({ garde: true, command: input.tool_input.command, why: permissionDecisionReason }); } catch { /* Brique is not there: no */ }
+  if (answer.oui) return '';
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: answer.message || `${permissionDecisionReason} Personne n’a pu répondre : demande à la personne dans ta réponse, sans contourner.` } });
+}
+
 // ---- Start card ----
 // Said once when a conversation starts: the index of the shared memory and what the person is doing with the versions.
+
+const PARTOUT = 'La personne t\'a ouvert ses dossiers (Bureau, Documents, Téléchargements…) : tu peux y lire, y écrire et installer des programmes quand sa demande en a besoin. Demande toujours avant d\'y supprimer ou d\'y remplacer quelque chose.';
 
 function startCard(dir = gameDir()) {
   const read = (rel) => { try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { return null; } };
@@ -796,6 +829,7 @@ function startCard(dir = gameDir()) {
   const versions = json(path.join('.brique', 'versions.json'));
   if (versions && versions.mode === 'correctif') lines.push('Correctif en cours : la personne corrige une version publiée. Fais seulement la correction demandée, rien de nouveau.');
   if (versions && versions.aReporter) lines.push('Une correction de la version publiée n\'est pas encore dans le travail actuel : fais d\'abord ce que dit `aReporter.demande` dans `.brique/versions.json`, puis retire `aReporter` du fichier.');
+  if (process.env.BRIQUE_PARTOUT) lines.push(PARTOUT);
   if (!lines.length) return '';
   return `Brique, pour démarrer cette conversation :\n${lines.map((l) => `- ${l}`).join('\n')}`;
 }
@@ -867,6 +901,10 @@ if (require.main === module) {
   process.stdin.on('data', (d) => { raw += d; });
   process.stdin.on('end', () => {
     // A broken hook must never block the agent: any error = say nothing (and a line in erreurs.log).
+    if (process.argv[2] === 'codex') {
+      codexOutput(raw).then((out) => { if (out) process.stdout.write(out); }, (err) => { process.stderr.write(`Brique : ${err.message}`); process.exitCode = 1; });
+      return;
+    }
     let out = '';
     try { out = run(process.argv[2], raw); } catch (err) { logError(process.argv[2], err); out = ''; }
     if (out) process.stdout.write(out);
@@ -877,5 +915,5 @@ if (require.main === module) {
 module.exports = {
   readLog, run, usageCost, lastRequestCost, linesCost, todayCost, statusLine, money,
   freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
-  agentOutput, askReason, freeOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
+  PARTOUT, codexOutput, agentOutput, askReason, freeOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

@@ -21,6 +21,9 @@ const { Assemblage } = require('./assemblage');
 const { Limites } = require('./limites');
 const { Taches } = require('./taches');
 const { Apercu } = require('./apercu');
+const { Yeux } = require('./yeux');
+const { Direct } = require('./direct');
+const { freeOutput } = require('./agent-hook');
 const { Locale } = require('./locale');
 const { Team, noReportMessage } = require('./team');
 const { Delivery } = require('./delivery');
@@ -143,7 +146,27 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event) => event.preventDefault());
+  watchScreen(win);
   if (process.env.BRIQUE_SCREENSHOT) screenshotMode();
+}
+
+// What goes wrong on the screen is in the log. A screen that died comes back by itself: the AIs run here, not in it.
+const RELOADS = { max: 3, ms: 5 * 60000 };
+function watchScreen(w) {
+  const reloads = [];
+  w.webContents.on('console-message', ({ level, message, lineNumber, sourceId }) => {
+    if (level === 'error') log.error('ecran', { message, ou: `${path.basename(String(sourceId || ''))}:${lineNumber}` });
+  });
+  w.webContents.on('unresponsive', () => log.warn('ecran-bloque'));
+  w.webContents.on('responsive', () => log.info('ecran-debloque'));
+  w.webContents.on('render-process-gone', (_e, { reason, exitCode }) => {
+    if (reason === 'clean-exit') return;
+    log.error('ecran-arrete', { raison: reason, code: exitCode });
+    const now = Date.now();
+    while (reloads.length && now - reloads[0] > RELOADS.ms) reloads.shift();
+    setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, reloads.length < RELOADS.max ? 300 : 60000);
+    reloads.push(now);
+  });
 }
 
 // Test helper: BRIQUE_SCREENSHOT=out.png [BRIQUE_SCRIPT=js] renders, saves a capture and quits.
@@ -153,6 +176,16 @@ function screenshotMode() {
       const delay = Number(process.env.BRIQUE_DELAY || 1500);
       await new Promise((r) => setTimeout(r, 600));
       if (process.env.BRIQUE_SCRIPT) {
+        // A real click of the mouse, for what a page inside the page gets (« Modifier en cliquant » test).
+        win.webContents.on('console-message', async (e) => {
+          const [, x, y] = /^brique-clic (\d+) (\d+)$/.exec(e.message) || [];
+          if (!x) return;
+          if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach();
+          const mouse = (type, more) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, x: Number(x), y: Number(y), ...more });
+          await mouse('mouseMoved');
+          await mouse('mousePressed', { button: 'left', clickCount: 1 });
+          await mouse('mouseReleased', { button: 'left', clickCount: 1 });
+        });
         const result = await win.webContents.executeJavaScript(fs.readFileSync(process.env.BRIQUE_SCRIPT, 'utf8'));
         if (result !== undefined) console.log('SCRIPT:', JSON.stringify(result));
       }
@@ -307,6 +340,21 @@ app.whenReady().then(() => {
   ctx.taches = new Taches(ctx);
   ctx.taches.start();
   ctx.apercu = new Apercu({ send });
+  ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
+  ctx.direct = new Direct({
+    hold: (id, on) => terminals.hold(id, on),
+    asked: (id, q) => { const s = terminals.snapshot(id, { buffer: false }); if (s) notifyDesktop(`${s.meta.name} #${s.meta.number} ${q.title}.`); },
+    reason: (id, request) => {
+      const s = terminals.snapshot(id, { buffer: false });
+      const project = s && projects.get(s.meta.projectId);
+      if (!project) return null;
+      const place = placeOf(project, s.meta);
+      const open = prefs.get('partout') === true && !projects.untrustedImport(project) ? agents.personalFolders() : [];
+      const said = freeOutput(request, { env: { BRIQUE_PARTOUT: open.join(path.delimiter) }, dir: project.dir, own: place });
+      return said ? JSON.parse(said).hookSpecificOutput.permissionDecisionReason : null;
+    },
+  });
+  terminals.on('answered', ({ id }) => ctx.direct.drop(id));
   ctx.locale = new Locale({ prefs, send });
   require('./agents').setLocalModel(() => ctx.locale.chosen()?.model || null);
   ctx.assemblage = new Assemblage(ctx, new Espaces({ versions }));
@@ -318,6 +366,7 @@ app.whenReady().then(() => {
     send('agents:perdu', { ...info, parCle: info.agentId === 'gemini' || (info.agentId === 'claude' && Boolean(secrets?.has?.('anthropic'))) });
   });
   terminals.on('exit', (payload) => {
+    ctx.direct.forget(payload.id);
     send('term:exit', payload);
     // An agent's CLI that stops by itself (crash, usage limit, sign-in error): its code and its last lines go to the
     // log, its record keeps the conversation it was in (agent-records.js), and a helper's chief is told at once
@@ -498,7 +547,7 @@ app.whenReady().then(() => {
   ctx.asks.on('update', ({ projectId }) => send('asks:update', { projectId }));
   registerAll(ctx);
   mcpBridge = new McpBridge({
-    projects, equipe, log, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
+    projects, equipe, log, yeux: ctx.yeux, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
     agentName: (projectId, tag) => {
       const s = terminals.list((m) => m.kind === 'agent' && m.projectId === projectId).find((x) => tagOf(x.meta) === tag);
       return s ? `${s.meta.name} #${s.meta.number}` : null;
@@ -509,6 +558,7 @@ app.whenReady().then(() => {
       return there.length === 1 ? tagOf(there[0].meta) : null;
     },
     agentDir: (project, tag) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); return s?.meta.espace ? placeOf(project, s.meta) : null; },
+    terminalOf: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id,
     said: (project, tag, text) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); if (s) taskLog.said(s.id, text); },
     onMemory: (project) => boardLater(project.id),
     notifyGithub: (texte) => notifyDesktop(texte),
@@ -585,6 +635,7 @@ async function shutdownSteps() {
   remote?.stop();
   whisper?.stopServer();
   terminals?.killAll();
+  ctx.yeux?.closeAll();
   ctx.apercu?.stopAll();
   mcpBridge?.stop();
 }

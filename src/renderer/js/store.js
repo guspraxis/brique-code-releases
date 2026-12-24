@@ -13,6 +13,15 @@ export const state = {
   maximizedId: null, // agent pane shown alone, big (button on its head, or swipe between agents)
 };
 
+// How a project's AIs are shown: 'conversation', or 'terminal' (their real terminals, side by side). Kept on this device.
+export function vue() {
+  try { return localStorage.getItem('brique-vue') === 'terminal' ? 'terminal' : 'conversation'; } catch { return 'conversation'; }
+}
+export function setVue(value) {
+  try { localStorage.setItem('brique-vue', value); } catch { /* private mode */ }
+  update({ vue: value });
+}
+
 export function update(changes) {
   Object.assign(state, changes);
   for (const fn of listeners) fn(state, changes);

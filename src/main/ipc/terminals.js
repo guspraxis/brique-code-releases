@@ -112,10 +112,21 @@ async function roomForAgent(ctx, projectId, { freemem = os.freemem, totalmem = o
   return false;
 }
 
+function conversationOf(project, slot) {
+  const record = project && records.read(project).find((r) => r.slot === slot);
+  return record ? records.currentSessionId(project.dir, record) : null;
+}
+
 // With manual approval even the chief works in its own copy of the project (../assemblage.js), made first. An agent brought back
 // goes where its conversation is. copy: a copy left with work, to go on with. A promise only when a copy is made.
 function startAgent(ctx, opts) {
   const project = projects.get(opts.projectId);
+  // An old conversation opened again: it goes on in the project itself, where it was had.
+  if (opts.conversation) {
+    const open = ctx.agentSessions(opts.projectId).find((s) => s.meta.agentId === opts.agentId && s.status !== 'exited'
+      && conversationOf(project, s.meta.slot) === opts.conversation);
+    return open ? { ...view(ctx, open), reused: true } : startAgentFor(ctx, { ...opts, resume: true, slot: null });
+  }
   const { assemblage } = ctx;
   if (!project || !assemblage || !agents.catalog().some((a) => a.id === opts.agentId && a.installed)) return startAgentFor(ctx, opts);
   const list = records.read(project);
@@ -132,7 +143,7 @@ function startAgent(ctx, opts) {
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 
-function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, cols, rows }) {
+function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, conversation = null, cols, rows }) {
   // « Supprimer ce projet » is stopping its agents (ipc/delete-game.js): a new one would hold the folder.
   if (ctx.removing?.has(String(projectId))) throw new Error('Ce projet est en train d’être supprimé.');
   const project = projects.get(projectId);
@@ -151,13 +162,14 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   const { prefs } = ctx;
   const list = records.read(project);
   const known = slot ? list.find((r) => r.slot === slot && r.agentId === agentId) || null : null;
-  const record = { ...(known || { slot: records.newSlot(), agentId }), espace: espace || undefined };
+  if (conversation && !/^[0-9a-f-]{8,64}$/i.test(conversation)) throw new Error('Conversation inconnue.');
+  const record = { ...(known || { slot: records.newSlot(), agentId, sessionId: conversation || undefined }), espace: espace || undefined };
   const hasChief = ctx.agentSessions(projectId).some((s) => s.meta.role === 'main');
   const role = hasChief ? 'helper' : wantedRole ? (wantedRole === 'main' ? 'main' : 'helper') : team ? 'helper' : 'main';
   const start = records.startSession(project, { ...record, role }, { resume: Boolean(resume), all: list });
   const mode = [wantedMode, known?.mode].find(isMode) || chosenMode(prefs);
   const command = agents.launchCommand(agentId, project, {
-    resume: start.resume, sessionId: start.sessionId, mode, modeChanged: Boolean(known?.mode && known.mode !== mode), fresh: claudeSettings(ctx).fresh, espace,
+    resume: start.resume, sessionId: start.sessionId, mode, modeChanged: Boolean(known?.mode && known.mode !== mode), fresh: claudeSettings(ctx).fresh, espace, partout: prefs.get('partout') === true,
   });
   if (!command) throw new Error(`${agents.byId(agentId)?.name || 'Cet agent'} n’est pas installé. Va dans « Comptes IA ».`);
   if (agentId === 'gemini' && !process.env.BRIQUE_FAKE_AGENT) {
@@ -181,7 +193,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   if (espace) meta.espace = espace;
   // BRIQUE_SLOT: the game hook notes there which conversation this agent is in (agent-hook.js noteSession).
   // BRIQUE_TAG: the hook gives it to the agent, which signs its requests with it (agent-hook.js noteTerminal).
-  command.env = { ...(command.env || {}), BRIQUE_SLOT: record.slot, BRIQUE_TAG: meta.tag };
+  command.env = { ...(command.env || {}), BRIQUE_SLOT: record.slot, BRIQUE_TAG: meta.tag, ...(agentId === 'claude' ? { BRIQUE_JETON: ctx.mcpBridge?.token || '' } : {}) };
   // Codex gives its MCP servers only the variables of their config: the tag goes in Brique's server env too (its MCP
   // copy sends it, Brique shows « Codex #1 » in the queue).
   if (Array.isArray(command.args) && /^[\w-]+$/.test(meta.tag)) {
@@ -202,7 +214,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
     ...saved.filter((r) => r.slot !== record.slot && (slot || here.has(r.slot) || r.pausedAt || ctx.isResuming?.(projectId))),
     {
       ...(known || {}), slot: record.slot, agentId, role, mode, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace,
-      sessionId: start.sessionId || (agentId === 'codex' && start.resume ? known?.sessionId : undefined) || undefined,
+      sessionId: start.sessionId || (agentId === 'codex' && start.resume ? record.sessionId : undefined) || undefined,
       startedAt: Date.now(), endedAt: undefined, closedAt: undefined, clearedAt: undefined, legacy: undefined, pausedAt: undefined,
     },
   ]);
@@ -231,6 +243,7 @@ function relays(ctx, project, agentId) {
 function teamGone(ctx, meta) {
   if (meta?.kind !== 'agent' || !meta.projectId) return;
   const tag = tagOf(meta);
+  ctx.yeux?.leave(`${meta.projectId}/${tag}`);
   try { ctx.mcpBridge?.equipe?.parti(meta.projectId, tag); } catch { /* the game is gone */ }
 }
 
@@ -245,6 +258,7 @@ function closeAgent(ctx, id) {
   ctx.awaitingReport.delete(id);
   ctx.limites?.clear(id);
   ctx.taches?.gone(id);
+  ctx.direct?.forget(id);
   const killed = ctx.terminals.kill(id);
   ctx.send('term:closed', { id });
   if (snap?.meta?.kind === 'agent') {

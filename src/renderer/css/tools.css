@@ -45,7 +45,6 @@
 .graph-key i { width: 10px; height: 10px; border-radius: 50%; }
 .graph-key i.note { border-radius: 0; transform: rotate(45deg) scale(.85); }
 .graph-panel { position: absolute; top: 10px; right: 10px; width: 270px; max-height: calc(100% - 20px); overflow: auto; padding: 12px; background: var(--panel); border: 1px solid var(--border-2); border-radius: 10px; font-size: 13px; }
-.graph-panel[hidden], .graph-empty[hidden] { display: none; }
 .graph-panel p { margin: 6px 0; color: var(--muted); }
 .graph-panel small { overflow-wrap: anywhere; }
 .graph-panel b { display: block; margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
@@ -65,3 +64,15 @@
 .memory-item p { margin: 4px 0; }
 .memory-note { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .memory-note:hover { background: var(--panel-2); }
+.preview-target { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); }
+.preview-target b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-target .input { flex: 1; min-width: 0; }
+.plan-page { flex: 1; min-width: 0; overflow: auto; }
+.plan-page .content { overflow: visible; }
+.plan-page > :first-child .wrap { padding-bottom: 10px; }
+.plan-page .plan-editor { min-height: 280px; }
+.essai-lines { display: grid; gap: 10px; }
+.essai-line { display: grid; grid-template-columns: 10px 110px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.essai-wrong { color: var(--red); }
+.essai-care { color: var(--yellow); }
+.second-look { max-height: 50vh; overflow: auto; }

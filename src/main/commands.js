@@ -31,6 +31,12 @@ function projectCommands(dir) {
   try { names = fs.readdirSync(dir); } catch { /* unreadable */ }
   if (names.some((n) => /\.slnx?$/i.test(n))) add('Tests', 'dotnet test');
   if (!out.some((c) => c.label === 'Tests') && /^test:/m.test(read('Makefile'))) add('Tests', 'make test');
+  if (!out.some((c) => c.label === 'Lancer')) {
+    const script = ['main.py', 'app.py', 'run.py'].find((f) => has(f));
+    if (script) add('Lancer', `python ${script}`);
+    else if (has('Cargo.toml')) add('Lancer', 'cargo run');
+    else if (has('main.go')) add('Lancer', 'go run .');
+  }
   return out;
 }
 

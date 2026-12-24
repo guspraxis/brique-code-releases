@@ -10,36 +10,58 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Ouvrir un dossier** (accueil) : pour un projet que tu as déjà. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste sans rien supprimer.
-- **Essaim** : les IA tournent dans de vrais terminaux, côte à côte. La première est l'IA générale (le chef). La barre
-  du bas envoie une demande à l'IA choisie.
-- **Projet** : cinq pages.
-  - **Plan** : la description que chaque IA lit en premier, et les étapes. « Faire le plan par l'IA » l'écrit,
-    « Faire l'étape suivante » lance la prochaine.
-  - **Tâches** : une tâche par ligne. « Tout lancer » les donne aux IA, 3 en même temps, chacune dans sa copie. Brique
-    prend l'IA à qui il reste le plus d'abonnement, ou celle que tu choisis. À la fin, la tâche passe dans Fini, ou dans
-    À relire si c'est à toi de décider.
-  - **Fichiers** : lire, chercher et modifier (Ctrl+S enregistre). « Demander à une IA » envoie ta question avec les
-    lignes choisies.
-  - **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. S'il plante, un
-    bouton donne l'erreur à une IA.
+- **À gauche d'un projet** : les conversations de ce projet et tes autres projets. « Nouvelle conversation » demande avec
+  quelle IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier.
+- **En haut d'un projet** : son nom et le chemin de son dossier. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre
+  le site ou l'app, « GitHub » le met en ligne.
+- **Conversation** : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
+  modifiés, avec « Voir les changements », « Corriger » et « Annuler ». Sa réponse s'affiche pendant qu'elle l'écrit. Si elle
+  te pose une question, les boutons sont là, et tu peux dire non avec un mot : elle le lit.
+  « Arrêter » l'interrompt. Pour Claude et Codex ; Antigravity, Gemini et OpenCode montrent leur terminal. « Voir les
+  terminaux » montre toutes les IA côte à côte.
+  Quand l'IA ouvre ton site pour l'essayer, **« Ce que voit l'IA »** s'affiche à droite : la photo, ce qu'elle a fait et les
+  erreurs. Un clic agrandit la photo.
+  Sous la réponse, clique la durée pour voir où le temps est passé. Dans « … » : « Faire relire par une autre IA »
+  cherche les erreurs du dernier travail, sans rien changer.
+- **Plan** : la description que chaque IA lit en premier, et les étapes. « Faire le plan par l'IA » l'écrit, « Faire
+  l'étape suivante » lance la prochaine. Dessous, les **tâches** : une par ligne, « Tout lancer » les donne aux IA, 3 en
+  même temps, chacune dans sa copie. Brique prend l'IA à qui il reste le plus d'abonnement, ou celle que tu choisis. À la
+  fin, la tâche passe dans Fini, ou dans À relire si c'est à toi de décider.
+- **Fichiers** : lire, chercher et modifier (Ctrl+S enregistre). « Demander à une IA » envoie ta question avec les lignes
+  choisies.
+- **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. « Modifier en
+  cliquant » : clique une chose de la page, écris « plus gros, en bleu », et l'IA sait de laquelle tu parles. Si le site
+  plante, un bouton donne l'erreur à une IA.
+  Les IA s'en servent aussi : elles ouvrent ton site, cliquent, écrivent, changent la taille et lisent les erreurs, dans une
+  fenêtre cachée à elles. Une app Electron se teste pareil. Un autre programme : elles voient sa fenêtre (sous Windows) et ce
+  qu'il dit, sans cliquer.
+- **Historique** : trois pages. Le nombre sur l'onglet, c'est le travail qui attend ton avis.
+  - **Versions et tâches** : les versions du code, les tâches faites, les tokens et les copies du jour.
+  - **À valider** : ce que chaque IA a fait dans sa copie, à voir, ajouter ou refuser, et le bouton des tests.
+  - **GitHub** : mettre ton projet en ligne.
+- **« … » à droite des onglets** : la mémoire, la carte, la pause, les équipes, « La main partout », le partage.
   - **Carte** : les fiches de la mémoire, les fichiers et leurs liens, avec chaque IA en couleur sur ce qu'elle touche. Un
     fichier touché par deux IA devient rouge. Molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
-- **Historique** : trois pages. Le nombre sur l'onglet, c'est le travail qui attend ton avis.
-  - **À valider** : ce que chaque IA a fait dans sa copie, à voir, ajouter ou refuser, et le bouton des tests.
-  - **Tâches faites et versions** : les tâches, les tokens, les versions du code et les copies du jour.
-  - **GitHub** : mettre ton projet en ligne.
-- **Comptes IA** : installer et connecter chaque IA, la dictée, la tablette, le journal. « Se connecter » ouvre la page
+- **Comptes IA** : installer et connecter chaque IA, la dictée, la tablette, le journal. « Tester mes IA » essaie chaque
+  IA et GitHub pour de vrai, et donne l'erreur exacte si l'une ne marche pas. « Se connecter » ouvre la page
   d'autorisation dans ton navigateur : accepte, et Brique le voit tout seul.
 - **Ctrl+K** : tape quelques lettres pour aller à n'importe quelle page.
 
 ## Travailler à plusieurs IA
 
-- **Lancer une IA** : clique son nom en haut de l'Essaim. Tu peux en lancer plusieurs, de marques différentes. Le mieux :
+- **Lancer une IA** : « Nouvelle conversation », à gauche. Tu peux en lancer plusieurs, de marques différentes. Le mieux :
   2 ou 3, chacune sur une partie différente du projet.
-- **Éco, Normal, À fond** : le petit menu à côté des boutons « + » choisit la force des prochaines IA. Éco : économe, pour
-  les petites demandes. Normal : le réglage conseillé. À fond : pour un problème difficile, bien plus cher. Une IA déjà
-  lancée se change en haut de son terminal, quand elle a fini (Gemini : seulement avant de lancer).
+- **Éco, Normal, À fond** : le petit menu en haut de la conversation choisit la force de l'IA. Éco : économe, pour
+  les petites demandes. Normal : le réglage conseillé. À fond : pour un problème difficile, bien plus cher. Il se
+  change quand l'IA a fini (Gemini : seulement avant de lancer).
+- **Ce qu'elle a le droit de faire** : dans le dossier du projet, Claude et Codex modifient, installent et lancent sans
+  demander. Ils demandent pour sortir du dossier, supprimer beaucoup ou publier. La première fois, Codex te demande d'accepter
+  ce garde-fou : dis oui, sinon il ne s'arrête plus avant une commande dangereuse.
+- **La main partout** (« … ») : tu ouvres à Claude et Codex tes autres dossiers (Bureau, Documents, Téléchargements…) et
+  l'installation de programmes, sans question. Ils demandent encore pour supprimer hors du projet, publier ou changer le PC
+  (Codex, si tu as accepté son garde-fou). Pas pour un projet reçu de quelqu'un, ni pour un autre disque. À
+  relancer : les IA déjà ouvertes.
 - **Équipe** : le chef peut demander des aides (4 au plus). Chacune a sa zone, puis rend un rapport au chef.
 - **Une copie par IA** : la première IA travaille dans ton projet, chaque autre dans sa copie. Quand elle finit, Brique
   assemble son travail avec le tien, lance les tests, puis l'ajoute. Si les tests échouent ou si deux IA ont changé les
@@ -54,7 +76,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   plus ». Tu peux modifier le plan quand tu veux.
 - **Entre elles** : les IA peuvent s'envoyer de courts messages et se demander un avis. Elles ne reçoivent d'ordres que de
   toi.
-- **Mémoire commune** (Projet › Mémoire) : la même pour toutes les IA, en direct.
+- **Mémoire commune** (« … » › Mémoire) : la même pour toutes les IA, en direct.
   - **Tes règles** : ce que tes IA doivent toujours faire, ou jamais. Écris-les là, ou dis-le à une IA : elle la note.
     Si tu dis « toujours », « jamais » ou « arrête de… », Brique te propose d'en faire une règle. Rien n'est gardé sans toi.
   - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger.
@@ -66,11 +88,11 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   (laisse Brique ouvert). « Passer à… » donne la suite tout de suite à une autre IA, avec un court résumé. Pour que ce
   soit automatique : Comptes IA, « Passer la suite à une autre IA ». Les jauges de Claude et Codex sont au même endroit.
 - **Reprendre** : après une fermeture, « Reprendre » rouvre les IA dans leur conversation.
-- **Arrêter une IA** : le bouton d'arrêt en haut de son terminal.
+- **Arrêter une IA** : « Arrêter » pendant qu'elle travaille, la croix en haut pour fermer la conversation.
 
 ## Revenir en arrière
 
-- **Annuler le travail d'une IA** : « … » en haut de son terminal, puis « Annuler son dernier travail ». Brique montre les
+- **Annuler le travail d'une IA** : « Annuler » sous sa réponse, ou « … » en haut, puis « Annuler son dernier travail ». Brique montre les
   fichiers qui changent et garde ce que les autres ont fait depuis. Au même endroit, « Remettre son travail ». Si les
   mêmes lignes ont changé depuis, Brique ne touche à rien et propose l'historique.
 - **Versions du code** : Brique garde une version après chaque tâche, et toutes les 15 min quand tu modifies toi-même.
@@ -92,8 +114,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   même travail coûterait à l'usage : ils ne sont pas facturés.
 - **Clé API** : Claude Code peut aussi marcher avec une clé Anthropic, payée à l'usage. Une limite par jour bloque alors
   les nouvelles demandes.
-- **Nouvelle conversation** : quand une conversation Claude devient longue, elle note l'important dans la mémoire commune et
-  repart à zéro. Ça coûte moins cher. Réglage dans Comptes IA, « Réglages avancés ».
+- **Longue conversation** : elle coûte plus cher à chaque demande. Pour un autre sujet, prends une nouvelle conversation.
+  Claude peut aussi repartir à zéro tout seul : Comptes IA, « Réglages avancés » (éteint par défaut).
 
 ## Le reste
 
@@ -104,11 +126,11 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   Une fois connecté, tes IA peuvent lire tous tes dépôts, et y écrire avec ton accord : fichiers, nouveaux dépôts, tickets,
   demandes de fusion. « Laisser les IA écrire sans me demander » (Comptes IA) enlève cette question, sauf pour supprimer,
   donner un accès ou écrire là où tout le monde peut lire. Supprimer un dépôt et changer tes clés se fait seulement sur github.com.
-  « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. Rien ne part sans ton clic. Tu
-  peux aussi le demander à une IA : Brique te demande ton accord avant. « Rendre public » laisse tout le monde lire ton
+  « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. Tu peux
+  aussi le demander à une IA : un seul oui par projet, puis elle envoie toute seule, et Brique montre le lien ou l'erreur. « Rendre public » laisse tout le monde lire ton
   code. Un fichier qui ressemble à une clé reste sur le PC.
-- **Partager** : l'icône à côté du nom fait un .zip sans clé ni compte. « Ouvrir un projet partagé » est sur l'accueil.
+- **Partager** : « … » à droite des onglets fait un .zip sans clé ni compte. « Ouvrir un projet partagé » est sur l'accueil.
   Tant que tu ne l'as pas regardé, les IA demandent avant d'agir.
 - **Tablette** : Comptes IA, « Accès depuis la tablette ». Le PC reste allumé, il faut Tailscale sur les deux appareils.
 - **Ça marche pas ?** : Comptes IA, « Vérifier et réparer ». Sinon « Copier le journal » pour demander de l'aide : les
-  clés n'y sont pas.
+  clés n'y sont pas. Un écran qui plante se recharge tout seul : tes IA continuent.

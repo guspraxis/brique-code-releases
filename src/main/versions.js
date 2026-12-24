@@ -17,7 +17,7 @@ const { execFile } = require('child_process');
 const BRANCH = 'principal';
 const EXCLUDE = [
   // No « / » at the end: in an agent's copy they are links (espaces.js).
-  '.brique', '/.claude', '/.agents/skills/brique-*', '/.codex', '/.gemini', '/.agents/mcp_config.json', '/opencode.json', '/brique.json', '/equipe/demandes', '/equipe/rapports', '/pieces-jointes', '/memoire-ia',
+  '.brique', '/.claude', '/.agents/skills/brique-*', '/.codex', '/.gemini', '/.agents/mcp_config.json', '/opencode.json', '/brique.json', '/brique.json.bak', '/equipe/demandes', '/equipe/rapports', '/pieces-jointes', '/memoire-ia',
   'node_modules', '.venv', 'venv', '__pycache__/', '.next/', '.cache/', 'coverage/', 'dist/', '*.log',
   '.env', '.env.*', '!.env.example', '*.pem', '*.key', '*.p12', '*.pfx', 'id_rsa*', 'id_ed25519*', 'secrets.json', 'credentials.json', '',
 ].join('\n');
@@ -105,7 +105,11 @@ class Versions {
   async ensure(project, first = 'Début de l’historique des versions') {
     if (!(await this.available())) throw new Error('Git n’est pas installé sur ce PC : ouvre « Bien démarrer » (accueil) pour l’installer.');
     const gitDir = gitDirOf(project);
-    if (fs.existsSync(path.join(gitDir, 'HEAD'))) { this.exclude(gitDir); return false; }
+    if (fs.existsSync(path.join(gitDir, 'HEAD'))) {
+      // A file older Briques kept in the history.
+      if (this.exclude(gitDir)) await this.run(project, ['rm', '-q', '--cached', '--ignore-unmatch', 'brique.json.bak']);
+      return false;
+    }
     fs.mkdirSync(gitDir, { recursive: true });
     await this.must(project, ['init', '-q', '-b', BRANCH], 'créer l’historique');
     this.exclude(gitDir);
@@ -117,14 +121,16 @@ class Versions {
   exclude(gitDir) {
     const write = (name, text) => {
       const file = path.join(gitDir, 'info', name);
-      try { if (fs.readFileSync(file, 'utf8') === text) return; } catch { /* first time */ }
+      try { if (fs.readFileSync(file, 'utf8') === text) return false; } catch { /* first time */ }
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, text);
+      return true;
     };
     fs.mkdirSync(path.join(gitDir, 'aucun-crochet'), { recursive: true });
-    write('exclude', EXCLUDE);
+    const changed = write('exclude', EXCLUDE);
     // The files byte for byte, whatever the project's .gitattributes says (line endings, Git LFS).
     write('attributes', '* -text -filter -ident -working-tree-encoding\n');
+    return changed;
   }
 
   // Made when a game opens (main.js), quietly: the history starts before the first task.
@@ -153,17 +159,18 @@ class Versions {
   list(project, limit = 40) {
     return this.serial(project, async () => {
       if (!fs.existsSync(path.join(gitDirOf(project), 'HEAD'))) return { versions: [], state: readState(project) };
-      const out = await this.must(project, ['log', '--exclude=refs/heads/espace-*', '--single-worktree', '--all', '--date-order', `-n${Math.max(1, Math.min(200, limit))}`, '--format=%x1e%H%x1f%ct%x1f%s%x1f%D', '--shortstat'], 'lire les versions');
+      const out = await this.must(project, ['log', '--exclude=refs/heads/espace-*', '--single-worktree', '--all', '--date-order', `-n${Math.max(1, Math.min(200, limit))}`, '--format=%x1e%H%x1f%ct%x1f%s%x1f%D%x1f%(trailers:key=Brique-IA,valueonly,separator=%x20)', '--shortstat'], 'lire les versions');
       const head = (await this.run(project, ['rev-parse', 'HEAD'])).out.trim();
       const versions = out.split('\x1e').filter((c) => c.trim()).map((chunk) => {
         const [first, ...rest] = chunk.split('\n');
-        const [hash, ct, message, refs] = first.split('\x1f');
+        const [hash, ct, message, refs, by] = first.split('\x1f');
         const tags = String(refs || '').split(',').map((r) => r.trim()).filter((r) => r.startsWith('tag: ')).map((r) => r.slice(5));
         const stat = rest.join(' ');
         const num = (re) => Number((re.exec(stat) || [])[1] || 0);
         return {
           hash, at: Number(ct) * 1000, message, tags, published: publishedNumbers(tags)[0] ?? null, publishedAll: publishedNumbers(tags),
           files: num(/(\d+) files? changed/), plus: num(/(\d+) insertions?/), minus: num(/(\d+) deletions?/),
+          by: by || null, // the agent and its task: « slot task »
           current: hash === head, line: /correctif-/.test(refs || '') ? 'correctif' : 'principal',
         };
       });

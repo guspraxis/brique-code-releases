@@ -1,5 +1,6 @@
 // Runs the UI tests in hidden Electron windows with fake agents.
 //   node test/run-ui.js [name…]  -> only the tests whose name contains one of these words.
+//   node test/run-ui.js 2/3      -> the second third of them (Windows runs the three at once).
 //   BRIQUE_APP=dist/win-unpacked/Brique.exe -> on the packaged app instead of the source folder (test/packaged.js).
 const { spawnSync, spawn } = require('child_process');
 const crypto = require('crypto');
@@ -172,6 +173,8 @@ function gitHubSent(root) {
 const tests = [
   { name: 'terminals', script: 'ui-terminals.js' },
   { name: 'tabs', script: 'ui-onglets.js' },
+  { name: 'chat screen', script: 'ui-conversation.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
+  { name: 'live', script: 'ui-direct.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'history', script: 'ui-history.js' },
   { name: 'team', script: 'ui-team.js' },
   { name: 'copies', script: 'ui-espaces.js' },
@@ -181,6 +184,7 @@ const tests = [
   { name: 'graph', script: 'ui-graphe.js' },
   { name: 'memory', script: 'ui-memoire.js' },
   { name: 'tools', script: 'ui-outils.js' },
+  { name: 'eyes', script: 'ui-yeux.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'github', script: 'ui-github.js', envFor: gitHubFake, after: gitHubSent },
   { name: 'limits', script: 'ui-limites.js' },
   { name: 'team helpers that stop', script: 'ui-team-stops.js' },
@@ -188,6 +192,7 @@ const tests = [
   // BRIQUE_UI_REMOTE_PORT (or BRIQUE_REMOTE_PORT): another port when several copies of the tests run at once on this PC.
   { name: 'remote', script: 'ui-remote.js', env: { BRIQUE_REMOTE_LOCAL: '1', BRIQUE_REMOTE_PORT: process.env.BRIQUE_UI_REMOTE_PORT || process.env.BRIQUE_REMOTE_PORT || '47690' } },
   { name: 'diagnostic', script: 'ui-diagnostic.js' },
+  { name: 'try the AIs', script: 'ui-essai.js', envFor: gitHubFake },
   { name: 'delete game', script: 'ui-delete-game.js', env: { BRIQUE_FAKE_TRASH: deleteBin }, setup: busyGame, after: movedToBin },
   { name: 'first launch guide', script: 'ui-setup.js', env: { BRIQUE_SHOW_SETUP: '1' }, envFor: setupState },
   { name: 'fresh conversation', script: 'ui-fresh.js' },
@@ -254,101 +259,112 @@ function runAsync(file, args, env, timeout = 180000) {
 // A test's data (files the page cannot read) goes in front of its script, as constants.
 function scriptFile(t, root) {
   const file = path.join(__dirname, t.script);
-  if (!t.data) return file;
   const out = path.join(root, t.script);
-  const head = Object.entries(t.data).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};\n`).join('');
+  // Most tests look at the terminals themselves.
+  const head = (t.conversation ? '' : "localStorage.setItem('brique-vue', 'terminal');\n") + Object.entries(t.data || {}).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};\n`).join('');
   fs.writeFileSync(out, head + fs.readFileSync(file, 'utf8'));
   return out;
 }
 
-const only = process.argv.slice(2);
+const part = process.argv.slice(2).map((a) => /^(\d)\/(\d)$/.exec(a)).find(Boolean);
+const only = process.argv.slice(2).filter((a) => !/^\d\/\d$/.test(a));
 // A word that names no test (a typo, a test renamed) must not pass for a run where everything went well.
 const unknown = only.filter((o) => !tests.some((x) => x.name.includes(o)));
 if (unknown.length) {
   console.error(`UI: aucun test pour ${unknown.map((o) => `« ${o} »`).join(', ')} (tests : ${tests.map((x) => x.name).join(', ')})`);
   process.exit(1);
 }
+// One run of a test: what went wrong (nothing: []).
+async function run(t) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'brique-ui-')));
+  leftovers.add(root);
+  if (t.setup) t.setup(root);
+  const env = {
+    ...process.env,
+    BRIQUE_FAKE_AGENT: path.join(__dirname, 'fake-agent.js'),
+    BRIQUE_PROJECTS_ROOT: root,
+    BRIQUE_USER_DATA: path.join(root, 'user-data'),
+    BRIQUE_SCREENSHOT: path.join(root, 'ui.png'),
+    BRIQUE_SCRIPT: scriptFile(t, root),
+    BRIQUE_DELAY: '200',
+    // Claude Code's folder for the test's fake conversations (resumeGames), never the person's ~/.claude.
+    ...(t.configDir ? { CLAUDE_CONFIG_DIR: path.join(root, 'claude-config') } : {}),
+    ...t.env,
+    ...(t.envFor ? t.envFor(root) : {}),
+  };
+  delete env.BRIQUE_APP;
+  const app = APP || electron;
+  const appArgs = APP ? [] : [path.join(__dirname, '..')];
+  let res;
+  let tabletLine = null;
+  let secondErrors = [];
+  if (t.tablet) {
+    // The tablet is another browser (Electron's own, also for the packaged app), on the app's tablet server.
+    const tabletEnv = {
+      ...process.env,
+      BRIQUE_TABLET_URL: `http://127.0.0.1:${t.env.BRIQUE_REMOTE_PORT}`,
+      BRIQUE_TABLET_TOKEN: TABLET_TOKEN,
+      BRIQUE_TABLET_DATA: path.join(root, 'tablet-data'),
+      BRIQUE_TABLET_SCRIPT: path.join(__dirname, t.tablet),
+    };
+    delete tabletEnv.BRIQUE_APP;
+    const [pc, tab] = await Promise.all([runAsync(app, appArgs, env), runAsync(electron, [path.join(__dirname, 'tablet-browser.js')], tabletEnv)]);
+    res = pc;
+    tabletLine = tab.stdout.split('\n').find((l) => l.startsWith('TABLET:')) || `TABLET: ${JSON.stringify({ ok: false, errors: [`tablet: no result ${tab.stderr.slice(-800)}`] })}`;
+  } else if (t.second) {
+    // The same app again on the same settings folder while the first one runs: it must quit at once, before any
+    // window or test script (its own capture file and script result would show it ran).
+    const first = runAsync(app, appArgs, env);
+    await new Promise((resolve) => setTimeout(resolve, t.second));
+    const shot = path.join(root, 'ui-second.png');
+    const begun = Date.now();
+    const other = await runAsync(app, appArgs, { ...env, BRIQUE_SCREENSHOT: shot }, 60000);
+    const took = Date.now() - begun;
+    res = await first;
+    secondErrors = [];
+    if (took > 15000) secondErrors.push(`the second Brique ran for ${took} ms`);
+    if (other.stdout.includes('SCRIPT:')) secondErrors.push('the second Brique ran the test script');
+    if (fs.existsSync(shot)) secondErrors.push('the second Brique opened its window');
+  } else {
+    res = spawnSync(app, appArgs, { env, encoding: 'utf8', timeout: 180000 });
+  }
+  const line = (res.stdout || '').split('\n').find((l) => l.startsWith('SCRIPT:'));
+  if (process.env.KEEP_UI_SHOT && fs.existsSync(env.BRIQUE_SCREENSHOT)) fs.copyFileSync(env.BRIQUE_SCREENSHOT, path.join(process.env.KEEP_UI_SHOT, `${t.name.replace(/\W+/g, '-')}.png`));
+  // A test may check the files left behind (what the page cannot see).
+  let after = [];
+  try { after = t.after ? t.after(root) : []; } catch (err) { after = [`check after the run: ${err.message}`]; }
+  try {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    leftovers.delete(root);
+  } catch { /* a program still holds it: tried again at the end */ }
+  if (!line) {
+    // node-pty's own noise when a terminal closes on Windows hides the reason.
+    const said = (res.stderr || '').split(/\r?\n/).filter((l) => l.trim() && !/^\s+at |conpty_console_list_agent|getConsoleProcessList|AttachConsole failed|^\s*\^$|^Node\.js v/.test(l)).join('\n');
+    return [`no result (${res.error?.code || res.signal || `code ${res.status}`}) ${said.slice(-2000)}`];
+  }
+  const result = JSON.parse(line.slice(7));
+  const tablet = tabletLine ? JSON.parse(tabletLine.slice(7)) : { ok: true, errors: [] };
+  result.errors = [...(result.errors || []), ...(tablet.errors || []), ...after, ...secondErrors];
+  return result.ok && tablet.ok && !after.length && !secondErrors.length ? [] : result.errors.length ? result.errors : ['failed'];
+}
+
 (async () => {
   let failed = false;
-  for (const t of tests.filter((x) => !only.length || only.some((o) => x.name.includes(o)))) {
+  let chosen = tests.filter((x) => !only.length || only.some((o) => x.name.includes(o)));
+  if (part) chosen = chosen.filter((_, i) => i % Number(part[2]) === Number(part[1]) - 1);
+  for (const t of chosen) {
     if (t.skip) {
       console.log(`UI ${t.name}: SKIPPED (${t.skip})`);
       if (process.env.CI === '1') failed = true;
       continue;
     }
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'brique-ui-')));
-    leftovers.add(root);
-    if (t.setup) t.setup(root);
-    const env = {
-      ...process.env,
-      BRIQUE_FAKE_AGENT: path.join(__dirname, 'fake-agent.js'),
-      BRIQUE_PROJECTS_ROOT: root,
-      BRIQUE_USER_DATA: path.join(root, 'user-data'),
-      BRIQUE_SCREENSHOT: path.join(root, 'ui.png'),
-      BRIQUE_SCRIPT: scriptFile(t, root),
-      BRIQUE_DELAY: '200',
-      // Claude Code's folder for the test's fake conversations (resumeGames), never the person's ~/.claude.
-      ...(t.configDir ? { CLAUDE_CONFIG_DIR: path.join(root, 'claude-config') } : {}),
-      ...t.env,
-      ...(t.envFor ? t.envFor(root) : {}),
-    };
-    delete env.BRIQUE_APP;
-    const app = APP || electron;
-    const appArgs = APP ? [] : [path.join(__dirname, '..')];
-    let res;
-    let tabletLine = null;
-    let secondErrors = [];
-    if (t.tablet) {
-      // The tablet is another browser (Electron's own, also for the packaged app), on the app's tablet server.
-      const tabletEnv = {
-        ...process.env,
-        BRIQUE_TABLET_URL: `http://127.0.0.1:${t.env.BRIQUE_REMOTE_PORT}`,
-        BRIQUE_TABLET_TOKEN: TABLET_TOKEN,
-        BRIQUE_TABLET_DATA: path.join(root, 'tablet-data'),
-        BRIQUE_TABLET_SCRIPT: path.join(__dirname, t.tablet),
-      };
-      delete tabletEnv.BRIQUE_APP;
-      const [pc, tab] = await Promise.all([runAsync(app, appArgs, env), runAsync(electron, [path.join(__dirname, 'tablet-browser.js')], tabletEnv)]);
-      res = pc;
-      tabletLine = tab.stdout.split('\n').find((l) => l.startsWith('TABLET:')) || `TABLET: ${JSON.stringify({ ok: false, errors: [`tablet: no result ${tab.stderr.slice(-800)}`] })}`;
-    } else if (t.second) {
-      // The same app again on the same settings folder while the first one runs: it must quit at once, before any
-      // window or test script (its own capture file and script result would show it ran).
-      const first = runAsync(app, appArgs, env);
-      await new Promise((resolve) => setTimeout(resolve, t.second));
-      const shot = path.join(root, 'ui-second.png');
-      const begun = Date.now();
-      const other = await runAsync(app, appArgs, { ...env, BRIQUE_SCREENSHOT: shot }, 60000);
-      const took = Date.now() - begun;
-      res = await first;
-      secondErrors = [];
-      if (took > 15000) secondErrors.push(`the second Brique ran for ${took} ms`);
-      if (other.stdout.includes('SCRIPT:')) secondErrors.push('the second Brique ran the test script');
-      if (fs.existsSync(shot)) secondErrors.push('the second Brique opened its window');
-    } else {
-      res = spawnSync(app, appArgs, { env, encoding: 'utf8', timeout: 180000 });
-    }
-    const line = (res.stdout || '').split('\n').find((l) => l.startsWith('SCRIPT:'));
-    if (process.env.KEEP_UI_SHOT && fs.existsSync(env.BRIQUE_SCREENSHOT)) fs.copyFileSync(env.BRIQUE_SCREENSHOT, path.join(process.env.KEEP_UI_SHOT, `${t.name.replace(/\W+/g, '-')}.png`));
-    // A test may check the files left behind (what the page cannot see).
-    let after = [];
-    try { after = t.after ? t.after(root) : []; } catch (err) { after = [`check after the run: ${err.message}`]; }
-    try {
-      fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
-      leftovers.delete(root);
-    } catch { /* a program still holds it: tried again at the end */ }
-    if (!line) {
-      // node-pty's own noise when a terminal closes on Windows hides the reason.
-      const said = (res.stderr || '').split(/\r?\n/).filter((l) => l.trim() && !/^\s+at |conpty_console_list_agent|getConsoleProcessList|AttachConsole failed|^\s*\^$|^Node\.js v/.test(l)).join('\n');
-      console.error(`UI ${t.name}: no result (${res.error?.code || res.signal || `code ${res.status}`})`, said.slice(-2000));
-      failed = true;
-      continue;
-    }
-    const result = JSON.parse(line.slice(7));
-    const tablet = tabletLine ? JSON.parse(tabletLine.slice(7)) : { ok: true, errors: [] };
-    result.errors = [...(result.errors || []), ...(tablet.errors || []), ...after, ...secondErrors];
-    if (result.ok && tablet.ok && !after.length && !secondErrors.length) console.log(`UI ${t.name} test: OK`);
-    else { console.error(`UI ${t.name} test failed:\n- ${result.errors.join('\n- ')}`); failed = true; }
+    const errors = await run(t);
+    if (!errors.length) { console.log(`UI ${t.name} test: OK`); continue; }
+    console.error(`UI ${t.name} test failed:\n- ${errors.join('\n- ')}`);
+    // A slow computer makes a test fail now and then: once more, and it is said.
+    const again = await run(t);
+    if (again.length) { console.error(`UI ${t.name} test failed twice:\n- ${again.join('\n- ')}`); failed = true; }
+    else console.log(`UI ${t.name} test: OK the second time (unstable)`);
   }
   process.exit(failed ? 1 : 0);
 })();

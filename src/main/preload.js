@@ -24,6 +24,13 @@ contextBridge.exposeInMainWorld('brique', {
     // « Ça marche pas ? »: every check, with what Brique repaired by itself.
     diagnostic: (projectId) => call('app:diagnostic', projectId),
   },
+  // « Tester mes IA » (essai.js).
+  essai: {
+    state: () => call('essai:etat'),
+    start: () => call('essai:lancer'),
+    stop: () => call('essai:arreter'),
+    onChanged: (fn) => on('essai:changed', fn),
+  },
   update: {
     state: () => call('update:state'),
     check: () => call('update:check'),
@@ -119,6 +126,13 @@ contextBridge.exposeInMainWorld('brique', {
     // A remark for the agent that made something (tag), or the chief.
     tell: (projectId, tag, text) => call('agent:tell', projectId, tag, text),
   },
+  // The « Conversation » screen (ipc/fil.js).
+  fil: {
+    read: (id, had) => call('fil:lire', id, had),
+    answer: (id, n, text) => call('fil:repondre', id, n, text),
+    choose: (id, key, choice) => call('fil:choisir', id, key, choice),
+    list: (projectId) => call('fil:liste', projectId),
+  },
   // The chief's team is run by the main process; the pages say what happens ({ projectId, text }).
   team: {
     onNews: (fn) => on('team:news', fn),
@@ -132,6 +146,7 @@ contextBridge.exposeInMainWorld('brique', {
     publish: (projectId) => call('versions:publish', projectId),
     restore: (projectId, hash, label) => call('versions:restore', projectId, hash, label),
     // « Annuler son dernier travail » of an agent (its terminal): what it would change, then yes to that version.
+    secondLook: (id) => call('versions:relire', id),
     undoPlan: (id) => call('versions:undoPlan', id),
     undo: (id, hash) => call('versions:undo', id, hash),
     startFix: (projectId, n) => call('versions:startFix', projectId, n),
@@ -179,7 +194,12 @@ contextBridge.exposeInMainWorld('brique', {
     start: (projectId) => call('apercu:start', projectId),
     stop: (projectId) => call('apercu:stop', projectId),
     browser: (projectId) => call('apercu:browser', projectId),
+    pick: (projectId) => call('apercu:viser', projectId),
+    stopPick: (projectId) => call('apercu:viserFin', projectId),
     onChanged: (fn) => on('apercu:changed', fn),
+    photo: (name) => call('apercu:photo', name),
+    everywhere: (yes) => call('apercu:partout', yes),
+    onSeen: (fn) => on('apercu:ia', fn),
   },
   memoire: {
     read: (projectId) => call('memoire:lire', projectId),

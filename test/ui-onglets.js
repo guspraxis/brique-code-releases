@@ -1,4 +1,4 @@
-// UI test: three tabs, their pages, the last page kept per project, and Ctrl+K.
+// UI test: five tabs, their pages, the last page kept per project, and Ctrl+K.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(50); } return false; };
@@ -11,32 +11,34 @@
 
   const one = await window.brique.projects.create({ name: 'Un' });
   const two = await window.brique.projects.create({ name: 'Deux' });
+  const more = (label) => [...document.querySelectorAll('.pane-menu [role=menuitem]')].find((t) => t.textContent === label).click();
   await b.openProject(one);
-  check(names('.tab') === 'Essaim, Projet, Historique', `tabs: ${names('.tab')}`);
-  check(names('.subtab') === '' && on() === 'Essaim', 'no page under « Essaim »');
-  press('.tab', 'Projet');
-  check(names('.subtab') === 'Plan, Tâches, Fichiers, Aperçu, Mémoire, Carte', `pages: ${names('.subtab')}`);
-  check(on() === 'Projet, Plan' && document.querySelector('.plan-editor'), `the plan first: ${on()}`);
-  for (const [label, el] of [['Tâches', '.task-columns'], ['Fichiers', '.files'], ['Aperçu', '.preview'], ['Mémoire', '.memory'], ['Carte', '.graph']]) {
-    press('.subtab', label);
-    check(document.querySelector(el) && on() === `Projet, ${label}`, `${label}: ${on()}`);
+  check(names('.tab') === 'Conversation, Plan, Fichiers, Aperçu, Historique', `tabs: ${names('.tab')}`);
+  check(names('.subtab') === '' && on() === 'Conversation', 'no page under « Conversation »');
+  press('.tab', 'Plan');
+  check(on() === 'Plan' && document.querySelector('.plan-editor') && document.querySelector('.task-columns'), `the plan and its tasks: ${on()}`);
+  for (const [label, el] of [['Fichiers', '.files'], ['Aperçu', '.preview']]) {
+    press('.tab', label);
+    check(document.querySelector(el) && on() === label && !names('.subtab'), `${label}: ${on()}`);
+  }
+  for (const [label, el] of [['Mémoire', '.memory'], ['Carte', '.graph']]) {
+    more(label);
+    check(document.querySelector(el) && on() === '', `${label}: ${on()}`);
   }
   press('.tab', 'Historique');
-  check(names('.subtab') === 'À valider, Tâches faites et versions, GitHub', `pages: ${names('.subtab')}`);
-  check(on() === 'Historique, Tâches faites et versions', `nothing to decide: ${on()}`);
+  check(names('.subtab') === 'Versions et tâches, À valider, GitHub', `pages: ${names('.subtab')}`);
+  check(on() === 'Historique, Versions et tâches', `nothing to decide: ${on()}`);
   press('.subtab', 'GitHub');
   check(await until(() => document.querySelector('.view .git-box')), 'the GitHub box');
-  press('.tab', 'Projet');
-  check(on() === 'Projet, Carte', `last page: ${on()}`);
-
   await b.openProject(two);
-  press('.tab', 'Projet');
-  check(on() === 'Projet, Plan', `another project, its own last page: ${on()}`);
+  press('.tab', 'Historique');
+  check(on() === 'Historique, Versions et tâches', `another project, its own last page: ${on()}`);
   await b.openProject(one);
+  press('.tab', 'Plan');
   press('.tab', 'Historique');
   check(on() === 'Historique, GitHub', `kept for the first: ${on()}`);
   b.update({ tab: 'files' });
-  check(on() === 'Projet, Fichiers', `a page opens its tab: ${on()}`);
+  check(on() === 'Fichiers', `a page opens its tab: ${on()}`);
 
   // Nothing wider than the window, on every page.
   for (const tab of ['swarm', 'game', 'tasks', 'files', 'preview', 'graph', 'changes', 'history', 'github']) {
@@ -49,12 +51,12 @@
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
   check(await until(() => document.querySelector('.palette-item')), 'Ctrl+K');
   const items = [...document.querySelectorAll('.palette-item b')].map((x) => x.textContent);
-  for (const label of ['Essaim', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Mémoire', 'Carte', 'À valider', 'Tâches faites et versions', 'GitHub', 'Comptes IA', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
+  for (const label of ['Conversation', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Mémoire', 'Carte', 'À valider', 'Versions et tâches', 'GitHub', 'Comptes IA', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
   const input = document.querySelector('.palette-input');
   input.value = 'carte';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  check(on() === 'Projet, Carte', `gone there: ${on()}`);
+  check(document.querySelector('.graph'), 'gone there');
 
   // « Réglages avancés »: folded, the daily limit only with an API key.
   b.update({ view: 'accounts' });

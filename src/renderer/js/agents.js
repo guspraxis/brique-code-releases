@@ -3,10 +3,11 @@
 // pages are open (this window, tablets); the chief's team requests are handled there too, and so is each agent's
 // record for « Reprendre » and « Relancer » (agent-records.js). This page shows the agents and how many requests wait
 // for each.
-import { state, update, liveSessions, projectSessions, agentInfo } from './store.js';
+import { state, update, liveSessions, projectSessions, agentInfo, vue } from './store.js';
 import { toast, modal, h, icon } from './ui.js';
 import { disposeTerm, setTrust as showTrust, setAgentSize, writeData } from './xterms.js';
 import { readyToStart } from './helper-window.js';
+import { noteSent, READABLE } from './chat.js';
 
 const waiting = new Map(); // terminal id -> requests waiting for that agent (the main process's count)
 
@@ -78,7 +79,7 @@ async function adoptNow(s) {
 // focus: show its pane right away. slot + resume + role + team: an agent of the game's records brought back in its
 // own conversation with its saved role and team name (« Reprendre »). Without a role, the main process decides: the
 // first agent of a game is its chief.
-export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, mode = null, focus = true } = {}) {
+export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, mode = null, conversation = null, focus = true } = {}) {
   const project = state.project;
   if (!project) return null;
   const info = agentInfo(agentId);
@@ -89,7 +90,7 @@ export async function startAgent(agentId, { resume = false, slot = null, role = 
   // Not signed in: « Connecte ton IA » first (once per agent while Brique runs), or « Lancer quand même ».
   if (!(await readyToStart(agentId))) return null;
   try {
-    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, mode, cols: 100, rows: 30 });
+    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, mode, conversation, cols: 100, rows: 30 });
     // reused: that record's agent already runs (« Reprendre » on the other screen): shown as it is, never reset to
     // « starting ».
     if (session.reused && !state.sessions.has(session.id)) { await adopt(session); update({ sessions: state.sessions }); }
@@ -249,7 +250,8 @@ function startFirstAgent(agentId) {
 
 // Sends a request to an agent: the one given (sessionId), else the focused one (or the chief). Starts an agent if
 // none runs. quiet: a note from Brique itself (no tab switch, no toast; it may go together with other notes).
-export async function askAgent(text, { sessionId = null, quiet = false } = {}) {
+// stay: the page shown stays.
+export async function askAgent(text, { sessionId = null, quiet = false, stay = false } = {}) {
   const chosen = sessionId ? state.sessions.get(sessionId) : null;
   // A note for one agent never goes to another one instead.
   if (quiet && sessionId && (!chosen || chosen.status === 'exited')) return false;
@@ -277,8 +279,12 @@ export async function askAgent(text, { sessionId = null, quiet = false } = {}) {
     return false;
   }
   setWaiting(target.id, res.pending);
+  if (!quiet) noteSent(target.id, text);
   if (quiet) { update({ sessions: state.sessions }); return true; }
-  update({ tab: 'swarm', focusedId: target.id, sessions: state.sessions });
+  update({ ...(stay ? {} : { tab: 'swarm' }), focusedId: target.id, sessions: state.sessions });
+  if (stay) return true;
+  // The conversation shows it by itself.
+  if (vue() === 'conversation' && READABLE.includes(target.meta.agentId)) return true;
   if (res.status !== 'ready' || res.ahead > 0) toast(`Demande envoyée à ${target.meta.name} dès qu’il est prêt.`);
   else toast(`Demande envoyée à ${target.meta.name} #${target.meta.number}.`, 'ok');
   return true;

@@ -158,7 +158,8 @@ test('commandes trouvées dans les fichiers du projet', () => {
   const of = (files) => projectCommands(folder(files)).map((c) => c.command);
   assert.deepStrictEqual(of({ 'package.json': '{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1","build":"tsc"}}', 'pnpm-lock.yaml': '' }), ['pnpm run build']);
   assert.deepStrictEqual(of({ 'pyproject.toml': '[tool.pytest.ini_options]' }), ['python -m pytest']);
-  assert.deepStrictEqual(of({ 'Cargo.toml': '' }), ['cargo test']);
+  assert.deepStrictEqual(of({ 'Cargo.toml': '' }), ['cargo test', 'cargo run']);
+  assert.deepStrictEqual(of({ 'main.py': '' }), ['python main.py']);
   assert.deepStrictEqual(of({ 'App.sln': '' }), ['dotnet test']);
   assert.deepStrictEqual(of({ Makefile: 'all:\n\ntest: all\n\tx' }), ['make test']);
   assert.deepStrictEqual(of({ 'package.json': '{cassé', 'a.txt': '' }), []);

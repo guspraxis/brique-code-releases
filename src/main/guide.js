@@ -33,9 +33,11 @@ ${sharedRules(project)}${commandLines(project.commands)}
 
 - Une petite demande se fait tout de suite, sans plan, mémoire, équipe ni skill.
 - Va jusqu'au bout, sans rien ajouter. Ne dis « ça marche » qu'après l'avoir lancé (tests ou programme).
+- Ce qui se voit (site, appli) : outil \`apercu\` de \`Brique\`. Ouvre, clique, écris, regarde la photo et les erreurs,
+  corrige, avant de dire que c'est fini.
 - Le moins de code possible qui règle tout le problème : ce qui existe déjà dans le projet, puis ce que le langage sait
   faire, puis écrire. Ne rogne jamais sur la sécurité, la gestion des erreurs, l'accessibilité ou les tests.
-- Ici tu es libre : modifie, installe, lance, teste sans demander. Demande avant de toucher au reste du PC, de supprimer
+- Ici tu es libre : modifie, installe, lance, teste sans demander. Demande avant de toucher au reste du PC (sauf si on te l'a ouvert), de supprimer
   beaucoup, ou de mettre quelque chose en ligne.
 - GitHub : seulement l'outil \`github\` du serveur MCP \`Brique\`, jamais \`git push\` ni \`gh\`. \`envoyer\` crée le dépôt
   privé s'il manque et envoie tout. Donne ensuite le lien, ou l'erreur exacte.

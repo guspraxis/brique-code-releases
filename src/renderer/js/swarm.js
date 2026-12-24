@@ -1,12 +1,14 @@
-// "Essaim": the agents' real terminals side by side, and a request bar.
+// The AIs of a project: the conversation of one, or their real terminals side by side, and the request bar.
 import { h, icon, clear, toast, timeAgo, modal, whenIs } from './ui.js';
-import { state, subscribe, liveSessions, projectSessions, agentInfo, update, onGameLeft } from './store.js';
+import { state, subscribe, liveSessions, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
 import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
 import { startAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { copyText, toDecide } from './changes.js';
 import { modeMenu } from './modes.js';
 import { paneMenu, showTokens } from './pane-menu.js';
+import { chatView, READABLE } from './chat.js';
+import { regardView } from './regard.js';
 import { ACCEPT, mention, saveFiles, fromClipboard, acceptDrops } from './attach.js';
 
 const STATUS_TEXT = {
@@ -29,7 +31,7 @@ export function renderSwarm(root) {
   const panes = h('div', { class: 'panes' });
   const emptyBox = h('div', { class: 'swarm-empty' });
   const target = h('select', { title: 'Agent qui reçoit la demande' });
-  const input = h('textarea', { rows: 1, placeholder: 'Demande quelque chose à ton équipe IA… (Entrée pour envoyer, F8 pour parler)' });
+  const input = h('textarea', { rows: 1, placeholder: 'Écris ta demande… (Entrée pour envoyer, F8 pour parler)' });
   const sendBtn = h('button', { class: 'btn primary small', onclick: submit }, icon('send'), 'Envoyer');
   // Images and documents for the request: pasted (Ctrl+V), dropped, or picked with the paperclip.
   let attached = [];
@@ -44,7 +46,12 @@ export function renderSwarm(root) {
   const clipBtn = h('button', { class: 'icon-btn', title: 'Joindre une image ou un document (ou colle-le / glisse-le ici)', onclick: () => picker.click() }, icon('clip'));
   picker.addEventListener('change', async () => { add(await saveFiles(picker.files)); picker.value = ''; });
   const sendBar = h('div', { class: 'send-bar' }, target, clipBtn, input, micButton(input, { onSend: () => submit() }), sendBtn, picker);
-  const swarm = h('div', { class: 'swarm' }, panes, emptyBox, chips, sendBar);
+  const chat = chatView({
+    onTerminal: () => setVue('terminal'),
+    onFix: () => { if (!input.value.trim()) input.value = 'À corriger : '; input.focus(); autosize(); },
+  });
+  const chatHead = h('div', { class: 'chat-head', style: { display: 'none' } });
+  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, chips, sendBar));
   acceptDrops(sendBar, add);
   acceptDrops(emptyBox, add);
 
@@ -83,7 +90,8 @@ export function renderSwarm(root) {
       if (saved.length) add(saved);
     }
   });
-  clear(root).append(swarm);
+  const regard = regardView();
+  clear(root).append(swarm, regard.el);
 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
@@ -277,12 +285,20 @@ export function renderSwarm(root) {
     const n = sessions.length;
     if (state.maximizedId && !sessions.some((s) => s.id === state.maximizedId)) state.maximizedId = null;
     // Tablet or phone: several terminals side by side are unreadable; start with one big, swipe for the others.
-    if (window.brique.web && window.innerWidth < 1100 && n > 1 && !state.maximizedId && !autoBig) {
+    if (vue() === 'terminal' && window.brique.web && window.innerWidth < 1100 && n > 1 && !state.maximizedId && !autoBig) {
       autoBig = true;
       state.maximizedId = sessions.some((s) => s.id === state.focusedId) ? state.focusedId : sessions[0].id;
     }
-    const big = state.maximizedId;
-    panes.style.display = n ? '' : 'none';
+    // « Conversation »: the AI being looked at, alone. One whose conversation cannot be read shows its terminal.
+    const talking = vue() === 'conversation' && n ? sessions.find((s) => s.id === state.focusedId) || sessions[0] : null;
+    const reading = talking && READABLE.includes(talking.meta.agentId);
+    chat.el.style.display = chatHead.style.display = reading ? '' : 'none';
+    if (reading) renderHead(talking);
+    swarm.classList.toggle('talking', Boolean(reading));
+    if (reading) chat.show(talking); else chat.hide();
+    regard.show((talking || sessions.find((s) => s.id === state.focusedId) || sessions[0])?.id);
+    const big = talking ? talking.id : state.maximizedId;
+    panes.style.display = n && !reading ? '' : 'none';
     emptyBox.style.display = n ? 'none' : '';
     panes.classList.toggle('one-big', Boolean(big));
     root.classList.toggle('pane-big', Boolean(big));
@@ -290,10 +306,9 @@ export function renderSwarm(root) {
     sessions.forEach((s, i) => {
       const entry = paneFor(s);
       if (panes.children[i] !== entry.el) panes.insertBefore(entry.el, panes.children[i] || null);
-      if (!entry.mounted) { mount(s.id, entry.body); entry.mounted = true; }
-      const [dot, label] = s.meta.limite && s.status === 'ready' ? ['yellow', 'En pause (limite)'] : s.asking && s.status !== 'exited' ? ASKING_TEXT : STATUS_TEXT[s.status] || STATUS_TEXT.ready;
-      const waiting = pendingCount(s.id);
-      entry.stateEl.replaceChildren(h('span', { class: `dot ${dot}` }), waiting ? `${label} · ${waiting} en attente` : label);
+      if (!entry.mounted && !reading) { mount(s.id, entry.body); entry.mounted = true; }
+      const [dot, label] = statusOf(s);
+      entry.stateEl.replaceChildren(h('span', { class: `dot ${dot}` }), label);
       entry.el.classList.toggle('focused', state.focusedId === s.id && n > 1);
       entry.exitBar.style.display = s.status === 'exited' ? 'flex' : 'none';
       renderLimit(s, entry.limitBar);
@@ -302,24 +317,60 @@ export function renderSwarm(root) {
       entry.teamEl.textContent = s.meta.teamName ? `aide · ${s.meta.teamName}` : '';
       entry.teamEl.style.display = s.meta.teamName && s.meta.role !== 'main' ? '' : 'none';
       showTokens(entry.tokensEl, s.meta.tokens);
-      const copy = state.copies.find((c) => c.id === s.id);
-      entry.copyEl.style.display = s.meta.espace ? '' : 'none';
-      entry.copyEl.textContent = copy?.status === 'assemble' ? 'Assemble…' : copy && toDecide(copy) ? 'À voir' : 'Sa copie';
-      entry.copyEl.classList.toggle('todo', Boolean(copy && toDecide(copy)));
-      entry.copyEl.title = copy ? copyText(copy) : 'Travaille dans sa copie du projet';
+      showCopy(entry.copyEl, s);
       const isBig = big === s.id;
       setBig(s.id, isBig);
       entry.el.style.display = big && !isBig ? 'none' : '';
+      entry.sizeBtn.style.display = talking ? 'none' : '';
       entry.sizeBtn.replaceChildren(icon(isBig ? 'shrink' : 'expand'));
       entry.sizeBtn.title = isBig ? 'Réduire (Échap) : revoir tous les agents' : 'Agrandir cet agent (double-clic sur sa barre)';
-      for (const b of [entry.prevBtn, entry.nextBtn]) b.style.display = isBig && n > 1 ? '' : 'none';
-      entry.dots.style.display = isBig && n > 1 ? '' : 'none';
+      for (const b of [entry.prevBtn, entry.nextBtn]) b.style.display = isBig && n > 1 && !talking ? '' : 'none';
+      entry.dots.style.display = isBig && n > 1 && !talking ? '' : 'none';
       if (isBig && n > 1) entry.dots.replaceChildren(...sessions.map((x) => h('span', { class: `pane-dot${x.id === s.id ? ' on' : ''}`, style: { '--agent': agentInfo(x.meta.agentId).color } })));
     });
     // Terminals take their new size once the layout changed.
-    requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
+    if (!reading) requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
     if (!n) renderEmpty(emptyBox);
     renderTargets();
+  }
+
+  // Above a conversation: which AI, its state, its mode, and what can be done with it.
+  let head = null;
+  function renderHead(s) {
+    if (head?.id !== s.id) {
+      const info = agentInfo(s.meta.agentId);
+      const menu = paneMenu(s, { newConversation, restart: restartAgent });
+      head = {
+        id: s.id, dot: h('span'), says: h('span', { class: 'muted' }), tokens: h('span', { class: 'tokens faint', style: { display: 'none' } }), copy: h('button', { class: 'copy', onclick: () => update({ tab: 'changes' }) }), limit: h('div', { class: 'limit-bar chat-limit', style: { display: 'none' } }),
+        mode: modeMenu({ title: 'Éco : rapide et économe. À fond : plus fort, plus cher. Il garde sa conversation.', onPick: (mode) => changeMode(s.id, mode) }),
+        again: h('button', { class: 'btn small', onclick: () => restartAgent(s.id) }, icon('restart'), 'Relancer'),
+      };
+      chatHead.style.setProperty('--agent', info.color);
+      chatHead.replaceChildren(h('div', { class: 'chat-head-line' }, head.dot, h('b', {}, info.name), head.says, head.again, head.copy, h('span', { class: 'spacer' }), head.tokens, head.mode, menu.button,
+        h('button', { class: 'icon-btn', title: 'Fermer cette conversation (elle reste dans la liste à gauche)', onclick: () => stopAgent(s.id) }, icon('x')), menu.el), head.limit);
+    }
+    const [dot, says] = statusOf(s);
+    head.dot.className = `dot ${dot}`;
+    head.says.textContent = says;
+    head.mode.value = s.meta.mode || 'normal';
+    head.again.style.display = s.status === 'exited' ? '' : 'none';
+    showTokens(head.tokens, s.meta.tokens);
+    showCopy(head.copy, s);
+    renderLimit(s, head.limit);
+  }
+
+  function statusOf(s) {
+    const [dot, label] = s.meta.limite && s.status === 'ready' ? ['yellow', 'En pause (limite)'] : s.asking && s.status !== 'exited' ? ASKING_TEXT : STATUS_TEXT[s.status] || STATUS_TEXT.ready;
+    const waiting = pendingCount(s.id);
+    return [dot, waiting ? `${label} · ${waiting} en attente` : label];
+  }
+
+  function showCopy(el, s) {
+    const copy = state.copies.find((c) => c.id === s.id);
+    el.style.display = s.meta.espace ? '' : 'none';
+    el.textContent = copy?.status === 'assemble' ? 'Assemble…' : copy && toDecide(copy) ? 'À voir' : 'Sa copie';
+    el.classList.toggle('todo', Boolean(copy && toDecide(copy)));
+    el.title = copy ? copyText(copy) : 'Travaille dans sa copie du projet';
   }
 
   function renderSizes() {
@@ -348,13 +399,13 @@ export function renderSwarm(root) {
   render();
   const off = subscribe((_s, changes) => {
     // project: its agents' records changed (« Pause », « Supprimer ») — the empty screen shows the paused session.
-    if ('sessions' in changes || 'focusedId' in changes || 'catalog' in changes || 'maximizedId' in changes || 'project' in changes || 'copies' in changes) render();
+    if ('sessions' in changes || 'focusedId' in changes || 'catalog' in changes || 'maximizedId' in changes || 'project' in changes || 'copies' in changes || 'vue' in changes) render();
   });
   const onResize = () => projectSessions().forEach((s) => refit(s.id));
   window.addEventListener('resize', onResize);
   const offSizes = onSizesChange(renderSizes);
   return () => {
-    off(); offSizes(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    off(); offSizes(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
     for (const entry of paneEls.values()) entry.offTrust();
   };
 }
@@ -373,8 +424,8 @@ function renderEmpty(box) {
     return;
   }
   clear(box).append(h('div', { class: 'box' },
-    h('h2', {}, 'Lance ton IA générale'),
-    h('p', { class: 'muted' }, 'Le premier agent devient le chef d’équipe : il découpe le travail et peut confier des tâches à d’autres agents. Tu peux en lancer plusieurs, de marques différentes : Brique leur dit qui fait quoi pour qu’ils ne se gênent pas.'),
+    h('h2', {}, 'Avec quelle IA veux-tu travailler ?'),
+    h('p', { class: 'muted' }, 'Choisis-en une, ou écris directement ta demande en dessous. Tu pourras en ouvrir d’autres : chacune sa conversation, dans le même projet.'),
     installed.length
       ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
         class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startAgent(a.id),

@@ -4,6 +4,7 @@ const projects = require('../projects');
 const fichiers = require('../fichiers');
 const depot = require('../depot');
 const prereqs = require('../prereqs');
+const { PICK, frameOf } = require('../viser');
 const { projectsRoot } = require('../paths');
 const { GitHub, Accords, PAGE } = require('../github');
 const { mask } = require('../log');
@@ -29,10 +30,26 @@ function register(ctx) {
   handle('apercu:state', (id) => ctx.apercu.state(id));
   handle('apercu:start', (id) => ctx.apercu.start(trusted(id)));
   handle('apercu:stop', (id) => { ctx.apercu.stop(id); return true; });
+  handle('apercu:photo', (name) => ctx.yeux.photo(name));
+  // « La main partout »: only the person turns it on, for their own projects (agents.js launchCommand).
+  handle('apercu:partout', (on) => { if (typeof on === 'boolean') ctx.prefs.set('partout', on); return ctx.prefs.get('partout') === true; });
   handle('apercu:browser', (id) => {
     const { url } = ctx.apercu.state(id);
     if (url) shell.openExternal(url);
     return Boolean(url);
+  });
+
+  // « Modifier en cliquant »: the element the person clicks in the preview, null when they give up (viser.js).
+  handle('apercu:viser', async (id) => {
+    const { url } = ctx.apercu.state(id);
+    const frame = url && frameOf(ctx.win, url);
+    if (!frame) throw new Error('La page n’est pas encore affichée.');
+    return frame.executeJavaScript(PICK).catch(() => null);
+  });
+  handle('apercu:viserFin', (id) => {
+    const { url } = ctx.apercu.state(id);
+    if (url) frameOf(ctx.win, url)?.executeJavaScript('window.__briqueViser?.()').catch(() => {});
+    return true;
   });
 
   // One Git job at a time in a repository.

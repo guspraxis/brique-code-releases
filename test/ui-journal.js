@@ -15,6 +15,16 @@
   check(/^Journal de Brique \d+\.\d+\.\d+/.test(text), `report head: ${text.slice(0, 80)}`);
   check(/\[attention\] demande : canal=projects:open/.test(text), 'failed request in the log');
 
+  // An error of the screen itself.
+  setTimeout(() => { throw new Error('panne d’essai'); }, 0);
+  check(await until(async () => /ecran.*panne d’essai/.test(await window.brique.journal.text())), 'screen error in the log');
+  // A page that breaks says so, and the rest still works.
+  const project = b.state.project;
+  b.update({ project: { id: 'casse', name: 'Cassé', get dir() { throw new Error('page cassée'); } }, view: 'workspace' });
+  check(document.getElementById('app').textContent.includes('Cet écran a planté'), 'broken page');
+  b.update({ project, view: 'home' });
+  check(!document.getElementById('app').textContent.includes('Cet écran a planté'), 'home again');
+
   // Comptes IA: the card and its buttons.
   b.update({ view: 'accounts' });
   check(await until(() => [...document.querySelectorAll('.form-card b')].some((x) => x.textContent === 'Journal de Brique')), 'journal card');

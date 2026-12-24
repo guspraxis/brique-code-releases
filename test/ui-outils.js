@@ -34,6 +34,28 @@
   document.querySelector('.preview iframe')?.addEventListener('load', () => { loaded = true; });
   [...document.querySelectorAll('.preview-bar button')].find((x) => x.textContent === 'Recharger')?.click();
   check(await until(() => loaded), 'the page loads');
+  // « Modifier en cliquant »: the click is a real one (main.js screenshotMode).
+  const pick = () => document.querySelector('.preview-pick');
+  pick().click();
+  check(await until(() => pick().textContent.includes('Clique dans la page')), 'waits for a click');
+  await wait(600);
+  const r = document.querySelector('.preview iframe').getBoundingClientRect();
+  check(await until(async () => {
+    if (document.querySelector('.preview-target:not([hidden]) b')?.textContent === 'Titre « Salut »') return true;
+    console.log(`brique-clic ${Math.round(r.left + 30)} ${Math.round(r.top + 40)}`);
+    await wait(900);
+    return false;
+  }), `the title: ${document.querySelector('.preview-target')?.textContent}`);
+  if (errors.length) return { ok: false, errors };
+  document.querySelector('.preview-target input').value = 'plus gros, en bleu';
+  document.querySelector('.preview-target .btn').click();
+  const agent = () => [...b.state.sessions.values()].find((s) => s.meta.kind === 'agent');
+  check(await until(() => agent() && b.state.tab === 'preview' && document.querySelector('.preview-target').hidden, 30000), 'asked, the page stays');
+  check(await until(async () => (await window.brique.term.snapshot(agent().id)).buffer.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\s/g, '').includes('plusgros,enbleu'), 30000), 'the AI got it');
+  pick().click();
+  await until(() => pick().textContent.includes('Clique dans la page'));
+  pick().click();
+  check(await until(() => pick().textContent === 'Modifier en cliquant'), 'given up');
   [...document.querySelectorAll('.preview-bar button')].find((x) => x.textContent === 'Arrêter').click();
   check(await until(() => !document.querySelector('.preview iframe')), 'stopped');
 

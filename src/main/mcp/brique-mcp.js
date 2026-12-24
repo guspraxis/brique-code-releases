@@ -73,6 +73,32 @@ const TOOLS = [
     },
   },
   {
+    name: 'apercu',
+    description: 'Tes yeux et tes mains sur le projet : lance le site ou l’appli, te montre une photo, les erreurs de la page et ce qu’on peut toucher, clique et écrit comme une personne. Sans étape : regarde. Une appli Electron se teste pareil ; un autre programme se regarde seulement. Après un changement visible, essaie-le ici avant de dire que c’est fini.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        etapes: {
+          type: 'array',
+          description: 'Faites dans l’ordre, 20 au plus ; ça s’arrête à la première ratée. La page reste ouverte entre deux appels.',
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', enum: ['cliquer', 'ecrire', 'touche', 'aller', 'defiler', 'attendre', 'taille', 'recharger', 'relancer', 'arreter'], description: 'relancer (en premier) : redémarre le programme.' },
+              quoi: { type: 'string', description: 'cliquer, ecrire : le numéro dans la liste, le texte visible ou un sélecteur CSS (cliquer aussi « x,y »). touche : Entrée, Échap, haut, a… aller : /page. defiler : bas ou haut. taille : ordinateur, tablette, telephone.' },
+              texte: { type: 'string', description: 'Avec ecrire. Remplace ce qu’il y avait.' },
+              duree: { type: 'number', description: 'Millisecondes, avec attendre ou touche (garder appuyé).' },
+            },
+            required: ['action'],
+            additionalProperties: false,
+          },
+        },
+        photo: { type: 'boolean', description: 'false : seulement le texte.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'github',
     description: 'Le compte GitHub de la personne, déjà connecté : passe par ici, pas par gh. Ce projet : "etat" ; "envoyer" crée le dépôt privé s’il manque et envoie tout, en une fois. La personne dit oui la première fois seulement. Tout le compte : "lire" et "ecrire" avec un chemin de l’API GitHub (repos, fichiers, tickets, demandes de fusion). Écris seulement si la personne vient de te le demander. Dis-lui ensuite le lien, ou l’erreur exacte.',
     inputSchema: {
@@ -147,7 +173,7 @@ async function handle(msg) {
         protocolVersion: params?.protocolVersion || '2025-06-18',
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'Brique', version: VERSION },
-        instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. memoire "chercher" et "retenir" : ce que les IA savent déjà du projet. presenter pose une question à la personne.',
+        instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. memoire "chercher" et "retenir" : ce que les IA savent déjà du projet. apercu : ouvrir, regarder et tester le site ou l’appli. presenter pose une question à la personne.',
       } });
     } else if (method === 'tools/list') {
       send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });

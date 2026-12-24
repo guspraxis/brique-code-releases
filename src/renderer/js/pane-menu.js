@@ -1,6 +1,7 @@
 // On an agent's head: its tokens, and « … » with « Annuler son dernier travail », a new conversation and « Relancer ».
 import { h, icon, toast, modal, timeAgo } from './ui.js';
-import { update } from './store.js';
+import { state, update, agentInfo, onGameLeft } from './store.js';
+import { markdown } from './md.js';
 
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 const full = (n) => n.toLocaleString('fr-FR');
@@ -28,6 +29,7 @@ export function paneMenu(session, { newConversation, restart }) {
   const used = h('p', { class: 'tokens-line' });
   const el = h('div', { class: 'pane-menu', role: 'menu', hidden: true },
     undo,
+    item('Faire relire par une autre IA', 'search', 'Une autre IA (une autre marque si possible) cherche les erreurs dans son dernier travail. Elle ne change rien, et ça utilise son abonnement.', () => secondLook(session)),
     item('Nouvelle conversation', 'plus', 'Nouvelle conversation : l’agent oublie la conversation (pas le projet). Chaque action renvoie toute la conversation, donc une conversation neuve coûte beaucoup moins cher. À faire entre deux demandes sans rapport.', () => newConversation(session)),
     item('Relancer', 'restart', 'Relancer (reprend la conversation)', () => restart(session.id)),
     used);
@@ -64,6 +66,40 @@ export function paneMenu(session, { newConversation, restart }) {
   return { button, el };
 }
 
+// Another AI reads the last work of this one: it changes nothing, the person decides what to do with its remarks.
+async function secondLook(session) {
+  const pid = session.meta.projectId;
+  const name = agentInfo(session.meta.agentId).name;
+  toast('Une autre IA relit ce travail. Ça prend une à quatre minutes, tu peux continuer.', 'ok', 6000);
+  try {
+    const { by, remarks } = await window.brique.versions.secondLook(session.id);
+    if (state.project?.id !== pid) { toast(`Relecture par ${by} : ${remarks ? 'il y a des remarques, relance-la depuis le projet' : 'rien à corriger'}.`, 'ok', 8000); return; }
+    if (!remarks) { toast(`${by} a relu : rien à corriger.`, 'ok', 8000); return; }
+    const m = modal({
+      title: `Relu par ${by}`,
+      body: [h('div', { class: 'second-look' }, markdown(remarks)), h('p', { class: 'faint', style: { margin: 0 } }, 'Une IA peut se tromper en relisant : rien n’a été changé.')],
+      footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Fermer'),
+        h('button', { class: 'btn primary second-fix', onclick: async () => {
+          m.close();
+          const { askAgent } = await import('./agents.js');
+          askAgent(`${by} a relu ton dernier travail. Vérifie chaque remarque dans le code, corrige celles qui sont vraies, et dis pourquoi pour les autres :\n\n${remarks}`, { sessionId: session.id });
+        } }, icon('sparkles'), `Donner à ${name}`)],
+      onClose: () => leave(),
+    });
+    const leave = onGameLeft(pid, () => m.close());
+  } catch (err) { toast(err.message, 'error', 9000); }
+}
+
+// The same from the conversation.
+export async function undoLast(session) {
+  if (!session) return;
+  try {
+    const plan = await window.brique.versions.undoPlan(session.id);
+    if (plan) confirmUndo(session, plan);
+    else toast('Rien à annuler.');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
 const CHANGE = { A: 'revient', D: 'est supprimé', M: 'est modifié' };
 
 function confirmUndo(session, plan) {
@@ -89,7 +125,7 @@ function confirmUndo(session, plan) {
       const done = await window.brique.versions.undo(session.id, plan.hash);
       m.close();
       if (done.conflict) showConflict(who, done.conflict, back);
-      else toast(back ? `Travail de ${who} remis dans le projet.` : `Travail de ${who} annulé. Pour le remettre : « … » sur son terminal.`, 'ok', 7000);
+      else toast(back ? `Travail de ${who} remis dans le projet.` : `Travail de ${who} annulé. Pour le remettre : le même bouton.`, 'ok', 7000);
     } catch (err) { m.close(); toast(err.message, 'error', 9000); }
   }
 }

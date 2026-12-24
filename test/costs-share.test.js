@@ -12,6 +12,9 @@ test('cost: API prices per answer, last request with its sub-agents, daily log a
   // Opus 5.5: 1M cache read = 0.20 $, 1M output = 20 $, 1M cache write (5 min) = 5 $.
   assert.ok(Math.abs(hook.usageCost('claude-opus-5-5', { cache_read_input_tokens: 1e6 }) - 0.2) < 1e-9);
   assert.ok(Math.abs(hook.usageCost('claude-opus-5-5', { output_tokens: 1e6 }) - 20) < 1e-9);
+  assert.ok(Math.abs(hook.usageCost('claude-opus-5-6', { output_tokens: 1e6 }) - 20) < 1e-9);
+  assert.ok(Math.abs(hook.usageCost('claude-opus-5-6', { cache_read_input_tokens: 1e6 }) - 0.2) < 1e-9);
+  assert.ok(Math.abs(hook.usageCost('claude-sonnet-5-6', { cache_read_input_tokens: 1e6 }) - 0.1) < 1e-9);
   assert.ok(Math.abs(hook.usageCost('claude-opus-5-5', { cache_creation_input_tokens: 1e6 }) - 5) < 1e-9);
   // Sonnet 5.5: 1M input = 2 $, 1M cache write (1 hour) = 4 $.
   assert.ok(Math.abs(hook.usageCost('claude-sonnet-5-5', { input_tokens: 1e6, cache_creation: { ephemeral_1h_input_tokens: 1e6 }, cache_creation_input_tokens: 1e6 }) - 6) < 1e-9);

@@ -103,7 +103,7 @@ function expire(asked, now) {
 // what to do differently", Gemini "Yes, allow once", Antigravity "Allow calling this tool?".
 // The agent waits for the person: it counts as working, so Brique types nothing into the question (a digit or Enter
 // would answer it) and does not call the task finished. Compared with whitespace removed, like WORKING.
-const ASKING = /Doyouwantto[^?]{0,160}\?.{0,6}(1\.)?Yes|tell(Claude|Codex)whattododifferently|Runthetooland(continue|remember)|Cancelthistoolcall|Allowforthissession|Yes,allowonce|Allowcallingthistool/i;
+const ASKING = /Doyouwantto[^?]{0,160}\?.{0,6}(1\.)?Yes|tell(Claude|Codex)whattododifferently|Runthetooland(continue|remember)|Cancelthistoolcall|Allowforthissession|Yes,allowonce|Allowcallingthistool|Wouldyouliketoproceed\?|entertoselect.{0,60}esctocancel|Hooksneedreview|Trynewmodel.{0,40}Useexistingmodel/i;
 
 // Escape sequences a pane sends by itself or for special keys: arrows and other CSI keys, mouse reports, focus
 // reports, answers to the CLI's queries (cursor position, colours: OSC), function keys (SS3).
@@ -173,7 +173,7 @@ class Terminals extends EventEmitter {
     });
     const session = {
       id, pty, meta, chunks: [], size: 0, pending: '',
-      status: 'starting', startedAt: Date.now(), lastOutput: Date.now(), lastWorking: 0, lastInput: 0, busySince: 0, exitCode: null,
+      status: 'starting', bornAt: Date.now(), startedAt: Date.now(), lastOutput: Date.now(), lastWorking: 0, lastInput: 0, busySince: 0, exitCode: null,
       draftChars: 0, typedAt: 0, submittedAt: 0, typing: false,
       screen: new Screen({ cols, rows, allowProposedApi: true, scrollback: 0 }),
       // Size: the pages showing it (PC window, tablets) each send theirs; the one the person uses owns it (resize).
@@ -286,7 +286,10 @@ class Terminals extends EventEmitter {
       // The screen parser is asynchronous, so look at every tick (a few dozen lines, cheap).
       const shown = screenText(s.screen).replace(/\s+/g, '');
       // A permission question (ASKING) keeps the agent working; the folder question (TRUST) keeps it starting.
-      const asking = ASKING.test(shown);
+      const onScreen = ASKING.test(shown);
+      const asking = onScreen || Boolean(s.held);
+      // A question Brique has too (hold), answered in the terminal.
+      if (s.held && s.heldSeen && !onScreen) { s.heldSeen = false; this.emit('answered', { id: s.id }); } else if (s.held && onScreen) s.heldSeen = true;
       s.working = asking || WORKING.test(shown);
       if (s.working) { s.lastWorking = now; s.trustDone = true; }
       const trust = this.asks(s, shown, now);
@@ -308,12 +311,22 @@ class Terminals extends EventEmitter {
       if (next !== s.status) {
         const longTask = s.status === 'busy' && now - s.busySince > 8000;
         s.status = next;
+        if (next === 'ready') s.openedIn ??= now - s.bornAt;
         this.emit('status', { id: s.id, status: next, finished: next === 'ready' && longTask, asking });
       } else if (askingChanged) {
         this.emit('asking', { id: s.id, status: next, asking });
       }
       this.checkTyping(s, now);
     }
+  }
+
+  // Brique has a question of this agent for the person (direct.js).
+  hold(id, on) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    if (on !== s.held) s.heldSeen = false;
+    s.held = on;
+    if (on) s.lastWorking = Date.now();
   }
 
   // The folder question is on its screen: looked for until it is answered or the agent worked once (its answers may
@@ -540,7 +553,7 @@ class Terminals extends EventEmitter {
     if (!s) return null;
     const snap = {
       status: s.status, meta: s.meta, draft: Boolean(s.draft), lastInput: s.lastInput, typing: this.isTyping(s), asking: Boolean(s.asking),
-      trust: s.trust, cols: s.cols, rows: s.rows, exitCode: s.exitCode,
+      trust: s.trust, cols: s.cols, rows: s.rows, exitCode: s.exitCode, openedIn: s.openedIn,
     };
     // What it holds is not sent again after it.
     if (buffer) { this.flush(s); snap.buffer = this.output(s); }
@@ -552,7 +565,7 @@ class Terminals extends EventEmitter {
       .filter((s) => filter(s.meta))
       .map((s) => ({
         id: s.id, status: s.status, meta: s.meta, busySince: s.busySince, trust: s.trust, cols: s.cols, rows: s.rows,
-        typing: this.isTyping(s), asking: Boolean(s.asking),
+        typing: this.isTyping(s), asking: Boolean(s.asking), openedIn: s.openedIn,
       }));
   }
 

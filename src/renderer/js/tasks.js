@@ -62,8 +62,8 @@ export function renderTasks(root) {
     }));
   }
 
-  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '1300px' } },
-    h('div', { class: 'view-head' }, h('p', {}, 'Chaque tâche part à une IA. Trois en même temps au plus.'), auto),
+  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } },
+    h('div', { class: 'view-head' }, h('div', {}, h('h2', {}, 'Tâches'), h('p', {}, 'Chaque tâche part à une IA. Trois en même temps au plus.')), auto),
     h('div', { class: 'task-new' }, input, who, h('button', { class: 'btn primary task-add', onclick: add }, icon('plus'), 'Ajouter')),
     columns)));
   draw();

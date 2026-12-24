@@ -22,6 +22,23 @@ test('what leaves it or deletes a lot asks', () => {
   }
 });
 
+test('« La main partout »: the person’s folders open, erasing still asks', () => {
+  const docs = path.join(os.homedir(), 'Documents');
+  const why = (c) => askReason(c, dir, [dir], [docs]);
+  for (const c of [`cp a.js ${docs}/a.js`, `echo x > ${docs}/a.txt`, 'npm i -g x', 'winget install x', 'rm src/a.js']) assert.strictEqual(why(c), null, c);
+  for (const c of [`rm ${docs}/a.js`, `rm -rf ${docs}/dist`, 'winget uninstall x', 'echo x > ~/.ssh/config', 'cp a /etc/x', 'rm -rf src', 'ssh moi@la', 'npm publish']) assert.ok(why(c), c);
+  const out = (env) => freeOutput({ tool_name: 'Bash', tool_input: { command: `cp a.js ${docs}/a.js` }, cwd: dir }, { env, dir });
+  assert.ok(out({}));
+  assert.strictEqual(out({ BRIQUE_PARTOUT: docs }), '');
+});
+
+test('its folders: the visible ones, never those of the accounts', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'brique-home-'));
+  for (const d of ['Documents', 'Desktop', '.ssh', '.claude', 'AppData']) fs.mkdirSync(path.join(home, d));
+  fs.writeFileSync(path.join(home, 'note.txt'), '');
+  assert.deepStrictEqual(require('../src/main/agents').personalFolders(home).map((d) => path.basename(d)).sort(), ['Desktop', 'Documents']);
+});
+
 test('GitHub goes through Brique’s tool', () => {
   const out = (command, tool_name = 'Bash') => { const o = freeOutput({ tool_name, tool_input: { command }, cwd: dir }, { env: {}, dir }); return o ? JSON.parse(o).hookSpecificOutput : null; };
   assert.strictEqual(out('git add . && git push -u origin main').permissionDecision, 'deny');

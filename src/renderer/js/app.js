@@ -24,13 +24,22 @@ let shownView = null;
 function route() {
   if (shownView === viewKey()) return;
   shownView = viewKey();
-  cleanup?.();
+  try { cleanup?.(); } catch (err) { console.error(err); }
   cleanup = null;
-  if (state.view === 'workspace' && state.project) cleanup = renderWorkspace(app);
-  else if (state.view === 'accounts') cleanup = renderAccounts(app, { back: () => update({ view: state.project ? 'workspace' : 'home' }) });
-  else if (state.view === 'setup') cleanup = renderSetup(app, { done: () => update({ view: state.project ? 'workspace' : 'home' }) });
-  else cleanup = renderHome(app, { openProject });
+  try { cleanup = page(); } catch (err) {
+    console.error(err);
+    app.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Cet écran a planté'), h('p', { class: 'muted' }, 'Tes IA continuent de travailler. L’erreur est notée dans le journal.'),
+      h('div', { class: 'row', style: { justifyContent: 'center' } }, h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Recharger'),
+        state.view === 'home' ? null : h('button', { class: 'btn', onclick: () => update({ view: 'home' }) }, 'Accueil'))));
+  }
   renderCrumbs();
+}
+
+function page() {
+  if (state.view === 'workspace' && state.project) return renderWorkspace(app, { openProject, share: shareGame });
+  if (state.view === 'accounts') return renderAccounts(app, { back: () => update({ view: state.project ? 'workspace' : 'home' }) });
+  if (state.view === 'setup') return renderSetup(app, { done: () => update({ view: state.project ? 'workspace' : 'home' }) });
+  return renderHome(app, { openProject });
 }
 
 function viewKey() {
@@ -96,9 +105,7 @@ function renderCrumbs() {
   const parts = [h('button', { class: `crumb${state.view === 'home' ? ' current' : ''}`, onclick: () => update({ view: 'home' }) }, icon('home'), 'Accueil')];
   if (state.project && state.view !== 'home') {
     parts.push(h('span', { class: 'sep' }, '›'),
-      h('button', { class: `crumb${state.view === 'workspace' ? ' current' : ''}`, onclick: () => update({ view: 'workspace' }) }, icon('folder'), state.project.name),
-      h('button', { class: 'icon-btn', title: 'Ouvrir le dossier du projet', onclick: () => window.brique.projects.reveal(state.project.id) }, icon('external')),
-      h('button', { class: 'icon-btn', title: 'Partager ce projet (un fichier .zip à envoyer, sans tes clés ni tes comptes)', onclick: shareGame }, icon('send')));
+      h('button', { class: `crumb${state.view === 'workspace' ? ' current' : ''}`, onclick: () => update({ view: 'workspace' }) }, icon('folder'), state.project.name));
   }
   if (state.view === 'accounts') parts.push(h('span', { class: 'sep' }, '›'), h('span', { class: 'crumb current' }, 'Comptes IA'));
   if (state.view === 'setup') parts.push(h('span', { class: 'sep' }, '›'), h('span', { class: 'crumb current' }, 'Bien démarrer'));

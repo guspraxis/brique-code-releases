@@ -2,6 +2,7 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const net = require('net');
 const { spawn } = require('child_process');
 const { place } = require('./fichiers');
 const { projectCommands } = require('./commands');
@@ -30,6 +31,15 @@ function plan(dir) {
   return folder === undefined ? null : { folder: path.join(dir, folder) };
 }
 
+// An app made with Electron: the port that lets the AI see and use its window (yeux.js), on this PC only.
+function electronApp(dir) {
+  try {
+    const { scripts = {} } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    return /^electron(\s+\S+)*$/.test(scripts.dev || scripts.start || '');
+  } catch { return false; }
+}
+const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+
 function serve(folder) {
   const server = http.createServer((req, res) => {
     // Another site open in a browser cannot read it under a name of its own.
@@ -57,7 +67,7 @@ class Apercu {
 
   state(projectId) {
     const r = this.running.get(projectId);
-    return r ? { on: !r.over, url: r.url || null, command: r.command || null, output: r.output || '', code: r.code } : { on: false, output: '' };
+    return r ? { on: !r.over, url: r.url || null, command: r.command || null, output: r.output || '', code: r.code, pid: r.child?.pid, port: r.port } : { on: false, output: '' };
   }
 
   changed(projectId) { this.send('apercu:changed', { projectId, ...this.state(projectId) }); }
@@ -72,6 +82,10 @@ class Apercu {
       r.server = await serve(what.folder);
       r.url = `http://127.0.0.1:${r.server.address().port}/`;
     } else {
+      if (/^npm run |&& npm run /.test(what.command) && electronApp(project.dir)) {
+        r.port = await freePort();
+        what.command += ` -- --remote-debugging-port=${r.port}`;
+      }
       r.child = spawn(what.command, { cwd: project.dir, shell: true, windowsHide: true, env: { ...cleanEnv(), BROWSER: 'none' }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
       const said = (d) => {
         r.output = (r.output + String(d).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-TAIL);

@@ -13,6 +13,7 @@ const domains = [
   require('./taches'),
   require('./outils'),
   require('./graphe'),
+  require('./fil'),
 ];
 
 function registerAll(ctx) {

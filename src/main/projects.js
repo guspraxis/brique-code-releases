@@ -62,7 +62,8 @@ function list(root = projectsRoot()) {
   if (!fs.existsSync(root)) return [];
   const own = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => readOwn(path.join(root, e.name)));
   return [...own, ...Object.keys(linked.folders(root)).map((id) => get(id, root))]
-    .filter(Boolean)
+    // Brique's own test project (essai.js) is not one of the person's.
+    .filter((p) => p && !p.essai)
     .sort((a, b) => (b.openedAt || b.createdAt || 0) - (a.openedAt || a.createdAt || 0));
 }
 
@@ -180,7 +181,7 @@ function importClaudeMemory(dir, home = os.homedir()) {
 }
 
 const BRIQUE_TOOL_TIMEOUT_MS = 600000;
-const BRIQUE_TOOLS = ['etat', 'equipe', 'presenter', 'github', 'aide'];
+const BRIQUE_TOOLS = ['etat', 'equipe', 'presenter', 'apercu', 'github', 'aide'];
 const BRIQUE_LOOK_TOOLS = BRIQUE_TOOLS; // none of them acts on the project's files
 
 // The program that runs Brique's small scripts for the agents (hooks, status line, MCP servers): the PC's own Node.js
@@ -301,7 +302,7 @@ function writeAgentFiles(project, home = os.homedir()) {
     },
   };
   // Given with --settings (agents.js): a project's own settings may lose claudeMdExcludes.
-  const flags = { claudeMdExcludes: claudeMdExcludes(dir, home), autoCompactWindow: AUTO_COMPACT_TOKENS };
+  const flags = { claudeMdExcludes: claudeMdExcludes(dir, home), autoCompactWindow: AUTO_COMPACT_TOKENS, hooks: { ...(made ? claude.hooks : {}), ...liveHooks() } };
   if (!made) writeIfChanged(path.join(dir, '.claude', 'settings.json'), JSON.stringify(claude, null, 2));
   writeIfChanged(path.join(dir, ...CLAUDE_FLAGS_FILE.split('/')), JSON.stringify(made ? { ...claude, ...flags } : flags, null, 2));
 
@@ -327,8 +328,8 @@ function hookCommand(hookFile, mode, exe = scriptRunner()) {
 function hooks(hookFile, exe = scriptRunner()) {
   const cmd = (mode) => hookCommand(hookFile, mode, exe);
   return {
-    PostToolUse: [{ matcher: 'Edit|Write|MultiEdit', hooks: [{ type: 'command', command: cmd('post'), timeout: 20 }] }],
-    // Unlimited sub-agents, long waits, and a file another agent just changed or took (equipe.js).
+    // Unlimited sub-agents, long waits, and a file another agent just changed or took (equipe.js). One script for each
+    // action, never a second one after it: they add up.
     PreToolUse: [{ matcher: 'Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit', hooks: [{ type: 'command', command: cmd('agent'), timeout: 10 }] }],
     Stop: [{ hooks: [{ type: 'command', command: cmd('stop'), timeout: 60 }] }],
     // Tells what the other agents do, and stops requests once the daily budget is spent.
@@ -338,13 +339,23 @@ function hooks(hookFile, exe = scriptRunner()) {
   };
 }
 
+// What Claude writes and asks goes to Brique at once (direct.js). The port changes at each start: written with the agent.
+function liveHooks(port = process.env.BRIQUE_PONT_PORT) {
+  if (!port) return {};
+  const hook = (timeout) => [{ hooks: [{
+    type: 'http', url: `http://127.0.0.1:${port}/direct`, timeout,
+    headers: { 'x-brique-pont': '$BRIQUE_JETON', 'x-brique-terminal': '$BRIQUE_TERM_ID' }, allowedEnvVars: ['BRIQUE_JETON', 'BRIQUE_TERM_ID'],
+  }] }];
+  return { MessageDisplay: hook(5), PermissionRequest: hook(24 * 3600) };
+}
+
 // A folder name already used: by a game here, or by a deleted one (Codex keeps its conversations, and « Reprendre » in
 // a new game with that folder would continue them; delete-game.js).
 function taken(root, id) {
   return fs.existsSync(path.join(root, id)) || Boolean(linked.folderOf(root, id)) || require('./delete-game').removedIds(root).includes(id);
 }
 
-function create({ name, description = '' }, root = projectsRoot()) {
+function create({ name, description = '', essai = false }, root = projectsRoot()) {
   const clean = String(name || '').trim().slice(0, 60);
   if (!clean) throw new Error('Donne un nom à ton projet.');
   fs.mkdirSync(root, { recursive: true });
@@ -355,6 +366,7 @@ function create({ name, description = '' }, root = projectsRoot()) {
   fs.mkdirSync(dir);
   const meta = {
     name: clean, description: String(description).trim(), createdAt: Date.now(), openedAt: Date.now(), agents: [],
+    ...(essai ? { essai: true } : {}),
   };
   writeMeta(dir, meta);
   // A shared game once here under that name, its folder removed by hand: this new one is the person's own.
@@ -494,6 +506,6 @@ function savePlan(id, text, base, prefer = null, root = projectsRoot()) {
 
 module.exports = {
   importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
-  briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks,
+  briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks, liveHooks,
   readPlan, writePlan, savePlan, writeAgentFiles, claudeMdExcludes, importClaudeMemory, rewriteOwnFiles,
 };

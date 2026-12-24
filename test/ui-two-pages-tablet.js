@@ -30,8 +30,9 @@
   check(await until(() => b.state.sessions.has(chiefId) && pane(chiefId)?.querySelector('.xterm-host')), 'the chief shown here');
   // The pages about files on the PC stay on the PC.
   const pages = (tab) => { b.update({ tab }); return [...document.querySelectorAll('.subtab')].map((x) => x.textContent).join(', '); };
-  check(pages('game') === 'Plan, Tâches', `« Projet »: ${pages('game')}`);
-  check(pages('history') === 'À valider, Tâches faites et versions', `« Historique »: ${pages('history')}`);
+  const tabs = [...document.querySelectorAll('.tab')].map((x) => x.textContent).join(', ');
+  check(tabs === 'Conversation, Plan, Historique', `tabs: ${tabs}`);
+  check(pages('history') === 'Versions et tâches, À valider', `« Historique »: ${pages('history')}`);
   b.update({ tab: 'swarm' });
   await until(() => pane(chiefId)?.querySelector('.xterm-host'));
   // The PC has the agent's size: this pane says so and offers to take it.

@@ -33,6 +33,11 @@ function register(ctx) {
     agents: require('../agents'), projects, projectsRoot: projectsRoot(), statfs: require('fs').promises.statfs,
     writeOwnFiles: (dir) => projects.rewriteOwnFiles(dir),
   }));
+  let essai = null;
+  const test = () => { essai ||= new (require('../essai').Essai)(ctx); return essai; };
+  handle('essai:etat', () => test().state());
+  handle('essai:lancer', () => { test().run().catch(log.catcher('essai')); return test().state(); });
+  handle('essai:arreter', () => test().stop());
   // Automatic updates (updater.js): where it stands, look now, restart on the downloaded version.
   handle('update:state', () => ctx.updater?.state || { etat: 'off', version: app.getVersion() });
   handle('update:check', () => ctx.updater?.check() || { etat: 'off', version: app.getVersion() });

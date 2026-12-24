@@ -4,11 +4,13 @@
 // - a helper brief ("écris equipe/rapports/<nom>.md") gets a short report written when the work is done;
 // - "FAIRE <path>" as a helper's task: it writes that file;
 // - "EQUIPE <json>" calls Brique's MCP tool « equipe » with these arguments, through the project's own MCP server;
+// - "APERCU <json>": the same for the tool « apercu »;
 // - "ATTENDRE <s>" works that many seconds (a long task: Brique counts a task as finished after 8 s of work), also
 //   inside a helper's brief;
 // - "QUESTIONS" asks its terminal what CLIs ask: where the cursor is, what terminal it is, its status (ConPTY answers
 //   those itself) and two palette colours (ConPTY passes these on to the pages; on this Windows it does not pass
 //   their answers back), then says which answers came: never two for one question, whatever pages show it.
+// - "DIRECT commande|choix|plan": writes an answer bit by bit and asks, through Brique's bridge like Claude Code's hooks do.
 // - "PLANTER" in a helper's brief: the CLI stops at once with code 3 (a
 //   crash, a usage limit…), before any report.
 // - "LIMITE": its subscription's limit is reached, in the CLIs' words.
@@ -26,18 +28,38 @@ if (process.argv.includes('--relecture')) {
   process.exit(0);
 }
 
+// What Claude Code's own hooks send (projects.js liveHooks).
+async function direct(kind) {
+  const { port, token } = JSON.parse(fs.readFileSync(JSON.parse(fs.readFileSync('.brique/mcp.json', 'utf8')).mcpServers.Brique.env.BRIQUE_PONT, 'utf8'));
+  const hook = async (body) => (await fetch(`http://127.0.0.1:${port}/direct`, { method: 'POST', headers: { 'x-brique-pont': token, 'x-brique-terminal': process.env.BRIQUE_TERM_ID }, body: JSON.stringify(body) })).text();
+  const answer = ['Je prépare la page **Contact**.\n\n', '- un formulaire simple\n', '- une carte\n', '- les horaires\n'];
+  for (const [index, delta] of answer.entries()) { await hook({ hook_event_name: 'MessageDisplay', message_id: 'm1', index, delta, final: index === 3 }); await new Promise((r) => setTimeout(r, 700)); }
+  says(answer.join(''));
+  const asks = {
+    commande: ['Bash', { command: 'rm -rf anciennes-photos' }],
+    choix: ['AskUserQuestion', { questions: [{ question: 'Quelle couleur pour le bouton ?', header: 'Couleur', multiSelect: false, options: [{ label: 'Orange', description: 'Comme le logo' }, { label: 'Noir', description: 'Plus sobre' }] }, { question: 'Quels jours ouvrir ?', header: 'Jours', multiSelect: true, options: [{ label: 'Lundi', description: '' }, { label: 'Samedi', description: '' }] }] }],
+    plan: ['ExitPlanMode', { plan: '## Page Contact\n\n1. Le formulaire\n2. La carte' }],
+  };
+  const [tool_name, tool_input] = asks[kind];
+  const got = await hook({ hook_event_name: 'PermissionRequest', tool_name, tool_input, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'localSettings' }] });
+  says(`Réponse reçue : ${got}`);
+}
+
 function actLike(text) {
-  const file = /^FICHIER (\S+) (.+)$/.exec(text);
+  const live = /^DIRECT (\w+)$/.exec(text);
+  if (live) direct(live[1]).catch((err) => says(`Raté : ${err.message}`));
+  const file = /^FICHIER (\S+) (.+)$/.exec(text) || /^Crée le fichier (\S+) avec juste le mot (\S+)/.exec(text);
   if (file) {
     fs.mkdirSync(path.dirname(path.resolve(file[1])), { recursive: true });
     fs.writeFileSync(path.resolve(file[1]), file[2]);
   }
-  const tool = /^EQUIPE (\{.*?\})/.exec(text);
+  const tool = /^(EQUIPE|APERCU) (\{.*\})/.exec(text);
   if (tool) {
     const { command, args, env } = JSON.parse(fs.readFileSync('.brique/mcp.json', 'utf8')).mcpServers.Brique;
-    const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'equipe', arguments: JSON.parse(tool[1]) } });
+    const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool[1].toLowerCase(), arguments: JSON.parse(tool[2]) } });
     const child = require('child_process').spawn(command, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
-    child.stdout.on('data', (d) => { process.stdout.write(`\r\nOutil : ${JSON.parse(d).result.content.map((c) => c.text).join(' / ').replace(/\s+/g, ' ')}\r\n> `); child.kill(); });
+    let got = '';
+    child.stdout.on('data', (d) => { got += d; if (!got.includes('\n')) return; if (tool[1] === 'APERCU') { uses('z', 'mcp__Brique__apercu', JSON.parse(tool[2])); gives('z', JSON.parse(got).result.content); } process.stdout.write(`\r\nOutil : ${JSON.parse(got).result.content.map((c) => c.text || c.type).join(' / ').replace(/\s+/g, ' ')}\r\n> `); child.kill(); });
     child.stdin.write(`${call}\n`);
   }
   const task = /Ta tâche : FAIRE (\S+)/.exec(text); // a helper that changes a file
@@ -48,10 +70,35 @@ function actLike(text) {
   const report = /(?:écris|réécris) (equipe\/rapports\/[a-z0-9-]+\.md)/.exec(text);
   if (report) fs.writeFileSync(path.resolve(report[1]), `Fait : travail de test (${name}).\nChemins : StarterGui.HUD`);
 }
-const out = (s) => process.stdout.write(s);
 // The conversation Brique asked for, as the real CLIs get it (agents.js sessionArgs): its own one, new or resumed.
 const args = process.argv.slice(3);
 const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
+// BRIQUE_FAKE_FIL: the conversation is also written like Claude Code writes it, with a few actions (« Conversation » test).
+let turn = 0;
+function record(type, message, more = {}) {
+  const id = after('--session-id') || after('--resume');
+  if (!process.env.BRIQUE_FAKE_FIL || !id) return;
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify({ type, cwd: process.cwd(), timestamp: new Date().toISOString(), message, ...more })}\n`);
+}
+const uses = (id, tool, input) => record('assistant', { role: 'assistant', content: [{ type: 'tool_use', id: `${turn}${id}`, name: tool, input }] });
+const gives = (id, content, more, bad) => record('user', { role: 'user', content: [{ type: 'tool_result', tool_use_id: `${turn}${id}`, content, is_error: bad || undefined }] }, more);
+const says = (text) => record('assistant', { role: 'assistant', content: [{ type: 'text', text }] });
+function converse(text) {
+  if (!process.env.BRIQUE_FAKE_FIL) return;
+  const dir = process.cwd();
+  turn++;
+  says('Je regarde comment le site est fait, puis j’ajoute la réservation.');
+  uses('a', 'Read', { file_path: path.join(dir, 'index.html') }); gives('a', '<h1>Guitare</h1>');
+  uses('b', 'Grep', { pattern: 'réserver' }); gives('b', 'index.html');
+  uses('c', 'Edit', { file_path: path.join(dir, 'calendrier.js'), old_string: 'x', new_string: 'y' });
+  fs.writeFileSync('calendrier.js', `// Les jours libres\nexport const jours = ['lundi', 'mercredi'];\nexport function reserver(jour) {\n  return jours.includes(jour); // ${turn}\n}\n`);
+  gives('c', 'ok', { toolUseResult: { structuredPatch: [{ lines: [" export const jours = ['lundi'];", '-export function reserver() {}', '+export function reserver(jour) {', '+  return jours.includes(jour);', '+}'] }] } });
+  uses('d', 'Bash', { command: 'npm test', description: 'Lancer les tests' }); gives('d', 'Tests:       12 passed, 12 total');
+  says(`Tu as demandé : ${text.slice(0, 60)}\n\n## Ce qui a changé\n\nLe calendrier accepte maintenant une **réservation par jour** :\n\n- on choisit un jour libre dans \`calendrier.js\`\n- un jour déjà pris est refusé\n\n| Jour | Libre |\n|---|---|\n| Lundi | oui |\n| Mardi | non |\n\n\`\`\`js\nreserver('lundi'); // true\n\`\`\`\n\nPour essayer, ouvre [la page](http://localhost:3000) et clique sur un jour.`);
+}
+const out = (s) => process.stdout.write(s);
 const session = after('--resume') ? `reprise ${after('--resume')}`
   : after('--session-id') ? `nouvelle ${after('--session-id')}`
     : args.includes('--continue') || args.includes('--last') ? 'reprise de la dernière'
@@ -93,6 +140,7 @@ process.stdin.on('data', (buf) => {
         out('\x1b7 Tool use\r\n   Roblox_Studio - execute_luau (MCP)\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n');
         continue;
       }
+      record('user', { role: 'user', content: text });
       let n = 0;
       const long = /(?:^|Ta tâche : )ATTENDRE (\d+)/.exec(text);
       const ticks = long ? Math.ceil((Number(long[1]) * 1000) / 700) : 2;
@@ -103,6 +151,7 @@ process.stdin.on('data', (buf) => {
           clearInterval(working);
           working = null;
           actLike(text);
+          if (!/^DIRECT/.test(text)) converse(text);
           if (text === 'QUESTIONS' && answers) { out(`\r\x1b[2KRéponses : ${answers.sort().join(',') || 'aucune'}\r\n`); answers = null; }
           if (text === 'LIMITE') out('\r\x1b[2KYou\'ve hit your usage limit. Try again in 2 hours.\r\n> ');
           else out(`\r\x1b[2KReçu : ${text}\r\n> `);

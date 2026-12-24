@@ -45,6 +45,7 @@
 
   // « Pause » then « Reprendre ».
   const button = (re) => [...document.querySelectorAll('button')].find((x) => re.test(x.textContent) && x.offsetParent);
+  document.querySelector('[title^="Plus : "]').click();
   button(/^Pause/).click();
   button(/^Mettre en pause/)?.click();
   check(await until(() => button(/Reprendre la session/)), 'paused');

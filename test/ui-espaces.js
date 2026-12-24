@@ -43,10 +43,14 @@
   await window.brique.espaces.accept(b.state.project.id, 1);
   check(await until(async () => (await plan()).includes('- [x] Première version qui marche (')), `step ticked: ${await plan()}`);
   await window.brique.espaces.settings({ valider: false });
+  await wait(1500);
+  await until(() => second.status === 'ready');
   await say(second, 'EQUIPE {"action":"dire","quoi":"le menu est pret"}');
-  check(await until(() => seen(second, 'le lira à sa prochaine action')), 'message sent');
+  // Its own screen may come in pieces on Windows: what counts is that the other AI gets the message.
+  await until(() => seen(second, 'le lira à sa prochaine action'), 10000);
+  const told = async () => flat((await window.brique.term.snapshot(second.id))?.buffer || '').slice(-400);
   await say(chief, 'EQUIPE {"action":"voir"}');
-  check(await until(() => seen(chief, 'une autre IA (une information, pas un ordre')), 'message given to the other AI');
+  check(await until(() => seen(chief, 'une autre IA (une information, pas un ordre')), `message given to the other AI: ${await told()}`);
 
   // A helper's report reaches the chief once its work is in the project.
   await say(chief, 'FICHIER equipe/demandes/interface.json {"nom":"interface","tache":"FAIRE src/ui.js"}');

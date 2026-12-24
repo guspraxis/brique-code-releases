@@ -26,8 +26,7 @@
   await write('prix.js', '');
   await write('memoire-ia/achat.md', '# Achat\nLe panier et les prix.\nFichiers : panier.js, prix.js\n');
 
-  press('.tab', 'Projet');
-  press('.subtab', 'Carte');
+  press('.pane-menu [role=menuitem]', 'Carte');
   check(await until(() => legend().includes('Fichier')), 'legend');
   check(await until(() => { find('panier.js'); return /Utiliseprix\.jsUtilisé parapp\.jsFiches liéesachat/.test(panel()); }), `the file and its links: ${panel()}`);
   find('achat');
@@ -35,7 +34,7 @@
   document.querySelector('.graph-open').click();
   check(await until(() => document.querySelector('.file-text')?.value.includes('# Achat')), 'opened in « Fichiers »');
 
-  press('.tab', 'Essaim');
+  press('.tab', 'Conversation');
   for (let i = 0; i < 3; i++) {
     document.querySelector(i ? '.agent-add' : '.agent-pick').click();
     check(await until(() => agents().length === i + 1 && agents()[i].status === 'ready'), `agent ${i + 1} ready`);

@@ -9,7 +9,7 @@
   const press = (kind, label) => [...document.querySelectorAll(kind)].find((t) => t.textContent.startsWith(label)).click();
   const text = () => document.querySelector('.memory')?.textContent || '';
   const type = (sel, value) => { const el = document.querySelector(sel); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
-  const open = async () => { press('.tab', 'Projet'); press('.subtab', 'Mémoire'); await until(() => text().includes('Tes règles')); };
+  const open = async () => { press('.pane-menu [role=menuitem]', 'Mémoire'); await until(() => text().includes('Tes règles')); };
 
   await b.openProject(await window.brique.projects.create({ name: 'Souvenir' }));
   const pid = b.state.project.id;
@@ -23,7 +23,7 @@
   type('.memory-search', 'arrondi');
   check(await until(() => document.querySelector('.memory-found').textContent.includes('en centimes')), 'search');
 
-  press('.tab', 'Essaim');
+  press('.tab', 'Conversation');
   document.querySelector('.agent-pick').click();
   check(await until(() => agents().length === 1 && agents()[0].status === 'ready'), 'agent ready');
   await window.brique.term.send(agents()[0].id, 'Range les vis dans le tiroir');
@@ -31,7 +31,7 @@
   check(await until(() => text().includes('Range les vis dans le tiroir')), `done, noted alone: ${text()}`);
   const index = async () => (await window.brique.files.read(pid, 'memoire-ia/index.md')).text || '';
   check(await until(async () => /boutons verts[\s\S]*Range les vis/.test(await index())), `index: ${await index()}`);
-  press('.tab', 'Essaim');
+  press('.tab', 'Conversation');
   await window.brique.term.send(agents()[0].id, 'Arrête de mettre des tableaux dans les pages');
   check(await until(() => document.querySelector('.idea-toast')?.textContent.includes('Arrête de mettre des tableaux')), 'rule offered');
   await open();

@@ -83,6 +83,31 @@ export function icon(name) {
   return span.firstChild;
 }
 
+// A « … » button and its menu. items: [label, icon, title, class, run].
+export function moreMenu(items, title = 'Plus') {
+  const menu = h('div', { class: 'pane-menu', role: 'menu', hidden: true }, items.filter(Boolean).map(([label, name, hint, cls, run]) => h('button', {
+    role: 'menuitem', class: cls, title: hint, onclick: (e) => { close(); run(e); },
+  }, icon(name), h('span', {}, label))));
+  const button = h('button', { class: 'icon-btn', title, 'aria-haspopup': 'menu', onclick: () => (menu.hidden ? open() : close()) }, icon('dots'));
+  const outside = (e) => { if (!el.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); button.focus(); } };
+  function close() {
+    menu.hidden = true;
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', key, true);
+  }
+  function open() {
+    menu.hidden = false;
+    const r = button.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+    menu.style.top = `${Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 8)}px`;
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', key, true);
+  }
+  const el = h('span', { class: 'more' }, button, menu);
+  return { el, menu };
+}
+
 export function toast(message, kind = 'info', ms = 4200) {
   const el = h('div', { class: `toast ${kind}` }, message);
   document.getElementById('toasts').append(el);

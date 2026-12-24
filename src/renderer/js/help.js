@@ -6,8 +6,8 @@ import { state, update } from './store.js';
 
 const GLOSSARY = [
   ['Agent', 'Une IA (Claude Code, Codex, Antigravity…) qui travaille dans ton projet. Le chef ★ répartit le travail, les aides font chacune une partie.'],
-  ['Essaim', 'L’onglet où tu vois tous tes agents travailler côte à côte.'],
-  ['Mémoire commune', 'Projet › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
+  ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Voir les terminaux » les montre toutes côte à côte.'],
+  ['Mémoire commune', '« … » › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
   ['MCP', 'Le « câble » qui laisse tes agents parler à Brique : savoir qui fait quoi, te poser une question.'],
   ['Tokens', 'Les morceaux de texte que l’IA lit et écrit. Plus une conversation est longue, plus chaque action en use.'],
@@ -79,7 +79,7 @@ async function openPalette(pages) {
   try { games = await window.brique.projects.list(); } catch { /* none */ }
   const go = (changes) => () => update(changes);
   const items = [
-    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ projet: 'Projet', historique: 'Historique' }[p.in] || 'Tes agents'} · ${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
+    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ game: 'Plan · ', historique: 'Historique · ' }[p.in] || ''}${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
     ...games.map((g) => ({ label: g.name, hint: 'Ouvrir ce projet', icon: 'folder', run: () => window.__brique.openProject(g) })),
     { label: 'Accueil', hint: 'Tes projets', icon: 'home', run: go({ view: 'home' }) },
     { label: 'Comptes IA', hint: 'Tes IA, la tablette, le journal', icon: 'key', run: go({ view: 'accounts' }) },

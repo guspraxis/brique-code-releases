@@ -21,4 +21,4 @@ moins, rien qui dépasse à 360 px de large.
 
 Reste dans la demande : pas de serveur ni d'outil en plus. Dis ce qui n'est pas branché (l'envoi d'un formulaire).
 
-**À la fin**, regarde-la si tu peux (360 px et 1440 px) et enlève un élément qui ne sert à rien.
+**À la fin**, regarde-la avec l'outil `apercu` (tailles telephone et ordinateur) et enlève un élément qui ne sert à rien.

@@ -2,6 +2,7 @@
 import { h, icon, clear, toast, modal, whenIs } from './ui.js';
 import { state, update } from './store.js';
 import { copyHere } from './xterms.js';
+import { essaiBox } from './essai-ui.js';
 import { diagnosticBox } from './diagnostic-ui.js';
 import { updateBox } from './update-ui.js';
 import { localBox } from './local-ui.js';
@@ -275,6 +276,7 @@ export function renderAccounts(root, { back }) {
   }
 
   const updates = updateBox();
+  const essai = window.brique.web ? null : essaiBox();
   clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap', style: { maxWidth: '820px' } },
     h('div', { class: 'view-head' },
       h('div', {}, h('h1', {}, 'Comptes IA'),
@@ -283,6 +285,7 @@ export function renderAccounts(root, { back }) {
         window.brique.web ? null : h('button', { class: 'btn subtle replay-setup', onclick: () => update({ view: 'setup' }), title: 'Revoir les étapes : ton PC, ton IA, la dictée' }, icon('play'), 'Rejouer « Bien démarrer »'),
         back ? h('button', { class: 'btn subtle', onclick: back }, 'Retour') : null)),
     list,
+    essai,
     h('label', { class: 'relay-toggle', style: { marginTop: '14px' } }, relay,
       h('span', {}, h('b', {}, 'Passer la suite à une autre IA'),
         h('span', { class: 'faint' }, 'Quand une IA atteint la limite de son abonnement, une autre IA connectée continue son travail avec un court résumé. Sinon, elle attend et reprend toute seule.'))),
@@ -305,7 +308,7 @@ export function renderAccounts(root, { back }) {
     renderList();
   });
   // Page left: its update listener goes at once.
-  return () => { updates.dispose?.(); offRemote?.(); offLogin?.(); };
+  return () => { updates.dispose?.(); essai?.dispose(); offRemote?.(); offLogin?.(); };
 
   async function signIn(a) {
     await connect(a.id);

@@ -30,6 +30,7 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ show: false, width: 820, height: 1100, webPreferences: { backgroundThrottling: false } });
     await win.loadURL(`${base}/src/renderer/index.html`);
     await new Promise((r) => setTimeout(r, 800));
+    await win.webContents.executeJavaScript("localStorage.setItem('brique-vue', 'terminal')");
     result = await win.webContents.executeJavaScript(fs.readFileSync(process.env.BRIQUE_TABLET_SCRIPT, 'utf8'));
   } catch (err) {
     result = { ok: false, errors: [`tablet: ${err.message}`] };

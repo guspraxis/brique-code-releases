@@ -105,6 +105,18 @@ class GitHub extends EventEmitter {
     return this.user;
   }
 
+  // Asked again now: who, and whether this sign-in may write (essai.js).
+  async check() {
+    this.user = null;
+    if (!this.command()) return { missing: true };
+    const user = await this.account();
+    if (!user) return { login: null, write: false };
+    const r = await this.gh(['api', '--hostname', 'github.com', '-i', 'user']);
+    if (r.code !== 0) throw new Error(explain(r));
+    const scopes = /^x-oauth-scopes:(.*)$/im.exec(r.out)?.[1];
+    return { login: user.login, write: scopes === undefined || /\brepo\b/.test(scopes) };
+  }
+
   async state() {
     const installed = Boolean(this.command());
     const user = installed ? await this.account() : null;

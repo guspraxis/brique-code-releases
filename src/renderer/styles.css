@@ -25,6 +25,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg);
@@ -156,7 +157,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; margin: 
 .composer-bottom { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .composer-bottom .input { width: 240px; padding: 8px 11px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 44px 0 14px; }
-.section-title h2 { font-size: 20px; }
+.section-title h2 { font-size: 20px; white-space: nowrap; }
 .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .project-card {
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
@@ -170,11 +171,6 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; margin: 
 .project-info span { font-size: 12.5px; color: var(--muted); }
 .project-info .project-folder { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty-state { text-align: center; padding: 40px; border: 1px dashed var(--border-2); border-radius: 14px; color: var(--muted); }
-.steps-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 40px; }
-.step-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-.step-card .num { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 800; margin-bottom: 10px; }
-.step-card b { display: block; margin-bottom: 4px; }
-.step-card p { margin: 0; color: var(--muted); font-size: 13px; }
 
 /* ---------- Workspace ---------- */
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -191,7 +187,6 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; margin: 
 .tab:hover { color: var(--text); background: var(--panel-2); }
 .tab.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
 .subtabs { flex: none; display: flex; gap: 2px; padding: 5px 10px; border-bottom: 1px solid var(--border); background: var(--bg); overflow-x: auto; scrollbar-width: none; }
-.subtabs[hidden] { display: none; }
 .subtab { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .subtab:hover { color: var(--text); }
 .subtab.on { color: var(--accent); background: var(--accent-soft); }
@@ -239,7 +234,6 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; margin: 
 @container (max-width: 360px) { .pane-head > .pane-size { display: none; } .pane-head > .state { flex-shrink: 0; font-size: 0; } }
 .pane-menu .tokens-line { margin: 4px 0 0; padding: 8px 10px 6px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 .pane-menu { position: fixed; z-index: 70; min-width: 230px; padding: 4px; background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 10px; box-shadow: var(--shadow); }
-.pane-menu[hidden] { display: none; }
 .pane-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; font-size: 13px; }
 .pane-menu button:hover:not(:disabled), .pane-menu button:focus-visible { background: var(--panel-3); outline: none; }
 .pane-menu button:disabled { color: var(--faint); }
@@ -310,7 +304,6 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; margin: 
 
 /* « Le jeu » › Plan: an agent changed the same lines, or a text left from an earlier visit. */
 .plan-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px 12px; border-left: 3px solid var(--yellow); border-radius: 8px; background: var(--panel-2); font-size: 13px; }
-.plan-bar[hidden] { display: none; }
 .plan-bar .row { gap: 6px; flex-wrap: wrap; }
 .checklist { display: flex; flex-direction: column; gap: 10px; }
 .check { display: flex; gap: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }

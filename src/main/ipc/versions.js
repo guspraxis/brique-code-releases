@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const projects = require('../projects');
 const { portRequest } = require('../versions');
+const { byId } = require('../agents');
+const relecture = require('../relecture');
 
 function register(ctx) {
   const { handle } = ctx;
@@ -54,6 +56,22 @@ function register(ctx) {
     if (snap.status === 'busy' || ctx.taskLog.running.has(id) || ctx.assemblage.busy.has(id)) throw new Error('Cette IA travaille : attends qu’elle ait fini.');
     return snap.meta;
   };
+  // « Faire relire par une autre IA »: its last request's changes, read once by another AI that changes nothing.
+  handle('versions:relire', async (id) => {
+    const meta = agentOf(id);
+    const project = game(meta.projectId);
+    if (projects.untrustedImport(project)) throw new Error('Ce projet vient d’une autre personne : clique d’abord « J’ai regardé ce projet ».');
+    const work = await versions().lastWork(project, meta.slot);
+    if (work?.does !== 'annule') throw new Error('Rien à relire : cette IA n’a rien changé dans le projet.');
+    const reader = ctx.assemblage.reader(project, meta.agentId, { same: true });
+    if (!reader) throw new Error('Aucune IA prête à relire : connecte-en une autre dans « Comptes IA » (Claude, Codex ou Gemini).');
+    const patches = [];
+    for (const hash of [...work.commits].reverse()) patches.push((await versions().changes(project, hash)).patch);
+    const by = `${byId(reader.by).name}${reader.by === meta.agentId ? ' (conversation neuve)' : ''}`;
+    const remarks = await relecture.ask(reader.by, project.dir, relecture.prompt(work.message, patches.join('\n')), { env: reader.env });
+    if (remarks == null) throw new Error(`${by} n’a pas répondu : essaie « Tester mes IA » dans « Comptes IA ».`);
+    return { by, remarks };
+  });
   handle('versions:undoPlan', async (id) => {
     const meta = agentOf(id);
     return versions().undoPlan(game(meta.projectId), meta.slot);
