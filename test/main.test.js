@@ -27,7 +27,7 @@ test('create writes the agent files and lists projects', () => {
   }
   assert.match(fs.readFileSync(path.join(a.dir, 'CLAUDE.md'), 'utf8'), /Un obby de lave/);
   const settings = JSON.parse(fs.readFileSync(path.join(a.dir, '.claude', 'settings.json'), 'utf8'));
-  assert.deepStrictEqual(settings.permissions.allow, ['mcp__Brique']);
+  assert.deepStrictEqual(settings.permissions.allow, ['mcp__Brique', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch']);
   assert.strictEqual(projects.list(root).length, 2);
   assert.throws(() => projects.create({ name: '  ' }, root), /nom/);
 });
@@ -382,7 +382,7 @@ test('agent start: Brique’s own files written once per session, settings and t
   try {
     writeBudget(ctx);
     const file = path.join(root, '.brique-budget.json');
-    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { limiteJour: 2, fresh: true });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { limiteJour: 2, fresh: false });
     fs.utimesSync(file, old, old);
     writeBudget(ctx);
     assert.strictEqual(fs.statSync(file).mtimeMs, old.getTime(), 'budget rewritten at each Claude start');

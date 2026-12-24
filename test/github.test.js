@@ -138,8 +138,6 @@ test('a repository that already exists, a project inside another one, no interne
   await depot.start(dir);
   assert.deepStrictEqual((await gh.repos()).map((r) => r.name), ['moi/deja']);
   await depot.connect(dir, (await gh.repos())[0].url);
-  await assert.rejects(gh.send(dir, 'deja', 'deux'), /Récupérer/);
-  await gh.pull(dir);
   await gh.send(dir, 'deja', 'deux');
   assert.strictEqual(git(path.join(web.dir, 'moi', 'deja.git'), 'ls-tree', '--name-only', 'main'), 'x.js\ny.js');
 
@@ -152,37 +150,107 @@ test('a repository that already exists, a project inside another one, no interne
   await assert.rejects(gh.send(project(), 'loin', 'x'), /internet/);
 });
 
-test('an AI sends only after the person’s yes, never public', async () => {
+// The bridge between an AI and GitHub, with what the person allowed and what they are shown.
+function pont(github, p, more = {}) {
+  const accords = new Accords();
+  const allowed = {};
+  const shown = [];
+  const copies = {};
+  let last = Promise.resolve();
+  const queue = (_id, job) => { const next = last.catch(() => {}).then(() => job(p)); last = next; return next; };
+  const bridge = new McpBridge({ projects: { get: (id) => (id === 'p' ? p : null) }, file: path.join(tmpDir('brique-pont-'), 'x.json'), agentDir: (_p, tag) => copies[tag] || null,
+    github: { github, accords, queue, suggest: async () => 'Première version', send: (q, m) => github.send(q.dir, q.name, m), trusted: () => {},
+      yes: (id) => allowed[id], allow: (id, what) => { allowed[id] = what; }, done: (what) => shown.push(what), ...more } });
+  const call = async (args, agent = null) => (await bridge.call('github', { jeu: 'p', agent, args })).content[0].text;
+  const answer = async (yes) => { assert.ok(await until(() => accords.list().length)); const [a] = accords.list(); accords.answer(a.id, yes); return a; };
+  return { accords, allowed, shown, copies, bridge, call, answer };
+}
+
+test('one yes for the project: created, sent, then sent again without asking', async () => {
   const web = online({ login: 'moi' });
   const github = new GitHub();
-  const accords = new Accords();
   const p = { id: 'p', name: 'Jeu', dir: project() };
-  const bridge = new McpBridge({ projects: { get: (id) => (id === 'p' ? p : null) }, file: path.join(tmpDir('brique-pont-'), 'x.json'),
-    github: { github, accords, queue: async (_id, job) => job(p), suggest: async () => 'Première version', send: (q, m) => github.send(q.dir, q.name, m) } });
-  const call = async (args) => (await bridge.call('github', { jeu: 'p', args })).content[0].text;
-  const answer = async (yes) => { assert.ok(await until(() => accords.list().length)); const [a] = accords.list(); accords.answer(a.id, yes); return a.texte; };
+  const { accords, shown, bridge, call, answer } = pont(github, p);
 
   assert.match(await call({}), /Compte : moi[\s\S]*Pas encore de dépôt/);
   let said = call({ action: 'envoyer' });
-  assert.match(await answer(false), /dépôt privé/);
+  assert.match((await answer(false)).texte, /dépôt privé/);
   assert.match(await said, /refusé/);
   assert.deepStrictEqual(web.state().repos, {});
 
-  said = call({ action: 'creer' });
+  // Asked twice at once: one question.
+  bridge.githubWait = 50;
+  said = Promise.all([call({ action: 'creer' }), call({ action: 'envoyer' })]);
   await until(() => accords.list().length);
-  assert.match(await call({ action: 'envoyer' }), /attend déjà/);
+  assert.match((await said)[0], /etat/);
+  assert.strictEqual(accords.list().length, 1);
+  bridge.githubWait = 20000;
   await answer(true);
-  assert.match(await said, /moi\/jeu/);
+  assert.ok(await until(() => shown.length === 2));
+  assert.deepStrictEqual(shown.map((x) => [x.ok, x.page]), [[true, 'https://github.com/moi/jeu'], [true, 'https://github.com/moi/jeu']]);
   assert.deepStrictEqual(web.state().repos, { 'moi/jeu': { private: true } });
 
-  bridge.githubWait = 50;
-  assert.match(await call({ action: 'envoyer', message: 'Le jeu' }), /etat/);
-  assert.match(await answer(true), /privé.*« Le jeu »/);
-  assert.ok(await until(() => bridge.githubDone.get('p')));
-  assert.match(await call({ action: 'etat' }), /Envoyé/);
-  assert.strictEqual(git(path.join(web.dir, 'moi', 'jeu.git'), 'log', '-1', '--format=%s', 'main'), 'Le jeu');
+  fs.writeFileSync(path.join(p.dir, 'suite.js'), 'x');
+  assert.match(await call({ action: 'envoyer', message: 'La suite' }), /Projet envoyé.*https:\/\/github\.com\/moi\/jeu/);
+  assert.strictEqual(git(path.join(web.dir, 'moi', 'jeu.git'), 'log', '-1', '--format=%s', 'main'), 'La suite');
   assert.match(await call({ action: 'envoyer' }), /déjà en ligne/);
-  assert.match(await call({ action: 'public' }), /Compte/);
+  // Its own repository: a file written there too.
+  assert.match(await call({ action: 'ecrire', methode: 'PUT', chemin: 'repos/moi/jeu/contents/a.js', contenu: 'a' }), /^Fait/);
+
+  // Made public since: asked again.
+  fs.writeFileSync(path.join(web.dir, 'state.json'), JSON.stringify({ ...web.state(), repos: { 'moi/jeu': { private: false } } }));
+  fs.writeFileSync(path.join(p.dir, 'public.js'), 'x');
+  said = call({ action: 'envoyer' });
+  assert.match((await answer(false)).texte, /PUBLIC/);
+  await said;
+});
+
+test('an AI in its own copy: sent once its work is in the project', async () => {
+  online({ login: 'moi' });
+  const p = { id: 'p', name: 'Jeu', dir: project() };
+  const { shown, copies, bridge, call, answer } = pont(new GitHub(), p);
+  copies['codex-2'] = '/copie';
+  const said = call({ action: 'envoyer', message: 'Ma copie' }, 'codex-2');
+  await answer(true);
+  assert.match(await said, /dès que ton travail est ajouté/);
+  assert.strictEqual(shown.length, 0);
+  await bridge.workDone(p, 'codex-2', true);
+  assert.deepStrictEqual(shown.map((x) => x.ok), [true]);
+  await bridge.workDone(p, 'codex-2', true);
+  assert.strictEqual(shown.length, 1);
+});
+
+test('what stops a sending is said to the person', async () => {
+  const web = online({ login: 'moi' });
+  const p = { id: 'p', name: 'Jeu', dir: project() };
+  const github = new GitHub();
+  const { shown, call, answer } = pont(github, p);
+  const first = call({ action: 'envoyer' });
+  await answer(true);
+  await first;
+
+  const hook = path.join(p.dir, '.git', 'hooks', 'pre-commit');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\necho "2 tests cassés" >&2\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(p.dir, 'b.js'), 'x');
+  assert.match(await call({ action: 'envoyer' }), /ERREUR[\s\S]*2 tests cassés/);
+  assert.match(shown.at(-1).text, /2 tests cassés/);
+  fs.rmSync(hook);
+
+  git(p.dir, 'checkout', '-q', '--detach');
+  assert.match(await call({ action: 'envoyer' }), /aucune branche/);
+  git(p.dir, 'checkout', '-q', '-B', 'main');
+
+  // Something new online: taken first, then sent.
+  const other = path.join(tmpDir('brique-autre-'), 'x');
+  git(web.dir, 'clone', '-q', path.join(web.dir, 'moi', 'jeu.git'), other);
+  fs.writeFileSync(path.join(other, 'ailleurs.js'), 'x');
+  git(other, 'add', '-A');
+  git(other, '-c', 'user.name=a', '-c', 'user.email=a@a.fr', 'commit', '-qm', 'Ailleurs');
+  git(other, 'push', '-q', 'origin', 'HEAD:main');
+  fs.writeFileSync(path.join(p.dir, 'c.js'), 'x');
+  assert.match(await call({ action: 'envoyer' }), /Projet envoyé/);
+  assert.ok(fs.existsSync(path.join(p.dir, 'ailleurs.js')));
 });
 
 test('the GitHub program is fetched by itself, then the code comes', async () => {
@@ -247,15 +315,11 @@ test('what an AI may ask of the account', () => {
 test('an AI reads and writes on the account, with a yes or alone', async () => {
   const web = online({ login: 'moi', repos: { 'moi/prive': { private: true }, 'moi/vu': { private: false } } });
   const github = new GitHub();
-  const accords = new Accords();
   const p = { id: 'p', name: 'Jeu', dir: project() };
   let libre = false;
   let trusted = true;
-  const bridge = new McpBridge({ projects: { get: (id) => (id === 'p' ? p : null) }, file: path.join(tmpDir('brique-pont-'), 'x.json'),
-    github: { github, accords, libre: () => libre, trusted: () => { if (!trusted) throw new Error('J’ai regardé'); } } });
-  const call = async (args) => (await bridge.call('github', { jeu: 'p', args })).content[0].text;
+  const { call, answer } = pont(github, p, { libre: () => libre, trusted: () => { if (!trusted) throw new Error('J’ai regardé'); } });
   const write = (repo, contenu, methode = 'PUT') => call({ action: 'ecrire', methode, chemin: `repos/moi/${repo}/contents/a.js`, contenu });
-  const answer = async (yes) => { assert.ok(await until(() => accords.list().length)); const [a] = accords.list(); accords.answer(a.id, yes); return a; };
 
   let said = write('prive', 'un é');
   const asked = await answer(true);

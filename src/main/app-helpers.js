@@ -26,7 +26,7 @@ function claudeSettings(ctx) {
   return {
     key: secrets.has('anthropic'),
     limiteJour: Number(prefs.get('limiteJour')) || 0,
-    fresh: prefs.get('claudeFresh') !== false,
+    fresh: prefs.get('claudeFresh') === true,
     // The subscription Claude Code is signed in with ('pro', 'max20'…, null when unknown): Pro gets the settings that
     // make its limit last (accounts.js).
     plan: require('./claude-plan').claudePlan(),

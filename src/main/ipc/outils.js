@@ -80,7 +80,16 @@ function register(ctx) {
   handle('depot:answer', (id, yes) => accords.answer(id, yes));
 
   // The AIs' tool « github » (mcp-bridge.js).
-  ctx.github = { queue, github, accords, suggest, send, trusted, libre: () => ctx.prefs.get('githubLibre') === true };
+  // yes: what the person allowed for a project, once: { page, public }. Kept in Brique's own settings, never in the project.
+  const yes = (id) => (ctx.prefs.get('githubProjets') || {})[id] || null;
+  const allow = (id, what) => {
+    const all = { ...(ctx.prefs.get('githubProjets') || {}) };
+    if (what) all[id] = what; else delete all[id];
+    ctx.prefs.set('githubProjets', all);
+  };
+  handle('depot:allowed', (id) => Boolean(yes(id)));
+  handle('depot:forget', (id) => { allow(id, null); return true; });
+  ctx.github = { queue, github, accords, suggest, send, trusted, libre: () => ctx.prefs.get('githubLibre') === true, yes, allow, done: (what) => tell('depot:done', what) };
 }
 
 module.exports = { register };

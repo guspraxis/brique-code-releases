@@ -379,7 +379,11 @@ app.whenReady().then(() => {
     // At its subscription's limit: the request is not over (limites.js).
     if (entry.status === 'done' && ctx.limites.held(id)) return;
     // An agent in its own copy: its work goes to the project from there.
-    if (terminals.snapshot(id, { buffer: false })?.meta.espace) { ctx.assemblage.finish(id, { project, entry }); return; }
+    if (terminals.snapshot(id, { buffer: false })?.meta.espace) {
+      const tag = tagOf(terminals.snapshot(id, { buffer: false }).meta);
+      ctx.assemblage.finish(id, { project, entry }).then((state) => state !== 'encore' && mcpBridge?.workDone(project, tag, state === 'ajoute' || state === 'rien')).catch(log.catcher('github'));
+      return;
+    }
     if (entry.status === 'done') {
       ctx.taches.done(id, { state: 'ajoute' });
       equipe?.travail(projectId, { tag: tagOf(terminals.snapshot(id, { buffer: false })?.meta || {}) }, 'ajoute');

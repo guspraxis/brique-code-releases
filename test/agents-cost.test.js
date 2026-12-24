@@ -165,7 +165,7 @@ test('terminals: Brique\'s own Claude settings reach the agent, a parent Claude 
 test('guide: short, sub-agents have a budget, general-purpose is refused', () => {
   const { agentGuide, CLAUDE_AGENTS, CODEX_AGENTS, GUIDES } = require('../src/main/guide');
   const text = agentGuide({ name: 'X', description: '' });
-  assert.ok(text.length < 2750, `read at every start: ${text.length}`);
+  assert.ok(text.length < 3200, `read at every start: ${text.length}`);
   assert.match(text, /équipe|équipe\.md|equipe\.md/);
   for (const [name, agent] of Object.entries(CLAUDE_AGENTS)) {
     assert.match(agent, /^---\nname: /, name);

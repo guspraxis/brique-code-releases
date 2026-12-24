@@ -25,6 +25,7 @@ class McpBridge {
   constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, said = null, onMemory = null, file, log = null }) {
     Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
+    this.afterWork = new Map(); // `${project id}/${tag}` -> what to send once that agent's copy is in the project
     this.githubWait = 150 * 1000;
     this.server = null;
     this.port = 0;
@@ -164,17 +165,17 @@ class McpBridge {
     }
   }
 
-  // --- github: the person's account. Reading is free; writing waits for their yes on the PC, unless they turned that off. ---
+  // --- github: the person's account. Reading is free. Sending a project asks once, then goes alone; what everybody can
+  // read, what cannot be undone and the other repositories ask each time (github-ia.js). ---
   async githubTool(project, args = {}, tag = null, agent = null) {
     if (!this.github) return { ok: false, text: 'GitHub n’est pas prêt dans Brique.' };
-    const { queue, github, accords, suggest, send } = this.github;
+    const { queue, github, accords } = this.github;
     try {
       if (args.action === 'lire' || args.action === 'ecrire') return await this.githubCompte(project, args, agent);
-      const { g, online, login, message } = await queue(project.id, async (p) => {
+      const { g, online, login } = await queue(project.id, async (p) => {
         const info = await depot.info(p.dir);
-        return { g: info, login: (await github.account())?.login, online: info.remote ? await github.online(p.dir) : null, message: args.action === 'envoyer' ? String(args.message || '').trim().slice(0, 200) || await suggest(p) : null };
+        return { g: info, login: (await github.account())?.login, online: info.remote ? await github.online(p.dir) : null };
       });
-      const { libre } = this.github;
       const where = online ? `${online.name} (${online.private ? 'privé' : 'PUBLIC'})` : g.page || (g.remote ? 'son dépôt' : null);
       if (!['creer', 'envoyer'].includes(args.action)) {
         const last = this.githubDone.get(project.id);
@@ -182,28 +183,62 @@ class McpBridge {
         return { ok: true, text: [login ? `Compte : ${login}.` : 'La personne n’est pas connectée à GitHub.', where ? `Dépôt : ${where}${g.page ? ` ${g.page}` : ''}.` : 'Pas encore de dépôt en ligne.',
           g.git ? `${g.total} fichier(s) changé(s), ${g.remote ? g.ahead : g.commits} commit(s) à envoyer.` : '', waiting ? 'Une demande attend la réponse de la personne.' : last ? `Dernière demande : ${last}` : ''].filter(Boolean).join('\n') };
       }
-      const make = args.action === 'creer';
-      if (make && g.remote) return { ok: true, text: `Le projet a déjà son dépôt : ${where}.` };
-      if (!login && !g.remote) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui de cliquer « Se connecter » dans la case GitHub du projet, puis réessaie.' };
-      if (!make && g.git && !g.total && g.remote && !g.ahead) return { ok: true, text: 'Tout est déjà en ligne.' };
-      const texte = make ? 'Créer un dépôt privé sur GitHub pour ce projet, sans rien envoyer.'
-        : `${where ? `Envoyer le projet dans ${where}` : 'Créer un dépôt privé et y envoyer le projet'}${g.total ? `, avec le message « ${message} »` : ''}.`;
-      // Without asking when the person chose so (Comptes IA › GitHub), never into a repository everybody reads.
-      const alone = libre?.() && !(where && online?.private !== true);
-      const yes = alone ? Promise.resolve(true) : this.githubAsk({ projectId: project.id, project: project.name, agent, texte });
+      if (!login && !g.remote) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui de cliquer « GitHub » en haut du projet, puis « Se connecter », et réessaie.' };
+      const copy = Boolean(this.agentDir?.(project, tag));
+      if (g.git && !g.total && g.remote && !g.ahead && !copy) return { ok: true, text: `Tout est déjà en ligne : ${g.page || where}.` };
+      const isPublic = Boolean(where && online?.private !== true);
+      const texte = `${where ? `Envoyer ce projet dans ${where}` : 'Créer un dépôt privé sur GitHub et y envoyer ce projet'}. Ensuite, les IA de ce projet l’enverront sans te redemander.`;
+      const yes = this.mayGo(project, g.page, isPublic) ? Promise.resolve(true) : this.githubAsk({ projectId: project.id, project: project.name, agent, texte });
       this.githubDone.delete(project.id);
       const job = yes.then(async (ok) => {
         if (!ok) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };
-        return queue(project.id, async (p) => {
-          if (make) return { ok: true, text: `Dépôt privé créé : ${await github.create(p.dir, p.name)}. Rien n’est encore envoyé.` };
-          const { secrets } = await send(p, message);
-          const own = this.agentDir?.(p, tag) ? ' Seul le travail déjà ajouté au projet est parti, pas ce que tu viens de changer dans ta copie.' : '';
-          return { ok: true, text: `Envoyé : ${(await depot.info(p.dir)).page || 'fait'}.${secrets.length ? ` Gardé sur le PC, car ça ressemble à une clé : ${secrets.join(', ')}.` : ''}${own}` };
-        });
+        const message = String(args.message || '').trim().slice(0, 200);
+        // An agent in its own copy: sent once its work is in the project (workDone).
+        if (copy) {
+          this.afterWork.set(`${project.id}/${tag}`, { message, isPublic });
+          return { ok: true, text: 'C’est accepté. Finis ta demande : dès que ton travail est ajouté au projet, Brique l’envoie et montre le lien à la personne.' };
+        }
+        return this.githubSend(project, message, isPublic);
       }).catch((err) => ({ ok: false, text: `ERREUR : ${err.message}` }))
         .then((res) => { this.githubDone.set(project.id, res.text); return res; });
       return await this.githubLate(job);
     } catch (err) { return { ok: false, text: `ERREUR : ${err.message}` }; }
+  }
+
+  // Allowed once for this repository; asked again when it is another one, or when it became public since.
+  mayGo(project, page, isPublic) {
+    const { libre, yes } = this.github;
+    const said = yes?.(project.id);
+    if (said && (!said.page || said.page === page) && (!isPublic || said.public)) return true;
+    return Boolean(libre?.()) && !isPublic;
+  }
+
+  // Sends the project; the person sees the link, or why it did not go.
+  async githubSend(project, message, isPublic) {
+    const { queue, suggest, send, allow, done } = this.github;
+    try {
+      const { created, secrets, page } = await queue(project.id, async (p) => {
+        const r = await send(p, message || await suggest(p));
+        return { ...r, page: (await depot.info(p.dir)).page };
+      });
+      allow?.(project.id, { page, public: isPublic });
+      const text = `${created ? 'Dépôt privé créé et projet envoyé' : 'Projet envoyé'}${secrets.length ? `. Gardé sur le PC, car ça ressemble à une clé : ${secrets.join(', ')}` : ''}.`;
+      done?.({ projectId: project.id, ok: true, text, page });
+      return { ok: true, text: `${text} Lien : ${page || 'inconnu'}` };
+    } catch (err) {
+      done?.({ projectId: project.id, ok: false, text: err.message });
+      return { ok: false, text: `ERREUR, rien n’est parti : ${err.message}` };
+    }
+  }
+
+  // The work of an agent's copy went into the project, or not: what it wanted to send leaves now.
+  async workDone(project, tag, added) {
+    const key = `${project.id}/${tag}`;
+    const want = this.afterWork.get(key);
+    if (!want) return;
+    this.afterWork.delete(key);
+    if (added) this.githubDone.set(project.id, (await this.githubSend(project, want.message, want.isPublic)).text);
+    else this.github.done?.({ projectId: project.id, ok: false, text: 'Pas envoyé : ce travail attend encore dans « À valider ».' });
   }
 
   githubAsk(asked) {
@@ -214,16 +249,22 @@ class McpBridge {
 
   // Anything else on the account: any repository, tickets, merge requests… (github-ia.js).
   async githubCompte(project, args, agent) {
-    const { github, trusted, libre } = this.github;
+    const { github, trusted, libre, yes: said, done } = this.github;
     trusted(project.id);
     if (!(await github.account())) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui d’aller dans Comptes IA › GitHub › Se connecter, puis réessaie.' };
     if (args.action === 'lire') return { ok: true, text: await compte.lire(github, args.chemin) };
     const plan = compte.plan(args);
-    const yes = libre?.() && await compte.alone(github, plan) ? Promise.resolve(true)
+    const own = said?.(project.id)?.page;
+    const mine = Boolean(plan.repo && own && own.toLowerCase() === `https://github.com/${plan.repo}`.toLowerCase());
+    const yes = (mine || libre?.()) && await compte.alone(github, plan) ? Promise.resolve(true)
       : this.githubAsk({ projectId: project.id, project: project.name, agent, texte: plan.texte, detail: compte.detail(plan) });
     this.githubDone.delete(project.id);
-    const job = yes.then(async (ok) => (ok ? { ok: true, text: `Fait. ${plan.texte}\n${await compte.ecrire(github, plan)}` } : { ok: true, text: 'La personne a refusé. Ne redemande pas.' }))
-      .catch((err) => ({ ok: false, text: `ERREUR : ${err.message}` }))
+    const job = yes.then(async (ok) => {
+      if (!ok) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };
+      const said = await compte.ecrire(github, plan);
+      done?.({ projectId: project.id, ok: true, text: `Fait sur GitHub : ${plan.texte}`, page: plan.repo ? `https://github.com/${plan.repo}` : null });
+      return { ok: true, text: `Fait. ${plan.texte}\n${said}` };
+    }).catch((err) => { done?.({ projectId: project.id, ok: false, text: err.message }); return { ok: false, text: `ERREUR : ${err.message}` }; })
       .then((res) => { this.githubDone.set(project.id, res.text.slice(0, 1000)); return res; });
     return this.githubLate(job);
   }

@@ -74,11 +74,11 @@ const TOOLS = [
   },
   {
     name: 'github',
-    description: 'Le compte GitHub de la personne, déjà connecté : passe par ici, pas par gh. Ce projet : "etat", "creer" (dépôt privé), "envoyer". Tout le compte : "lire" et "ecrire" avec un chemin de l’API GitHub (repos, fichiers, tickets, demandes de fusion). Écris seulement si la personne vient de te le demander ; elle confirme souvent à l’écran.',
+    description: 'Le compte GitHub de la personne, déjà connecté : passe par ici, pas par gh. Ce projet : "etat" ; "envoyer" crée le dépôt privé s’il manque et envoie tout, en une fois. La personne dit oui la première fois seulement. Tout le compte : "lire" et "ecrire" avec un chemin de l’API GitHub (repos, fichiers, tickets, demandes de fusion). Écris seulement si la personne vient de te le demander. Dis-lui ensuite le lien, ou l’erreur exacte.',
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['etat', 'creer', 'envoyer', 'lire', 'ecrire'] },
+        action: { type: 'string', enum: ['etat', 'envoyer', 'lire', 'ecrire'] },
         message: { type: 'string', description: 'Avec envoyer : ce qui a changé, court.' },
         chemin: { type: 'string', description: 'Exemples : user/repos?per_page=30&sort=pushed ; repos/moi/x/contents/a.js ; repos/moi/x/issues' },
         methode: { type: 'string', enum: ['POST', 'PUT', 'PATCH', 'DELETE'], description: 'Avec ecrire. PUT sur contents : crée ou remplace un fichier ; POST sur user/repos : crée un dépôt, privé sauf private:false.' },

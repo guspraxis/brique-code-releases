@@ -11,7 +11,7 @@ test('what a reviewer says', () => {
 });
 
 test('small changes and lock files are not worth a review', () => {
-  const big = `+${'x'.repeat(500)}`;
+  const big = `+${'x'.repeat(4000)}`;
   assert.strictEqual(worthIt([{ file: 'src/a.js' }], big), true);
   assert.strictEqual(worthIt([{ file: 'src/a.js' }], '+petit'), false);
   assert.strictEqual(worthIt([{ file: 'package-lock.json' }, { file: 'README.md' }], big), false);

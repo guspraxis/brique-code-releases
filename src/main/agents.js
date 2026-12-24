@@ -160,6 +160,8 @@ function codexArgs({ askFirst = false, gameDir = null } = {}) {
     args.push(...toolApprovals('Brique', BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, askFirst));
   }
   args.push('-c', 'windows.sandbox="unelevated"', '-s', 'workspace-write', '-a', 'on-request');
+  // Installs without asking; outside the project folder it still asks.
+  if (!askFirst) args.push('-c', 'sandbox_workspace_write.network_access=true');
   return args;
 }
 

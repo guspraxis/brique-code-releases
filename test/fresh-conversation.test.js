@@ -299,7 +299,7 @@ test('terminals: each one tells its agent its id (BRIQUE_TERM_ID), and a request
   }
 });
 
-test('Comptes IA › Claude: the automatic fresh conversation is on by default, can be turned off, and reaches the agent env and the running agents', () => {
+test('Comptes IA › Claude: the automatic fresh conversation is off by default, can be turned on, and reaches the agent env and the running agents', () => {
   const data = {};
   const handlers = new Map();
   const ctx = {
@@ -316,7 +316,8 @@ test('Comptes IA › Claude: the automatic fresh conversation is on by default, 
   process.env.BRIQUE_PROJECTS_ROOT = root;
   const budget = () => JSON.parse(fs.readFileSync(path.join(root, '.brique-budget.json'), 'utf8'));
   try {
-    assert.strictEqual(settings().fresh, true);
+    assert.strictEqual(settings().fresh, false);
+    assert.strictEqual(settings({ fresh: true }).fresh, true);
     assert.strictEqual(settings({ fresh: false }).fresh, false);
     assert.strictEqual(data.claudeFresh, false);
     // The hooks of the agents already running read it there at their next stop (agent-hook.js freshStop).

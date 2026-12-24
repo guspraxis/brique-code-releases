@@ -214,6 +214,10 @@ contextBridge.exposeInMainWorld('brique', {
     // What an AI asks to do on GitHub.
     asks: () => call('depot:asks'),
     answer: (id, yes) => call('depot:answer', id, yes),
+    allowed: (id) => call('depot:allowed', id),
+    forget: (id) => call('depot:forget', id),
+    // What came of an AI's sending: { projectId, ok, text, page }.
+    onDone: (fn) => on('depot:done', fn),
     onAsks: (fn) => on('depot:asks', fn),
   },
   // « Tâches » (ipc/taches.js).

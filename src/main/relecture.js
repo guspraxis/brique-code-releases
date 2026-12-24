@@ -6,7 +6,7 @@ const { resolveCommand } = require('./paths');
 
 const TIME_MS = 4 * 60 * 1000;
 const MAX_PATCH = 60000;
-const MIN_CHANGED = 400; // letters changed: less is not worth a request
+const MIN_CHANGED = 3000; // letters changed: less is not worth the wait
 
 const HOW = {
   codex: ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--color', 'never', '-'],

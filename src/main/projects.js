@@ -279,7 +279,8 @@ function writeAgentFiles(project, home = os.homedir()) {
   const bash = gitBash();
   const claude = {
     permissions: {
-      allow: ['mcp__Brique'],
+      // Free in the project: what leaves it is asked first (agent-hook.js freeOutput).
+      allow: ['mcp__Brique', ...(askFirst ? [] : ['Bash', 'PowerShell', 'WebFetch', 'WebSearch'])],
       // Agents change neither Brique's files nor their own permissions.
       deny: ['Edit(./.brique/**)', 'Edit(./.claude/**)', 'Edit(./brique.json)', ...claudeOffTools({ bash: Boolean(bash) })],
     },
@@ -294,7 +295,7 @@ function writeAgentFiles(project, home = os.homedir()) {
     env: {
       MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS), MAX_MCP_OUTPUT_TOKENS: '10000', ELECTRON_RUN_AS_NODE: '1',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AUTO_COMPACT_TOKENS), BRIQUE_COUTS: made ? projectsRoot() : path.dirname(dir),
-      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', BASH_MAX_OUTPUT_LENGTH: '12000', CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '10000',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', BASH_MAX_OUTPUT_LENGTH: '20000', CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '10000',
       ...(process.env.BRIQUE_PONT_FILE ? { BRIQUE_PONT: process.env.BRIQUE_PONT_FILE } : {}),
       ...(bash && isWin ? { CLAUDE_CODE_GIT_BASH_PATH: bash } : {}),
     },

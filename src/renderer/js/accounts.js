@@ -79,12 +79,12 @@ export function renderAccounts(root, { back }) {
   }
 
   // « Réglages avancés »: long conversations started again and, with an API key, the daily limit and what was paid.
-  let claude = { key: false, limiteJour: 0, fresh: true };
+  let claude = { key: false, limiteJour: 0, fresh: false };
   const advanced = h('div', { style: { display: 'grid', gap: '14px', marginTop: '12px' } });
   const dollars = (n) => `${(n || 0).toFixed(2).replace('.', ',')} $`;
   async function renderAdvanced() {
     // Every action re-sends the whole conversation: a long one is noted in the game memory, then started again.
-    const fresh = h('input', { type: 'checkbox', checked: claude.fresh !== false });
+    const fresh = h('input', { type: 'checkbox', checked: claude.fresh === true });
     fresh.addEventListener('change', async () => {
       try {
         claude = await window.brique.agents.claudeSettings({ fresh: fresh.checked });
@@ -96,7 +96,7 @@ export function renderAccounts(root, { back }) {
     });
     const rows = [h('label', { class: 'fresh-toggle' }, fresh,
       h('span', {}, h('b', {}, 'Remise à zéro automatique des longues conversations'),
-        h('span', { class: 'faint' }, 'Plus une conversation est longue, plus elle use ta limite. Claude note l’essentiel dans la mémoire du projet, puis Brique ouvre une conversation neuve.')))];
+        h('span', { class: 'faint' }, 'Éteint : ta conversation reste. Allumé : quand elle devient longue, Claude note l’essentiel dans la mémoire du projet et repart à neuf, ce qui use moins ta limite.')))];
     if (claude.key) {
       const costs = await window.brique.agents.costs().catch(() => ({}));
       const limit = h('input', { class: 'input', type: 'number', min: '0', max: '1000', step: '0.5', value: String(claude.limiteJour || 0), style: { width: '90px' } });

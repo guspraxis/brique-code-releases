@@ -29,6 +29,7 @@ function explain({ err, late }) {
   if (/Could not resolve host|unable to access|Connection/i.test(err)) return 'Pas de connexion à GitHub : vérifie internet.';
   if (/fetch first|non-fast-forward|rejected/i.test(err)) return 'Le dépôt en ligne a des nouveautés : clique « Récupérer » d’abord.';
   if (/CONFLICT|could not apply/i.test(err)) return 'Les mêmes lignes ont changé en ligne et ici. Rien n’a été changé : demande à une IA de récupérer les nouveautés (git pull) et de régler le conflit.';
+  if (/HEAD detached|not a symbolic ref|not currently on a branch/i.test(err)) return 'Le projet n’est sur aucune branche Git : demande à une IA de revenir sur la branche principale, puis renvoie.';
   return err.trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) || 'Git a échoué.';
 }
 
@@ -89,11 +90,34 @@ async function commit(dir, message, { name, email } = {}) {
     await must(top, known ? ['reset', '-q', '--', ...secrets] : ['rm', '-q', '--cached', '--', ...secrets]);
   }
   if ((await git(dir, ['diff', '--cached', '--quiet'])).ok) return { done: false, secrets };
-  await must(dir, ['commit', '-q', '-m', text], { timeout: 180000 });
+  const r = await git(dir, ['commit', '-q', '-m', text], { timeout: 180000 });
+  if (!r.ok) {
+    const said = `${r.err}\n${r.out}`.trim().split('\n').filter(Boolean).slice(-6).join('\n').slice(0, 600);
+    throw new Error(r.late || /spawn .*ENOENT/.test(r.err) ? explain(r) : `Git n’a pas voulu enregistrer (souvent une vérification du projet qui échoue) :\n${said}`);
+  }
   return { done: true, secrets };
 }
 
-async function push(dir, auth) { await must(dir, ['push', '-q', '-u', 'origin', 'HEAD'], { timeout: 600000, auth }); }
+const sending = (dir, auth) => git(dir, ['push', '-q', '-u', 'origin', 'HEAD'], { timeout: 600000, auth });
+// noreply: GitHub's private address of the account, put on the commit when GitHub refuses to show the real one.
+async function push(dir, auth, { noreply = null } = {}) {
+  await must(dir, ['symbolic-ref', '--short', 'HEAD']);
+  let r = await sending(dir, auth);
+  if (!r.ok && /GH007/.test(r.err) && noreply) {
+    const unsent = Number((await git(dir, ['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])).out.trim());
+    if (unsent === 1) {
+      await must(dir, ['config', 'user.email', noreply]);
+      await must(dir, ['commit', '-q', '--amend', '--no-edit', '--reset-author', '--no-verify']);
+      r = await sending(dir, auth);
+    }
+  }
+  // Something new online: taken first, then sent.
+  if (!r.ok && /fetch first|non-fast-forward/i.test(r.err)) {
+    await pull(dir, auth);
+    r = await sending(dir, auth);
+  }
+  if (!r.ok) throw new Error(explain({ err: `${r.err}\n${r.out}`, late: r.late }));
+}
 
 async function clone(url, dir, auth) {
   try { await must(path.dirname(dir), ['clone', '-q', '--', url, dir], { timeout: 900000, auth }); } catch (err) { fs.rmSync(dir, { recursive: true, force: true }); throw err; }

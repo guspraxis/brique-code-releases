@@ -48,7 +48,7 @@
 
   check(await until(() => document.querySelector('.git-yes')), 'an AI asks before it sends');
   const asked = document.querySelector('.modal').textContent;
-  check(asked.includes('PUBLIC') && asked.includes('Travail de l’IA'), `what it wants: ${asked}`);
+  check(asked.includes('PUBLIC') && asked.includes('moi/mon-site'), `what it wants: ${asked}`);
   await wait(500);
   check((await window.brique.depot.info(pid)).files.some((f) => f.file === 'ia.html'), 'nothing leaves before the yes');
   document.querySelector('.git-yes').click();

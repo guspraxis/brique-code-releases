@@ -39,8 +39,7 @@ test('commit, push and pull, keys kept here', async () => {
   git(other, 'push', '-q');
   fs.writeFileSync(path.join(dir, 'c.js'), '3');
   await depot.commit(dir, 'suite');
-  await assert.rejects(depot.push(dir), /Récupérer/);
-  await depot.pull(dir);
+  // Taken first, then sent.
   await depot.push(dir);
   assert.ok(fs.existsSync(path.join(dir, 'b.js')));
 

@@ -58,7 +58,7 @@
 
   // Another AI reads a big enough work: its remarks go back once, then the work goes in.
   await until(() => second.status === 'ready');
-  await say(second, `FICHIER src/gros.js BUG ${'x'.repeat(500)}`);
+  await say(second, `FICHIER src/gros.js BUG ${'x'.repeat(3200)}`);
   check(await until(() => seen(second, 'a relu ton travail'), 40000), 'remarks given to the agent');
   check(await until(async () => (await names()).some((m) => m.includes('gros.js')), 40000), 'then added');
 

@@ -80,7 +80,7 @@ class Assemblage {
 
   meta(id) { return this.ctx.terminals.snapshot(id, { buffer: false })?.meta || null; }
 
-  // A request ended ('finish' of task-log.js). False: this agent works in the project itself.
+  // A request ended ('finish' of task-log.js). False: this agent works in the project itself. Else what became of its work.
   async finish(id, { project, entry }) {
     const meta = this.meta(id);
     if (!meta?.espace || !project) return false;
@@ -88,17 +88,19 @@ class Assemblage {
       this.asks.delete(id);
       this.tell(id, 'Il s’est arrêté : son travail est resté dans sa copie.');
       this.changed(project.id);
-      return true;
+      return 'arrete';
     }
+    let state = 'attente';
     this.busy.add(id);
     this.ctx.send('espaces:state', { projectId: project.id, id, state: 'assemble' });
     const before = this.asks.get(id);
     try {
       const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual(), meta, review: this.reads() && !before?.read });
+      state = done.state;
       if (done.state === 'ajoute') this.ctx.taskLog?.files?.(project.id, entry.id, done.files);
       const ask = askAgent(done);
       const count = (before?.count || 0) + 1;
-      if (ask && count <= MAX_ASKS && this.ctx.delivery.push(id, ask, { quiet: true }) !== false) this.asks.set(id, { count, message: done.message, read: before?.read || done.state === 'relecture' });
+      if (ask && count <= MAX_ASKS && this.ctx.delivery.push(id, ask, { quiet: true }) !== false) { this.asks.set(id, { count, message: done.message, read: before?.read || done.state === 'relecture' }); state = 'encore'; }
       else { this.asks.delete(id); this.tell(id, outcome(done)); this.ctx.taches?.done(id, done, project.id, meta.espace); }
     } catch (err) {
       this.asks.delete(id);
@@ -112,7 +114,7 @@ class Assemblage {
       this.ctx.delivery.deliver(id);
       if (!this.running(project.id, meta.espace)) this.leave(project, meta.espace);
     }
-    return true;
+    return state;
   }
 
   // Also « Ajouter au projet » (force).

@@ -706,10 +706,69 @@ function collisionOutput(input, { env = process.env, dir = gameDir(), now = Date
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 }
 
+// ---- Free in the project ----
+// The agent acts alone in the project folder. What leaves it, or deletes a lot, waits for the person.
+const REGENERATED = /^(node_modules|dist|build|out|coverage|target|\.next|\.nuxt|\.cache|\.parcel-cache|\.turbo|\.vite|__pycache__|\.pytest_cache|tmp|temp|\.venv|venv)$/i;
+const ASK_FIRST = [
+  [/\b(npm|pnpm|yarn|bun)(\.cmd)?\s+publish\b|\b(vercel|netlify|firebase|wrangler|surge|flyctl|heroku)\b(?!\s+(dev|--version|-v)\b)/i, 'met quelque chose en ligne'],
+  [/\bgit\s+(reset\s+--hard|clean\b|filter-branch|branch\s+-D|stash\s+(drop|clear))/i, 'peut effacer du travail'],
+  [/\b(npm|pnpm|yarn|bun)(\.cmd)?\s+(?:\S+\s+)*(-g|--global|global)\b|\b(winget|choco|scoop|brew|apt|apt-get)\s+(install|uninstall|remove|upgrade)\b/i, 'installe ou enlève un programme sur le PC'],
+  [/\b(sudo|runas|shutdown|schtasks|diskpart|bcdedit|setx|Set-ExecutionPolicy)\b|\breg(\.exe)?\s+(add|delete|import)\b|\bformat\s+[a-z]:/i, 'change des réglages du PC'],
+  [/\b(ssh|scp|sftp|rsync|ftp)\s/i, 'se connecte à une autre machine'],
+  [/\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|]*\|\s*(ba|z)?(sh|iex|powershell|Invoke-Expression)\b/i, 'lance un programme pris sur internet'],
+];
+const WRITES = /\b(rm|rmdir|mv|cp|del|erase|move|copy|xcopy|robocopy|mkdir|md|touch|tee|ln|chmod|New-Item|Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|Rename-Item)\b|>/i;
+const DELETES = /\brm\s+(?:-\S+\s+)*-\w*r|\brm\s+.*--recursive|\bRemove-Item\b.*-Recurse|\b(rmdir|rd)\s+\/s|\bdel\s+(?:\/\S\s+)*\/s/i;
+
+// The words of a command that look like paths, quotes removed.
+function words(command) {
+  return (command.match(/"[^"]*"|'[^']*'|[^\s;|&<>()]+/g) || []).map((w) => w.replace(/^["']|["']$/g, ''));
+}
+
+// Outside the project (the PC's temporary folder and devices do not count).
+function isOutside(word, from, roots) {
+  let p = word.replace(/^\/([a-z])(?=\/|$)/i, (_, d) => (process.platform === 'win32' ? `${d}:/` : `/${d}`));
+  if (/^(\$HOME|%USERPROFILE%|\$env:USERPROFILE|~)(?=[\\/]|$)/i.test(p)) p = p.replace(/^(\$HOME|%USERPROFILE%|\$env:USERPROFILE|~)/i, require('os').homedir());
+  else if (/^\/\w$/.test(p) || !(path.isAbsolute(p) || /^\.\.([\\/]|$)/.test(p))) return false;
+  if (/^(\/dev\/|\/tmp(\/|$))/.test(p)) return false;
+  const inside = (root) => { const rel = path.relative(root, path.resolve(from, p)); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
+  return ![...roots, require('os').tmpdir()].some(inside);
+}
+
+// Why this command waits for the person, or null.
+function askReason(command, from, roots = [from]) {
+  const text = String(command || '');
+  for (const [re, why] of ASK_FIRST) if (re.test(text)) return why;
+  if (WRITES.test(text) && words(text).some((w) => isOutside(w, from, roots))) return 'touche à des fichiers hors du projet';
+  for (const part of text.split(/&&|\|\||[;\n]/)) {
+    if (!DELETES.test(part)) continue;
+    const targets = words(part).slice(1).filter((w) => !/^-/.test(w) && !/^\/\w$/.test(w));
+    if (!targets.every((t) => REGENERATED.test(path.basename(t.replace(/[\\/]+\*?$/, ''))))) return 'supprime un dossier entier';
+  }
+  return null;
+}
+
+// Sending to GitHub goes through Brique: signed in, one yes for the project, and the person sees what came of it.
+function onGitHub(dir) {
+  try { return /url\s*=\s*\S*github\.com/i.test(fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8')); } catch { return true; }
+}
+
+function freeOutput(input, { env = process.env, dir = gameDir() } = {}) {
+  if (!/^(Bash|PowerShell)$/.test(String(input.tool_name || ''))) return '';
+  const command = String((input.tool_input && input.tool_input.command) || '');
+  const say = (permissionDecision, permissionDecisionReason) => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } });
+  if (/\bgit\s+(?:-c\s+\S+\s+|-C\s+\S+\s+)*push\b/.test(command) && onGitHub(dir)) return say('deny', 'Brique : envoie avec l’outil `github` du serveur Brique, action "envoyer". Il est déjà connecté et crée le dépôt privé s’il manque.');
+  if (/(^|[;&|]\s*)gh(\.exe)?\s/.test(command)) return say('deny', 'Brique : passe par l’outil `github` du serveur Brique (etat, envoyer, lire, ecrire), déjà connecté au compte.');
+  // An agent in its own copy works there (espaces.js).
+  const own = env.CLAUDE_PROJECT_DIR || dir;
+  const why = askReason(command, input.cwd || own, [dir, own]);
+  return why ? say('ask', `Brique : cette commande ${why}.`) : '';
+}
+
 function agentOutput(input) {
   const over = overBudget(input);
   if (over) return JSON.stringify({ continue: false, stopReason: over, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: over } });
-  const refused = sleepOutput(input) || collisionOutput(input);
+  const refused = sleepOutput(input) || collisionOutput(input) || freeOutput(input);
   if (refused) return refused;
   // Only the sub-agent tool itself (never TaskStop, TaskOutput…).
   if (!/^(Agent|Task)$/.test(String(input.tool_name || ''))) {
@@ -818,5 +877,5 @@ if (require.main === module) {
 module.exports = {
   readLog, run, usageCost, lastRequestCost, linesCost, todayCost, statusLine, money,
   freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
-  agentOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
+  agentOutput, askReason, freeOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

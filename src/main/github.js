@@ -198,7 +198,10 @@ class GitHub extends EventEmitter {
     return credentials(this.command());
   }
 
-  async push(dir) { await depot.push(dir, await this.auth(dir)); }
+  async push(dir) {
+    const u = this.user;
+    await depot.push(dir, await this.auth(dir), { noreply: u && `${u.id}+${u.login}@users.noreply.github.com` });
+  }
   async pull(dir) { await depot.pull(dir, await this.auth(dir)); }
 
   // A private repository named after the project (-2, -3… when taken), linked to it.
@@ -286,12 +289,16 @@ class Accords extends EventEmitter {
 
   // Resolves true or false once answered.
   ask({ projectId, project, agent, texte, detail = '' }) {
-    if ([...this.waiting.values()].some((a) => a.projectId === projectId)) throw new Error('Une demande GitHub attend déjà la réponse de la personne.');
-    return new Promise((resolve) => {
-      const id = crypto.randomBytes(6).toString('hex');
-      this.waiting.set(id, { id, projectId, project, agent, texte, detail, resolve });
-      this.emit('change', this.list());
-    });
+    const mine = [...this.waiting.values()].filter((a) => a.projectId === projectId);
+    // Asked twice (two agents, or one that tries again): one question.
+    const same = mine.find((a) => a.texte === texte && a.detail === detail);
+    if (same) return same.promise;
+    if (mine.length >= 5) throw new Error('Trop de demandes GitHub attendent déjà la réponse de la personne.');
+    const a = { id: crypto.randomBytes(6).toString('hex'), projectId, project, agent, texte, detail };
+    a.promise = new Promise((resolve) => { a.resolve = resolve; });
+    this.waiting.set(a.id, a);
+    this.emit('change', this.list());
+    return a.promise;
   }
 
   answer(id, yes) {

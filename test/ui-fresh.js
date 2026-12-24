@@ -31,11 +31,13 @@
   const journal = async (re) => until(async () => re.test(await window.brique.journal.text()), 15000);
   const lookedTwice = (id, why) => journal(new RegExp(`nouvelle-conversation-attend : .*terminal=${id} · raison=${why} · regard=2`));
 
-  // 1. The setting in Comptes IA › Claude, on by default.
+  // 1. The setting in Comptes IA › Claude, off by default.
   b.update({ view: 'accounts' });
   const box = () => document.querySelector('.fresh-toggle input');
   check(await until(() => box()), 'setting shown');
-  check(box()?.checked === true, 'on by default');
+  check(box()?.checked === false, 'off by default');
+  box()?.click();
+  await until(async () => (await window.brique.agents.claudeSettings()).fresh === true);
   check(/Remise à zéro automatique des longues conversations/.test(document.querySelector('.fresh-toggle')?.textContent || ''), 'setting label');
   const toastSays = (text) => until(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes(text)));
   box()?.click();

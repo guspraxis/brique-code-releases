@@ -56,8 +56,8 @@ export function accountBox() {
     box.replaceChildren(...[
       row(h('b', {}, 'GitHub'), h('span', { class: 'spacer' }), a.login ? h('span', { class: 'badge ok' }, icon('check'), a.login) : null),
       ...(a.login ? [
-        h('label', { class: 'relay-toggle' }, free, h('span', {}, h('b', {}, 'Laisser les IA écrire sans me demander'),
-          h('span', { class: 'faint' }, 'Elles peuvent toujours lire tes dépôts. Brique te demande quand même avant de supprimer, de donner un accès, ou d’écrire là où tout le monde peut lire.'))),
+        h('label', { class: 'relay-toggle' }, free, h('span', {}, h('b', {}, 'Ne jamais me demander pour un dépôt privé'),
+          h('span', { class: 'faint' }, 'Éteint : un oui par projet suffit pour l’envoyer. Brique te demande toujours avant de supprimer, de donner un accès, ou d’écrire là où tout le monde peut lire.'))),
         row(act('Se déconnecter', 'x', api.signOut, () => 'Déconnecté de GitHub sur ce PC.')),
       ] : a.installed === false ? [row(h('button', { class: 'btn small primary', onclick: () => open('https://cli.github.com') }, icon('external'), 'Installer l’outil de GitHub'))] : signIn(a, act)),
     ].filter(Boolean));
@@ -209,6 +209,7 @@ function showAsks(list) {
   }
 }
 if (api && !window.brique.web) {
+  api.onDone(({ ok, text, page }) => toast(h('span', {}, ok ? '' : 'GitHub : ', text, page ? h('button', { class: 'btn small', style: { marginLeft: '10px' }, onclick: () => open(page) }, 'Ouvrir') : null), ok ? 'ok' : 'error', 12000));
   api.onAsks(showAsks);
   api.asks().then(showAsks).catch(() => {});
 }
