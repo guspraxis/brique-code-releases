@@ -191,7 +191,7 @@ class Essai {
           if (i) await sleep(500);
           seen = (await this.ctx.conversation(id).catch(() => null))?.items.some((x) => x.k === 'texte' || x.k === 'action');
         }
-        this.say(line, ...(seen ? ['ok', 'Brique affiche sa conversation.'] : ['bad', 'Brique n’arrive pas à lire sa conversation : utilise « Voir les terminaux ».']));
+        this.say(line, ...(seen ? ['ok', 'Brique affiche sa conversation.'] : ['bad', 'Brique n’arrive pas à lire sa conversation : utilise « Terminaux », en haut.']));
       }
       if (a.id === 'agy') {
         const s = shape(path.join(os.homedir(), '.gemini', 'antigravity-cli'), at - 1000);

@@ -88,7 +88,7 @@ export function renderHistory(root) {
         h('span', { class: `dot ${dot}` }),
         h('div', { class: 'history-main' },
           h('div', { class: 'row', style: { gap: '8px' } },
-            h('b', { style: { color: info.color } }, e.agent),
+            h('span', { class: 'mark', style: { '--agent': info.color } }), h('b', {}, e.agent),
             h('span', { class: 'faint' }, timeAgo(e.at)),
             e.status === 'stopped' ? h('span', { class: 'badge warn' }, 'arrêté') : null),
           h('span', { class: 'history-request' }, e.request)),

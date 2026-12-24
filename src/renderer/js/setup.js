@@ -93,7 +93,7 @@ export function renderSetup(root, { done }) {
           ? h('div', { class: 'setup-todo' }, h('b', {}, 'Claude Code demande un abonnement'), h('p', {}, 'Ton compte Claude est gratuit : Claude Code marche avec Claude Pro ou Max (ou une clé API, dans Comptes IA).'),
             h('div', { class: 'row' }, button('Voir les abonnements', 'external', () => open('https://claude.com/pricing'), 'subtle small')))
           : null,
-        h('div', { class: 'row' }, button('Ajouter une autre IA', 'sparkles', () => update({ view: 'accounts' }), 'subtle small'))];
+        h('div', { class: 'row' }, button('Ajouter une autre IA', 'user', () => update({ view: 'accounts' }), 'subtle small'))];
     }
     const a = agent(chosen);
     if (!a) {

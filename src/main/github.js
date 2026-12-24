@@ -222,17 +222,17 @@ class GitHub extends EventEmitter {
     if ((await depot.info(dir)).remote) throw new Error('Ce projet a déjà son dépôt.');
     await depot.start(dir);
     await depot.ownRepository(dir);
+    const made = await this.newRepo(name);
+    await depot.connect(dir, made.clone_url);
+    return made.full_name;
+  }
+
+  async newRepo(name, { isPrivate = true } = {}) {
     const base = repoName(name);
     for (let i = 1; i < 50; i += 1) {
-      let made;
       try {
-        made = await this.api('-X', 'POST', 'user/repos', '-f', `name=${i > 1 ? `${base}-${i}` : base}`, '-F', 'private=true');
-      } catch (err) {
-        if (/already exists/i.test(`${err.out}${err.err}`)) continue;
-        throw err;
-      }
-      await depot.connect(dir, made.clone_url);
-      return made.full_name;
+        return await this.api('-X', 'POST', 'user/repos', '-f', `name=${i > 1 ? `${base}-${i}` : base}`, '-F', `private=${isPrivate}`);
+      } catch (err) { if (!/already exists/i.test(`${err.out}${err.err}`)) throw err; }
     }
     throw new Error('Trop de dépôts portent déjà ce nom.');
   }

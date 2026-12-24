@@ -73,13 +73,13 @@ export function renderChanges(root) {
     const todo = toDecide(c);
     return h('div', { class: `form-card change-card${todo ? ' todo' : ''}`, 'data-n': c.n },
       h('div', { class: 'row' },
-        h('b', { style: info ? { color: info.color } : null }, c.agent || 'Une IA fermée'),
+        info ? h('span', { class: 'mark', style: { '--agent': info.color } }) : null, h('b', {}, c.agent || 'Une IA fermée'),
         c.team ? h('span', { class: 'badge' }, c.team) : null,
         h('span', { class: 'muted' }, copyText(c)),
         h('span', { class: 'spacer' }),
         c.touched ? h('button', { class: 'btn subtle small change-see', onclick: () => see(c) }, icon('search'), 'Voir') : null,
         todo ? h('button', { class: 'btn subtle small', onclick: () => refuse(c) }, icon('x'), 'Refuser') : null,
-        todo && c.state !== 'a-valider' ? h('button', { class: 'btn small change-resume', onclick: (e) => run(e.currentTarget, async () => { await api.resume(pid, c.n); update({ tab: 'swarm' }); }) }, icon('sparkles'), 'Faire finir par l’IA') : null,
+        todo && c.state !== 'a-valider' ? h('button', { class: 'btn small change-resume', onclick: (e) => run(e.currentTarget, async () => { await api.resume(pid, c.n); update({ tab: 'swarm' }); }) }, icon('chat'), 'Faire finir par l’IA') : null,
         todo && c.state !== 'conflit' ? h('button', { class: 'btn primary small change-accept', onclick: (e) => run(e.currentTarget, accept(c)) }, icon('check'), c.state === 'tests' ? 'Ajouter quand même' : 'Ajouter au projet') : null),
       c.touched && c.message ? h('span', { class: 'faint' }, c.message) : null,
       todo && c.state === 'tests' && c.output ? h('pre', { class: 'test-output' }, c.output) : null,
@@ -106,7 +106,7 @@ export function renderChanges(root) {
       h('div', {}, h('button', { class: 'btn small', onclick: async () => {
         const { askAgent } = await import('./agents.js');
         if (await askAgent(`Les tests du projet échouent (\`${result.command}\`). Trouve la cause et corrige-la. Fin de la sortie : ${result.output.slice(-1500)}`)) update({ tab: 'swarm' });
-      } }, icon('sparkles'), 'Demander à une IA de corriger'))] : []));
+      } }, icon('chat'), 'Demander à une IA de corriger'))] : []));
   }
 
   async function drawOptions() {

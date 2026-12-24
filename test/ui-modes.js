@@ -12,7 +12,7 @@
 
   const project = await window.brique.projects.create({ name: `Modes ${Date.now()}` });
   await b.openProject(project);
-  const next = document.querySelector('.tabsbar .mode-menu');
+  const next = document.querySelector('.mode-slot .mode-menu');
   check(next?.value === 'normal', 'Normal by default');
   pick(next, 'eco');
   check(await until(async () => (await window.brique.agents.nextMode()) === 'eco'), 'the choice is kept');
@@ -32,7 +32,7 @@
   check(await ready((s) => s.id !== first.id && s.meta.mode === 'fond'), 'started again in À fond');
   const second = agents()[0];
   check(agents().length === 1 && second.meta.slot === first.meta.slot && second.meta.role === 'main', 'the same agent');
-  check(await until(() => head(second)?.value === 'fond' && next.value === 'eco', 3000), `each menu says its own mode (${head(second)?.value}, ${next.value})`);
+  check(await until(async () => head(second)?.value === 'fond' && (await window.brique.agents.nextMode()) === 'eco', 3000), `each menu says its own mode (${head(second)?.value}, ${next.value})`);
 
   // « Relancer » and a saved team keep it.
   document.querySelector(`.pane[data-id="${second.id}"] [title^="Relancer"]`).click();

@@ -6,7 +6,9 @@ import { writeData, setTrust, claimShown, sizeOf, setAgentSize } from './xterms.
 import { askAgent, initTeam, adoptRunning } from './agents.js';
 import { renderHome } from './home.js';
 import { renderWorkspace, PAGES } from './workspace.js';
-import { initPalette, showHelp } from './help.js';
+import { initPalette } from './help.js';
+import { initSidebar } from './sidebar.js';
+import { initHud } from './hud.js';
 import { renderAccounts, refreshCatalog, helpers } from './accounts.js';
 import { initVoice } from './voice-ui.js';
 import { renderSetup } from './setup.js';
@@ -16,8 +18,7 @@ import { initFreshConversation } from './fresh-conversation.js';
 import { initIdeas } from './memory.js';
 
 const app = document.getElementById('app');
-const crumbs = document.getElementById('crumbs');
-const status = document.getElementById('titlebar-status');
+const top = document.getElementById('topbar');
 let cleanup = null;
 let shownView = null;
 
@@ -26,18 +27,20 @@ function route() {
   shownView = viewKey();
   try { cleanup?.(); } catch (err) { console.error(err); }
   cleanup = null;
+  top.replaceChildren(h('button', { class: 'icon-btn head-menu', title: 'Projets et conversations', onclick: () => document.getElementById('sidebar').classList.add('open') }, icon('plan')));
+  document.body.dataset.view = state.view === 'workspace' && !state.project ? 'home' : state.view;
   try { cleanup = page(); } catch (err) {
     console.error(err);
     app.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Cet écran a planté'), h('p', { class: 'muted' }, 'Tes IA continuent de travailler. L’erreur est notée dans le journal.'),
       h('div', { class: 'row', style: { justifyContent: 'center' } }, h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Recharger'),
         state.view === 'home' ? null : h('button', { class: 'btn', onclick: () => update({ view: 'home' }) }, 'Accueil'))));
   }
-  renderCrumbs();
+  document.title = state.view === 'workspace' && state.project ? `${state.project.name} · Brique Code` : 'Brique Code';
 }
 
 function page() {
-  if (state.view === 'workspace' && state.project) return renderWorkspace(app, { openProject, share: shareGame });
-  if (state.view === 'accounts') return renderAccounts(app, { back: () => update({ view: state.project ? 'workspace' : 'home' }) });
+  if (state.view === 'workspace' && state.project) return renderWorkspace(app, { top, share: shareGame });
+  if (state.view === 'accounts') return renderAccounts(app);
   if (state.view === 'setup') return renderSetup(app, { done: () => update({ view: state.project ? 'workspace' : 'home' }) });
   return renderHome(app, { openProject });
 }
@@ -48,7 +51,7 @@ function viewKey() {
 
 // Two games clicked one after the other: only the last one asked for opens (the first answer can come back last).
 let openSeq = 0;
-export async function openProject(project, { firstPrompt = null } = {}) {
+export async function openProject(project, { firstPrompt = null, ready = true } = {}) {
   const seq = ++openSeq;
   try {
     const opened = await window.brique.projects.open(project.id);
@@ -59,6 +62,7 @@ export async function openProject(project, { firstPrompt = null } = {}) {
     if (seq !== openSeq) return;
     update({ project: opened, view: 'workspace', tab: 'swarm' });
     if (firstPrompt) askAgent(firstPrompt);
+    else if (ready) window.brique.term.prepare(opened.id, { cols: 100, rows: 30 }).catch(() => {});
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -101,30 +105,6 @@ async function shareGame() {
   }
 }
 
-function renderCrumbs() {
-  const parts = [h('button', { class: `crumb${state.view === 'home' ? ' current' : ''}`, onclick: () => update({ view: 'home' }) }, icon('home'), 'Accueil')];
-  if (state.project && state.view !== 'home') {
-    parts.push(h('span', { class: 'sep' }, '›'),
-      h('button', { class: `crumb${state.view === 'workspace' ? ' current' : ''}`, onclick: () => update({ view: 'workspace' }) }, icon('folder'), state.project.name));
-  }
-  if (state.view === 'accounts') parts.push(h('span', { class: 'sep' }, '›'), h('span', { class: 'crumb current' }, 'Comptes IA'));
-  if (state.view === 'setup') parts.push(h('span', { class: 'sep' }, '›'), h('span', { class: 'crumb current' }, 'Bien démarrer'));
-  crumbs.replaceChildren(...parts);
-}
-
-function renderStatus() {
-  const all = [...state.sessions.values()].filter((x) => x.meta.kind === 'agent' && x.status !== 'exited');
-  // An agent asking the person (a permission in its pane) waits for them: said first, from any tab.
-  const asking = all.filter((x) => x.asking).length;
-  const busy = all.filter((x) => x.status === 'busy' && !x.asking).length;
-  const agentsChip = all.length
-    ? h('span', { class: 'chip' }, h('span', { class: `dot ${asking ? 'yellow pulse' : busy ? 'orange pulse' : 'green'}` }),
-      asking ? h('b', {}, `${asking} attend${asking > 1 ? 'ent' : ''} ta réponse`) : busy ? h('b', {}, `${busy} au travail`) : 'Agents prêts',
-      ` · ${all.length} agent${all.length > 1 ? 's' : ''}`)
-    : null;
-  status.replaceChildren(agentsChip || '');
-}
-
 function wireEvents() {
   const api = window.brique;
   // Output can still arrive for a terminal that was just closed: drop it.
@@ -159,39 +139,14 @@ function wireEvents() {
   api.term.onFinished((meta) => {
     if (meta.projectId === state.project?.id) toast(`${meta.name} #${meta.number} a terminé.`, 'ok');
   });
-  document.getElementById('go-home').addEventListener('click', () => update({ view: 'home' }));
-  document.getElementById('open-accounts').addEventListener('click', () => update({ view: 'accounts' }));
-  document.getElementById('open-help').addEventListener('click', showHelp);
   // Ctrl+K: go to a game, a tab or a page by typing a few letters.
   initPalette(PAGES);
-  initBigScreen();
-}
-
-// « Grand écran »: only the work shows (no top bar, no right panels), and the browser goes full screen when it can.
-// A floating button brings everything back. Remembered on this device.
-function initBigScreen() {
-  const html = document.documentElement;
-  const exit = h('button', { class: 'btn primary small big-exit', onclick: () => set(false) }, icon('shrink'), 'Quitter le grand écran');
-  document.body.append(exit);
-  const refitAll = () => setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
-  function set(on) {
-    html.classList.toggle('grand-ecran', on);
-    try { localStorage.setItem('brique-grand-ecran', on ? '1' : ''); } catch { /* private mode */ }
-    const el = document.documentElement;
-    if (on && !document.fullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {});
-    if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    refitAll();
-  }
-  document.getElementById('big-screen').addEventListener('click', () => set(!html.classList.contains('grand-ecran')));
-  // Leaving the browser's full screen (Échap, swipe) leaves Brique's too.
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && html.classList.contains('grand-ecran')) set(false); });
-  let saved = '';
-  try { saved = localStorage.getItem('brique-grand-ecran') || ''; } catch { /* private mode */ }
-  if (saved) { html.classList.add('grand-ecran'); refitAll(); }
 }
 
 async function init() {
   wireEvents();
+  initSidebar(document.getElementById('sidebar'), { openProject });
+  initHud(document.getElementById('hud'));
   initUpdates();
   initAsks();
   // « Versions »: the history of the code stopped saving (Git refused): said once, the person can look in Historique.
@@ -205,14 +160,13 @@ async function init() {
   initIdeas();
   subscribe((_s, changes) => {
     if ('view' in changes || 'project' in changes) route();
-    if ('sessions' in changes || 'view' in changes || 'project' in changes) renderStatus();
   });
   await refreshCatalog();
   // First launch: show the checklist before anything else.
   const facts = await window.brique.setup.facts().catch(() => ({ done: true }));
   if (!facts.done) state.view = 'setup';
+  update({ view: state.view });
   route();
-  renderStatus();
 }
 
 window.__brique = { state, update, openProject, termSize: sizeOf };

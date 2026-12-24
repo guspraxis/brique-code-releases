@@ -28,7 +28,7 @@
   check(await until(() => [...document.querySelectorAll('.found')].some((f) => f.textContent.includes('index.html:2'))), 'found in the files');
 
   b.update({ tab: 'preview' });
-  [...document.querySelectorAll('.preview-bar button')].find((x) => x.textContent === 'Lancer').click();
+  [...document.querySelectorAll('.preview button')].find((x) => x.textContent === 'Lancer').click();
   check(await until(() => /^http:\/\/127\.0\.0\.1:\d+\/$/.test(document.querySelector('.preview iframe')?.src)), 'the site is shown');
   let loaded = false;
   document.querySelector('.preview iframe')?.addEventListener('load', () => { loaded = true; });

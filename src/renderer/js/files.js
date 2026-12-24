@@ -23,7 +23,7 @@ export function renderFiles(root) {
   const search = h('input', { class: 'input file-search', placeholder: 'Chercher dans le projet' });
   const title = h('b', { class: 'file-name' });
   const save = h('button', { class: 'btn primary small file-save', onclick: () => store() }, icon('check'), 'Enregistrer');
-  const ask = h('button', { class: 'btn small', onclick: () => question() }, icon('sparkles'), 'Demander à une IA');
+  const ask = h('button', { class: 'btn small', onclick: () => question() }, icon('chat'), 'Demander à une IA');
   const lines = h('pre', { class: 'file-lines', 'aria-hidden': 'true' });
   const text = h('textarea', { class: 'file-text', spellcheck: 'false', wrap: 'off' });
   const why = h('div', { class: 'empty-state' }, 'Choisis un fichier à gauche.');
@@ -104,10 +104,15 @@ export function renderFiles(root) {
     box.focus();
   }
 
+  // What Brique writes for the AIs, apart from the project's own files.
+  const FOR_AIS = /^(\.agents|\.claude|\.codex|\.gemini|\.ignore|equipe|memoire-ia|AGENTS\.md|CLAUDE\.md|GEMINI\.md|opencode\.json)$/;
+  let allShown = FOR_AIS.test(String(memory.file || '').split('/')[0]);
+
   async function folder(path, into, depth) {
     let list;
     try { list = await api.list(pid, path); } catch (err) { toast(err.message, 'error'); return; }
-    into.replaceChildren(...list.map((e) => {
+    const apart = path || allShown ? [] : list.filter((e) => FOR_AIS.test(e.name));
+    into.replaceChildren(...list.filter((e) => !apart.includes(e)).map((e) => {
       const inside = h('div', {});
       const row = h('button', { class: `file-row${e.path === memory.file ? ' on' : ''}`, 'data-path': e.path, style: { paddingLeft: `${8 + depth * 14}px` },
         onclick: () => {
@@ -117,7 +122,7 @@ export function renderFiles(root) {
         } }, h('span', { class: 'file-mark' }, e.folder ? '›' : ''), e.name);
       if (e.folder && memory.folders.has(e.path)) { row.classList.add('open'); folder(e.path, inside, depth + 1); }
       return h('div', {}, row, inside);
-    }));
+    }), apart.length ? h('button', { class: 'file-row file-ais', onclick: () => { allShown = true; folder('', tree, 0); } }, h('span', { class: 'file-mark' }, '›'), 'Fichiers des IA') : '');
   }
 
   let timer = null;

@@ -4,7 +4,9 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Fil, question, tests, list, codexFile } = require('../src/main/fil');
+const { Fil, question, tests, list, search, codexFile } = require('../src/main/fil');
+const { fork } = require('../src/main/revenir');
+const { claudeFolder } = require('../src/main/task-log');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'brique-fil-'));
 const jsonl = (rows) => rows.map((r) => `${JSON.stringify(r)}\n`).join('');
@@ -133,4 +135,51 @@ test('a command said no to, and Brique’s own words in a request', async () => 
   await fil.read();
   assert.strictEqual(fil.items[0].text, 'bonjour');
   assert.ok(fil.items[1].refused && fil.items[1].ok === false && fil.items[1].out === 'La personne a répondu : garde-les', JSON.stringify(fil.items[1]));
+});
+
+test('« Revenir ici »: a copy of the conversation, cut before that message', async () => {
+  const dir = tmp();
+  const at = (s) => `2026-12-24T10:00:0${s}.000Z`;
+  const read = async (file, agentId) => { const f = new Fil(file, { agentId }); await f.read(); return f.items; };
+  const claude = path.join(dir, '11111111-1111-4111-8111-111111111111.jsonl');
+  const rows = [
+    { type: 'user', timestamp: at(1), sessionId: 'x', message: { content: 'un' } }, { type: 'assistant', timestamp: at(2), sessionId: 'x', message: { content: [{ type: 'text', text: 'fait' }] } },
+    { type: 'user', timestamp: at(3), sessionId: 'x', message: { content: 'deux' } }, { type: 'assistant', timestamp: at(4), sessionId: 'x', message: { content: [{ type: 'text', text: 'fait aussi' }] } },
+  ];
+  fs.writeFileSync(claude, jsonl(rows));
+  const [un, , deux] = await read(claude, 'claude');
+  const id = fork(claude, 'claude', deux);
+  const copy = path.join(dir, `${id}.jsonl`);
+  assert.deepStrictEqual(short({ items: await read(copy, 'claude') }), ['toi un', 'texte fait']);
+  assert.ok(fs.readFileSync(copy, 'utf8').trim().split('\n').every((l) => JSON.parse(l).sessionId === id));
+  assert.strictEqual(fs.readFileSync(claude, 'utf8'), jsonl(rows), 'the first conversation does not change');
+  assert.strictEqual(fork(claude, 'claude', un), null, 'nothing before the first message: a new conversation');
+  assert.throws(() => fork(claude, 'claude', { at: 1, text: 'autre' }), /plus dans la conversation/);
+
+  const codex = path.join(dir, 'rollout-2026-12-24T10-00-00-22222222-2222-4222-8222-222222222222.jsonl');
+  const said = (s, role, text) => ({ timestamp: at(s), type: 'response_item', payload: { type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] } });
+  const event = (type) => ({ timestamp: at(1), type: 'event_msg', payload: { type } });
+  fs.writeFileSync(codex, jsonl([{ type: 'session_meta', payload: { id: '22222222-2222-4222-8222-222222222222', cwd: dir } },
+    event('task_started'), { type: 'turn_context', payload: {} }, said(1, 'user', 'un'), said(2, 'assistant', 'fait'), event('task_complete'),
+    event('task_started'), { type: 'turn_context', payload: {} }, said(3, 'user', 'deux'), said(4, 'assistant', 'fait aussi')]));
+  const later = (await read(codex, 'codex')).find((x) => x.text === 'deux');
+  const other = fork(codex, 'codex', later);
+  const lines = fs.readFileSync(path.join(dir, `rollout-2026-12-24T10-00-00-${other}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(lines[0].payload.id, other);
+  assert.strictEqual(lines.length, 6);
+  assert.strictEqual(lines.at(-1).payload.type, 'task_complete');
+});
+
+test('a phrase is found in the conversations of a folder, whatever the accents', async () => {
+  const home = tmp();
+  const dir = tmp();
+  const folder = path.join(home, '.claude', 'projects', claudeFolder(path.resolve(dir)));
+  fs.mkdirSync(folder, { recursive: true });
+  const talk = (n, me, ai) => fs.writeFileSync(path.join(folder, `${String(n).repeat(8)}-1111-4111-8111-111111111111.jsonl`), jsonl([
+    { type: 'user', cwd: dir, timestamp: '2026-12-24T10:00:00.000Z', message: { content: me } }, { type: 'assistant', timestamp: '2026-12-24T10:00:01.000Z', message: { content: [{ type: 'text', text: ai }] } }]));
+  talk(1, 'ajoute un calendrier', 'Le bouton Réserver marche.');
+  talk(2, 'change le titre', 'Fait.');
+  const found = await search(dir, 'reserver', { home });
+  assert.deepStrictEqual(found.map((c) => [c.title, c.me, c.text]), [['ajoute un calendrier', false, 'Le bouton Réserver marche.']]);
+  assert.deepStrictEqual(await search(dir, 're', { home }), [], 'too short');
 });

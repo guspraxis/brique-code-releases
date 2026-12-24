@@ -24,7 +24,7 @@ export function setVue(value) {
 
 export function update(changes) {
   Object.assign(state, changes);
-  for (const fn of listeners) fn(state, changes);
+  for (const fn of listeners) { try { fn(state, changes); } catch (err) { console.error(err); } }
 }
 
 export function subscribe(fn) {

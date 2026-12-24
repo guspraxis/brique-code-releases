@@ -127,6 +127,15 @@ export async function restartAgent(id) {
   }
 }
 
+// « Revenir ici »: the same AI, its conversation cut before that message. Returns the message.
+export async function goBack(id, i, files) {
+  const { session, text } = await window.brique.fil.goBack(id, i, { files, cols: 100, rows: 30 });
+  addSession(session, { quiet: true });
+  forgetSession(id, { replacedBy: session.id });
+  update({ focusedId: session.id });
+  return text;
+}
+
 // Éco / Normal / À fond for an agent that runs: the same agent, in its own conversation.
 export async function changeMode(id, mode) {
   try {
@@ -234,15 +243,15 @@ function targetSession() {
     || null;
 }
 
-function preferredAgent() {
-  const order = ['claude', 'codex', 'gemini', 'opencode'];
-  return order.find((id) => agentInfo(id).installed) || null;
+export function preferredAgent() {
+  const last = [...(state.project?.agents || [])].reverse().find((r) => r?.role === 'main')?.agentId;
+  return [last, 'claude', 'codex', 'agy', 'gemini', 'opencode'].find((id) => id && agentInfo(id).installed) || null;
 }
 
 // The agent askAgent starts when none runs, one per game: a second request meanwhile (a second click while the sign-in
 // check takes a few seconds, another button) goes to that same agent, never starts a second one.
 const firstStart = new Map(); // projectId -> Promise of the new agent's terminal id (null: it did not start)
-function startFirstAgent(agentId) {
+export function startFirstAgent(agentId) {
   const key = state.project?.id;
   if (!firstStart.has(key)) firstStart.set(key, startAgent(agentId).finally(() => firstStart.delete(key)));
   return firstStart.get(key);
@@ -251,20 +260,20 @@ function startFirstAgent(agentId) {
 // Sends a request to an agent: the one given (sessionId), else the focused one (or the chief). Starts an agent if
 // none runs. quiet: a note from Brique itself (no tab switch, no toast; it may go together with other notes).
 // stay: the page shown stays.
-export async function askAgent(text, { sessionId = null, quiet = false, stay = false } = {}) {
+export async function askAgent(text, { sessionId = null, agentId = null, quiet = false, stay = false } = {}) {
   const chosen = sessionId ? state.sessions.get(sessionId) : null;
   // A note for one agent never goes to another one instead.
   if (quiet && sessionId && (!chosen || chosen.status === 'exited')) return false;
   let target = chosen && chosen.status !== 'exited' ? chosen : targetSession();
   // A note from Brique with no agent running: nobody to tell, do not start one just for it.
   if (!target && quiet) return false;
-  if (!target) {
-    const agentId = preferredAgent();
-    if (!agentId) {
+  if (!target || (agentId && target.meta.prete && target.meta.agentId !== agentId)) {
+    const who = agentId || preferredAgent();
+    if (!who) {
       toast('Aucun agent IA installé. Ouvre « Comptes IA » pour en ajouter un.', 'error');
       return false;
     }
-    const id = await startFirstAgent(agentId);
+    const id = await startFirstAgent(who);
     if (!id) return false;
     target = state.sessions.get(id);
     if (!target) return false;

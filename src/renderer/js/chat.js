@@ -1,11 +1,11 @@
 // « Conversation »: what the person asked, what the AI does, its answers, and the files it changed after each request.
-import { h, icon, clear, toast, timeAgo } from './ui.js';
+import { h, icon, clear, toast, timeAgo, modal } from './ui.js';
 import { state, agentInfo } from './store.js';
 import { markdown, codeBlock } from './md.js';
 import { diffView } from './diff.js';
 import { hasTrustPrompt, answerTrust } from './xterms.js';
-import { pendingCount } from './agents.js';
-import { undoLast } from './pane-menu.js';
+import { pendingCount, goBack, resumeAgents } from './agents.js';
+import { undoLast, CHANGE } from './pane-menu.js';
 import { photo, enlarge } from './regard.js';
 
 // The AIs whose conversation Brique can read (main ipc/fil.js); the others keep their terminal.
@@ -33,7 +33,7 @@ const hour = (at) => (at ? new Date(at).toLocaleTimeString('fr-FR', { hour: '2-d
 const DOES = {
   lire: ['search', 'A lu', 'Lit'], chercher: ['search', 'A cherché', 'Cherche'], modifier: ['plan', 'A modifié', 'Modifie'], lancer: ['play', 'A lancé', 'Lance'],
   web: ['external', 'A regardé sur Internet', 'Regarde sur Internet'], aide: ['swarm', 'A confié à une aide', 'Confie à une aide'], github: ['send', 'GitHub', 'GitHub'],
-  apercu: ['monitor', 'A testé', 'Teste'], memoire: ['sparkles', 'Mémoire du projet', 'Mémoire du projet'], question: ['help', 'T’a demandé', 'Te demande'], outil: ['bolt', 'A utilisé', 'Utilise'],
+  apercu: ['monitor', 'A testé', 'Teste'], memoire: ['book', 'Mémoire du projet', 'Mémoire du projet'], question: ['help', 'T’a demandé', 'Te demande'], outil: ['bolt', 'A utilisé', 'Utilise'],
 };
 
 // Consecutive readings on one line, and consecutive changes of one file.
@@ -176,7 +176,7 @@ function summary(items, me) {
   return said.join(' · ') || count(items.filter((x) => x.k === 'action').length, 'action');
 }
 
-export function chatView({ onTerminal, onFix }) {
+export function chatView({ onTerminal, onFix, onAgain }) {
   const list = h('div', { class: 'chat-list' });
   const live = h('div', { class: 'chat-live' });
   const writing = h('div', { class: 'chat-writing', hidden: true });
@@ -291,12 +291,13 @@ export function chatView({ onTerminal, onFix }) {
   function welcome() {
     const info = agentInfo(session()?.meta.agentId);
     return h('div', { class: 'chat-welcome' }, h('h2', {}, `Nouvelle conversation avec ${info.name}`),
-      h('p', { class: 'muted' }, 'Écris ce que tu veux en dessous, avec tes mots. Tu verras ici chaque chose qu’il fait, sa réponse, puis les fichiers changés.'));
+      h('p', { class: 'muted' }, 'Écris ce que tu veux en dessous, avec tes mots.'),
+      session()?.meta.prete && state.project?.agents?.length ? h('button', { class: 'btn small', onclick: resumeAgents }, icon('history'), 'Reprendre là où j’en étais') : null);
   }
 
   function turnEl({ me, items }, { last, done, made, open }) {
     const box = h('div', { class: 'turn' });
-    if (me) box.append(me.brique ? h('details', { class: 'chat-brique' }, h('summary', {}, 'Message de Brique à l’IA'), h('p', {}, me.text)) : h('div', { class: 'me', title: hour(me.at) }, me.text));
+    if (me) box.append(me.brique ? h('details', { class: 'chat-brique' }, h('summary', {}, 'Message de Brique à l’IA'), h('p', {}, me.text)) : h('div', { class: 'me-line' }, h('button', { class: 'icon-btn me-back', title: 'Revenir ici', 'aria-label': 'Revenir ici', onclick: () => askBack(me) }, icon('undo')), h('div', { class: 'me', title: hour(me.at) }, me.text)));
     if (last || !done) box.append(...partsOf(items, open));
     else {
       // An earlier request: its answer, the way there folded.
@@ -322,6 +323,29 @@ export function chatView({ onTerminal, onFix }) {
         timesBox(items, me, me.first ? talk(id).openedIn : 0, open)));
     }
     return box;
+  }
+
+  // « Revenir ici »: the conversation, and the files, as they were before that message.
+  async function askBack(me) {
+    const mine = id;
+    try {
+      const { files } = await window.brique.fil.before(mine, me.i);
+      const too = h('input', { type: 'checkbox', checked: true });
+      const go = h('button', { class: 'btn primary back-yes', onclick: async () => {
+        go.disabled = true;
+        try { const text = await goBack(mine, me.i, files.length ? too.checked : false); m.close(); onAgain(text); } catch (err) { go.disabled = false; toast(err.message, 'error', 9000); }
+      } }, icon('undo'), 'Revenir ici');
+      const m = modal({
+        title: 'Revenir à ce message ?',
+        body: [
+          h('p', { style: { margin: 0 } }, 'L’IA oublie ce qui a été dit depuis. Ton message revient dans la zone d’écriture : change-le, puis renvoie-le.'),
+          files.length ? h('label', { class: 'relay-toggle' }, too, h('span', {}, h('b', {}, `Remettre aussi les fichiers (${files.length})`), h('span', { class: 'faint' }, 'Tout ce qui a changé dans le projet depuis ce message, aussi par toi ou une autre IA.'))) : h('p', { class: 'faint', style: { margin: 0 } }, 'Aucun fichier n’a changé depuis.'),
+          files.length ? h('ul', { class: 'undo-files' }, files.slice(0, 100).map((f) => h('li', {}, f.file, h('span', { class: 'faint' }, ` ${CHANGE[f.change] || CHANGE.M}`)))) : null,
+          h('p', { class: 'faint', style: { margin: 0 } }, 'Rien n’est perdu : l’ancienne conversation reste à gauche, les fichiers d’aujourd’hui dans l’historique.'),
+        ].filter(Boolean),
+        footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Annuler'), go],
+      });
+    } catch (err) { toast(err.message, 'error', 9000); }
   }
 
   // ---- After a request: the files changed ----
@@ -374,6 +398,7 @@ export function chatView({ onTerminal, onFix }) {
 
   // ---- What happens now ----
   let liveKey = '';
+  let answered = { text: '', at: 0 }; // its screen takes a moment to change: a second click would answer something else
   function drawLive(force = false) {
     const s = session();
     if (!s) return;
@@ -381,7 +406,8 @@ export function chatView({ onTerminal, onFix }) {
     const info = agentInfo(s.meta.agentId);
     const queued = pendingCount(id);
     const waiting = t.waiting.filter((w) => Date.now() - w.at < 30 * 60000);
-    const asks = t.question ? 'question' : t.asking ? 'terminal' : hasTrustPrompt(id) ? 'dossier' : '';
+    const just = t.question && !t.question.key && t.question.text === answered.text && Date.now() - answered.at < 2500;
+    const asks = just ? '' : t.question ? 'question' : t.asking ? 'terminal' : hasTrustPrompt(id) ? 'dossier' : '';
     const items = [...t.items.values()];
     const now = [...items].reverse().find((x) => x.k === 'action' && x.ok === null);
     const lastMe = [...items].reverse().find((x) => x.k === 'toi');
@@ -393,7 +419,7 @@ export function chatView({ onTerminal, onFix }) {
     live.replaceChildren(...waiting.map((w) => h('div', { class: 'me sending', title: queued ? 'Partira dès que l’IA est prête' : '' }, w.text)));
     if (asks === 'question') live.append(questionBox(t.question, info));
     else if (asks) live.append(h('div', { class: 'chat-ask' }, h('b', {}, asks === 'dossier' ? `${info.name} demande s’il peut travailler dans ce dossier` : `${info.name} attend ta réponse`), h('div', { class: 'row' },
-      asks === 'dossier' ? h('button', { class: 'btn primary small', onclick: () => answerTrust(id, s.meta.agentId) }, icon('check'), 'Oui, je fais confiance') : h('button', { class: 'btn primary small', onclick: onTerminal }, 'Répondre dans son terminal'))));
+      asks === 'dossier' ? h('button', { class: 'btn primary small', onclick: () => { answerTrust(id, s.meta.agentId); drawLive(); } }, icon('check'), 'Oui, je fais confiance') : h('button', { class: 'btn primary small', onclick: onTerminal }, 'Répondre dans son terminal'))));
     else if (working()) {
       const [, , does] = (now && DOES[now.kind]) || [];
       const said = s.status === 'starting' ? `${info.name} démarre…` : now ? `${does} ${now.what || ''}` : 'Réfléchit…';
@@ -413,7 +439,11 @@ export function chatView({ onTerminal, onFix }) {
     const label = (text) => (/^yes\b/i.test(text) ? (/don.t ask|always|allow all|during this session/i.test(text) ? 'Oui, et ne plus demander' : 'Oui') : /^no\b/i.test(text) ? 'Non' : text);
     const pick = (o) => async (e) => {
       for (const b of e.currentTarget.parentElement.children) b.disabled = true;
-      try { await window.brique.fil.answer(id, o.n, q.real || q.text); } catch (err) { toast(err.message, 'error'); drawLive(true); }
+      try {
+        await window.brique.fil.answer(id, o.n, q.real || q.text);
+        answered = { text: q.real || q.text, at: Date.now() };
+        drawLive();
+      } catch (err) { toast(err.message, 'error'); drawLive(true); }
     };
     return h('div', { class: 'chat-ask' }, h('b', {}, `${info.name} te demande`), h('pre', {}, q.text),
       h('div', { class: 'row chat-choices' }, q.options.filter((o) => !/^(Type something|Chat about this)/i.test(o.label)).map((o, i) => h('button', { class: `btn small${i ? '' : ' primary'}`, title: o.label, onclick: pick(o) }, label(o.label)))),

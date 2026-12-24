@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld('brique', {
   // Agents are started, closed and restarted in the main process: every page (this window, tablets) hears of it
   // (onStarted, onClosed, onMeta) and shows the same agents.
   term: {
+    prepare: (id, size) => call('term:prepare', id, size),
+    ahead: (on) => call('term:avance', on),
     startAgent: (opts) => call('term:startAgent', opts),
     // « Reprendre »: which agents come back, each in its own conversation (resumeDone: this page started them).
     resumePlan: (projectId, token) => call('term:resumePlan', projectId, token),
@@ -132,6 +134,9 @@ contextBridge.exposeInMainWorld('brique', {
     answer: (id, n, text) => call('fil:repondre', id, n, text),
     choose: (id, key, choice) => call('fil:choisir', id, key, choice),
     list: (projectId) => call('fil:liste', projectId),
+    before: (id, i) => call('fil:avant', id, i),
+    goBack: (id, i, opts) => call('fil:revenir', id, i, opts),
+    search: (words) => call('fil:chercher', words),
   },
   // The chief's team is run by the main process; the pages say what happens ({ projectId, text }).
   team: {
@@ -239,6 +244,13 @@ contextBridge.exposeInMainWorld('brique', {
     // What came of an AI's sending: { projectId, ok, text, page }.
     onDone: (fn) => on('depot:done', fn),
     onAsks: (fn) => on('depot:asks', fn),
+  },
+  // « Mettre en ligne » (main: site.js).
+  site: {
+    state: (projectId) => call('site:state', projectId),
+    publish: (projectId) => call('site:publish', projectId),
+    remove: (projectId) => call('site:remove', projectId),
+    onStep: (fn) => on('site:step', fn),
   },
   // « Tâches » (ipc/taches.js).
   taches: {

@@ -176,4 +176,4 @@ async function suggest(dir, versions = []) {
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
 
-module.exports = { info, start, commit, push, clone, pull, connect, identity, ownRepository, keysOnline, suggest, webPage, explain, SECRET };
+module.exports = { git, must, info, start, commit, push, clone, pull, connect, identity, ownRepository, keysOnline, suggest, webPage, explain, SECRET };

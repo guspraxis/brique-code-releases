@@ -117,3 +117,21 @@ test('annuler: the first version of a project and a return to an old one are nob
   await versions.restore(project, first);
   assert.strictEqual(await versions.undoPlan(project, 'chef'), null);
 });
+
+test('before a message: the version of just before, whoever changed things since', async () => {
+  const { project, versions, put, read, has } = setup();
+  await versions.open(project);
+  const asked = Date.now() + 60000;
+  assert.strictEqual(await versions.before(project, asked), null, 'nothing since');
+  const by = (slot, ms) => `${slot} ${(asked + ms).toString(36)}-1`;
+  put('avant.txt', 'garde');
+  await versions.save(project, 'avant', by('chef', -30000));
+  put('a.txt', 'changé');
+  await versions.save(project, 'demande', by('chef', 100));
+  put('autre.txt', 'x');
+  await versions.save(project, 'une autre IA', by('aide', 9000));
+  const back = await versions.before(project, asked);
+  assert.deepStrictEqual(back.files, [{ change: 'M', file: 'a.txt' }, { change: 'D', file: 'autre.txt' }]);
+  await versions.restore(project, back.hash);
+  assert.ok(read('a.txt').startsWith('un\n') && has('avant.txt') && !has('autre.txt'));
+});

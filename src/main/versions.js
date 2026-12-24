@@ -192,6 +192,27 @@ class Versions {
     });
   }
 
+  // The version of just before that moment, and the files that changed since: null when nothing did.
+  before(project, at) {
+    return this.serial(project, async () => {
+      if (!fs.existsSync(path.join(gitDirOf(project), 'HEAD')) || readState(project).mode === 'correctif') return null;
+      await this.saveNow(project, NOW);
+      const out = await this.must(project, ['log', '--first-parent', '-n500', '--format=%x1e%P%x1f%ct%x1f%(trailers:key=Brique-IA,valueonly,separator=%x20)'], 'lire les versions');
+      let hash = null;
+      for (const chunk of out.split('\x1e').slice(1)) {
+        const [parents, ct, by] = chunk.trim().split('\x1f');
+        // An AI's work counts from when it was asked (task-log.js taskId).
+        const asked = parseInt(/^\S+ ([0-9a-z]+)(-\S*)?$/.exec(by || '')?.[1], 36);
+        if (parents && (asked > 1.5e12 ? asked : Number(ct) * 1000) >= at - 4000) hash = parents.split(' ')[0];
+      }
+      if (!hash) return null;
+      const list = (await this.must(project, ['diff', '--name-status', '--no-renames', '-z', 'HEAD', hash], 'comparer les versions')).split('\0');
+      const files = [];
+      for (let i = 0; i + 1 < list.length; i += 2) files.push({ change: list[i].trim()[0], file: list[i + 1] });
+      return files.length ? { hash, files } : null;
+    });
+  }
+
   // The files as they were in that version, as a new version (the newer ones stay in the history).
   restore(project, hash, label = '') {
     return this.serial(project, async () => {

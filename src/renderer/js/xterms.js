@@ -5,14 +5,14 @@ import { fromClipboard, acceptDrops, mention } from './attach.js';
 const terms = new Map(); // id -> { term, fit, el, observer, recent, trustPrompt, onTrust }
 
 const THEME = {
-  background: '#0f0d0c',
-  foreground: '#efe7e0',
-  cursor: '#ff6b1a',
-  cursorAccent: '#0f0d0c',
-  selectionBackground: 'rgba(255, 107, 26, 0.35)',
-  black: '#1c1815', red: '#f07167', green: '#5ad68a', yellow: '#f3c64b',
-  blue: '#5aa9f0', magenta: '#c08cf0', cyan: '#5ccfd6', white: '#e8e0d8',
-  brightBlack: '#6f635a', brightRed: '#ff8f86', brightGreen: '#7be3a3', brightYellow: '#ffd76e',
+  background: '#121315',
+  foreground: '#e6e6e4',
+  cursor: '#f26b2e',
+  cursorAccent: '#121315',
+  selectionBackground: 'rgba(242, 107, 46, 0.35)',
+  black: '#1f2023', red: '#f07167', green: '#5ad68a', yellow: '#f3c64b',
+  blue: '#5aa9f0', magenta: '#c08cf0', cyan: '#5ccfd6', white: '#dcdcda',
+  brightBlack: '#81858b', brightRed: '#ff8f86', brightGreen: '#7be3a3', brightYellow: '#ffd76e',
   brightBlue: '#82bdf5', brightMagenta: '#d3a8f5', brightCyan: '#86dfe4', brightWhite: '#ffffff',
 };
 
@@ -241,12 +241,26 @@ export function hasTrustPrompt(id) {
 // the others number their choices.
 export function answerTrust(id, agentId) {
   const entry = terms.get(id);
-  if (!entry) return;
-  const key = { claude: '\x1b[B', agy: '' }[agentId] ?? '1';
-  if (key) window.brique.term.write(id, key);
-  setTimeout(() => window.brique.term.write(id, '\r'), 250);
+  if (!entry || entry.trustAnswered) return; // a second click would pick « No »
   entry.trustAnswered = true;
   showTrust(entry, false);
+  const key = { claude: '\x1b[B', agy: '' }[agentId] ?? '1';
+  const screen = () => {
+    const { active } = entry.term.buffer;
+    return Array.from({ length: entry.term.rows }, (_, i) => active.getLine(active.baseY + i)?.translateToString(true) || '').join('\n');
+  };
+  // Claude Code offers « No, exit » first: Enter only once the arrow is on « Yes ». Codex takes the digit alone: Enter
+  // would answer its next question.
+  const onYes = () => /❯\s*(\d\.\s*)?Yes/.test(screen());
+  const press = (left) => {
+    if (key && !(agentId === 'claude' && onYes())) window.brique.term.write(id, key);
+    setTimeout(() => {
+      if (agentId === 'claude' ? onYes() : TRUST.test(screen().replace(/\s/g, ''))) window.brique.term.write(id, '\r');
+      else if (agentId === 'claude' && left) press(left - 1);
+      else if (agentId === 'claude') { entry.trustAnswered = false; showTrust(entry, true); }
+    }, 300);
+  };
+  press(10);
 }
 
 // Places the terminal into a pane body and keeps it sized to the pane.

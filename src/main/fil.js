@@ -373,7 +373,7 @@ const titleOf = async (file, agentId) => (await headOf(file, agentId))?.title ||
 const same = (a, b) => path.resolve(String(a || '')).toLowerCase() === path.resolve(b).toLowerCase();
 
 // The conversations had in that folder, newest first: [{ id, agentId, title, at }].
-async function list(dir, { home = os.homedir(), max = 30 } = {}) {
+async function list(dir, { home = os.homedir(), max = 30, files = false } = {}) {
   const found = [];
   const folder = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects', claudeFolder(path.resolve(dir)));
   for (const f of names(folder)) if (/^[0-9a-f-]{8,64}\.jsonl$/i.test(f)) found.push({ id: f.slice(0, -6), agentId: 'claude', file: path.join(folder, f) });
@@ -384,10 +384,35 @@ async function list(dir, { home = os.homedir(), max = 30 } = {}) {
   for (const c of dated) {
     const h = await headOf(c.file, c.agentId);
     if (!h?.title || h.robot || (c.agentId === 'codex' && !same(h.cwd, dir))) continue;
-    out.push({ id: c.id, agentId: c.agentId, title: h.title, at: c.at });
+    out.push({ id: c.id, agentId: c.agentId, title: h.title, at: c.at, ...(files ? { file: c.file } : {}) });
     if (out.length >= max) break;
   }
   return out;
 }
 
-module.exports = { Fil, question, tests, list, titleOf, codexFile };
+// ---- A phrase, in every conversation ----
+const fold = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// The conversations of that folder where the words were said, by the person or by the AI: [{ id, agentId, title, at, text }].
+async function search(dir, words, { home = os.homedir(), max = 10, until = Date.now() + 4000 } = {}) {
+  const wanted = fold(words).trim();
+  const found = [];
+  if (wanted.length < 3) return found;
+  for (const c of await list(dir, { home, max: 100, files: true })) {
+    if (Date.now() > until || found.length >= max) break;
+    const { file, ...shown } = c;
+    let raw;
+    try { raw = await fs.promises.readFile(file, 'utf8'); } catch { continue; }
+    if (!fold(raw).includes(wanted)) continue;
+    const fil = new Fil(file, { dir, agentId: c.agentId });
+    fil.take(Buffer.from(`${raw}\n`));
+    const said = [...fil.items].reverse().find((x) => (x.k === 'toi' || x.k === 'texte') && !x.brique && fold(x.text).includes(wanted));
+    if (!said) continue;
+    const text = said.text.replace(/\s+/g, ' ');
+    const from = Math.max(0, fold(text).indexOf(wanted) - 40);
+    found.push({ ...shown, me: said.k === 'toi', text: `${from ? '…' : ''}${text.slice(from, from + 160)}` });
+  }
+  return found;
+}
+
+module.exports = { Fil, search, question, tests, list, titleOf, codexFile };

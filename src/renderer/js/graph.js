@@ -4,10 +4,10 @@ import { state } from './store.js';
 import { openInFiles } from './files.js';
 
 const COLORS = ['#3987e5', '#199e70', '#c98500'];
-const OTHER = '#cfc4ba'; // from the 4th AI on: its number tells which one
-const NOTE = '#f4ede7';
-const FILE = '#7d7067';
-const CLASH = '#f07167';
+const OTHER = '#c3c6cb'; // from the 4th AI on: its number tells which one
+const NOTE = '#ededeb';
+const FILE = '#81858b';
+const CLASH = '#ee6f66';
 const FONT = '12px "Segoe UI", system-ui, sans-serif';
 const places = new Map(); // project id -> { at: Map id -> { x, y }, view }
 
@@ -150,7 +150,7 @@ export function renderGraph(root) {
     for (const l of links) {
       const on = words ? matches(l.a) || matches(l.b) : !focus || l.a === focus || l.b === focus;
       c.globalAlpha = on ? (focus || l.type === 'ia' ? 0.95 : 0.55) : 0.1;
-      c.strokeStyle = l.type === 'ia' ? (clash.has(l.to) ? CLASH : colorOf(l.tag)) : l.type === 'code' ? '#5a4f47' : '#b8a999';
+      c.strokeStyle = l.type === 'ia' ? (clash.has(l.to) ? CLASH : colorOf(l.tag)) : l.type === 'code' ? '#4a4e55' : '#a6a9ae';
       c.lineWidth = l.type === 'ia' ? 2 : 1;
       c.setLineDash(l.type === 'zone' ? [3, 4] : []);
       c.beginPath(); c.moveTo(px(l.a), py(l.a)); c.lineTo(px(l.b), py(l.b)); c.stroke();
@@ -173,10 +173,10 @@ export function renderGraph(root) {
       if (n.type === 'fiche') { c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); } else c.arc(x, y, r, 0, 7);
       c.fill();
       c.lineWidth = 2;
-      c.strokeStyle = '#14110f';
+      c.strokeStyle = '#18191b';
       c.stroke();
       if (n === chosen || (n.type === 'ia' && n.busy) || red) { c.strokeStyle = red ? CLASH : n.type === 'ia' ? colorOf(n.tag) : NOTE; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 4, 0, 7); c.stroke(); }
-      if (n.type === 'ia') { c.fillStyle = '#14110f'; c.font = `700 ${Math.round(12 * scale)}px "Segoe UI", system-ui, sans-serif`; c.fillText(String(n.number), x, y + 4 * scale); c.font = FONT; }
+      if (n.type === 'ia') { c.fillStyle = '#18191b'; c.font = `700 ${Math.round(12 * scale)}px "Segoe UI", system-ui, sans-serif`; c.fillText(String(n.number), x, y + 4 * scale); c.font = FONT; }
       const must = n === focus || n.type === 'ia' || red || (words && on);
       if (must || (on && (n.type === 'fiche' || n.by.length || focus || view.k > 1.15 || nodes.length < 40))) labels.push({ n, x, y: y + r + 14, must, text: `${red ? '⚠ ' : ''}${n.name}` });
     }
@@ -189,9 +189,9 @@ export function renderGraph(root) {
       taken.push(rect);
       c.globalAlpha = 1;
       c.lineWidth = 3;
-      c.strokeStyle = '#14110f';
+      c.strokeStyle = '#18191b';
       c.strokeText(l.text, l.x, l.y);
-      c.fillStyle = l.n.type === 'fichier' && !l.n.by.length ? '#a5978b' : '#f4ede7';
+      c.fillStyle = l.n.type === 'fichier' && !l.n.by.length ? '#a6a9ae' : '#ededeb';
       c.fillText(l.text, l.x, l.y);
     }
     c.globalAlpha = 1;

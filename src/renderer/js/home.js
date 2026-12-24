@@ -1,5 +1,5 @@
 // Home: describe a game to create it, or reopen an existing one.
-import { h, icon, toast, timeAgo, gradientFor, clear, moreMenu } from './ui.js';
+import { h, icon, toast, timeAgo, clear, moreMenu } from './ui.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { gameMenu } from './delete-game.js';
 import { trustButton } from './shared-game.js';
@@ -7,11 +7,11 @@ import { openFromGitHub } from './git-ui.js';
 
 export function renderHome(root, { openProject }) {
   const describe = h('textarea', {
-    placeholder: 'Décris ton projet… Ex. : un site pour réserver des cours de guitare, avec un calendrier et un paiement en ligne.',
+    placeholder: 'Décris ce que tu veux faire. Exemple : un site pour réserver des cours de guitare, avec un calendrier.',
     rows: 3,
   });
   const name = h('input', { class: 'input', placeholder: 'Nom du projet', maxlength: 60 });
-  const createBtn = h('button', { class: 'btn primary', onclick: create }, icon('sparkles'), 'Créer le projet');
+  const createBtn = h('button', { class: 'btn primary', onclick: create }, 'Créer le projet');
   describe.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) create();
   });
@@ -42,18 +42,18 @@ export function renderHome(root, { openProject }) {
     window.brique.web ? null : ['Exporter tous mes projets', 'send', 'Pour changer d’ordinateur : un fichier par projet, à ouvrir sur l’autre PC avec « Ouvrir un projet partagé »', 'export-all', (e) => exportAll(e.currentTarget)],
     ['Vérifier mon installation', 'check', 'Ton PC, tes IA, la dictée', '', () => window.__brique.update({ view: 'setup' })],
   ]);
-  const page = h('div', { class: 'page' }, h('div', { class: 'wrap' },
+  const pc = !window.brique.web;
+  const page = h('div', { class: 'page' }, h('div', { class: 'wrap home' },
     h('section', { class: 'hero' },
-      h('h1', {}, 'Une idée. ', h('span', { class: 'accent' }, 'Plusieurs IA.')),
-      h('p', {}, 'Décris ton projet. Tes IA le codent ensemble, avec tes abonnements.'),
+      h('h1', {}, 'Nouveau projet'),
       h('div', { class: 'composer' },
         describe,
-        h('div', { class: 'composer-bottom' }, name, h('span', { class: 'faint' }, 'Ctrl + Entrée · F8 pour parler'), h('div', { class: 'spacer' }), micButton(describe), createBtn))),
+        h('div', { class: 'composer-bottom' }, name, h('span', { class: 'spacer' }), micButton(describe), createBtn))),
     h('div', { class: 'section-title' },
       h('h2', {}, 'Mes projets'),
       h('div', { class: 'row' },
-        window.brique.web ? null : h('button', { class: 'btn small open-folder', onclick: (e) => openFolder(openProject, e.currentTarget), title: 'Un projet que tu as déjà sur ce PC : il reste à sa place et tes fichiers ne changent pas' }, icon('folder'), 'Ouvrir un dossier'),
-        window.brique.web ? null : h('button', { class: 'btn small open-github', onclick: () => openFromGitHub(openProject, () => window.__brique.update({ view: 'accounts' })).catch((err) => toast(err.message, 'error')) }, icon('download'), 'Ouvrir depuis GitHub'),
+        pc ? h('button', { class: 'btn small open-folder', onclick: (e) => openFolder(openProject, e.currentTarget), title: 'Un projet que tu as déjà sur ce PC : il reste à sa place et tes fichiers ne changent pas' }, icon('folder'), 'Ouvrir un dossier') : null,
+        pc ? h('button', { class: 'btn small open-github', onclick: () => openFromGitHub(openProject, () => window.__brique.update({ view: 'accounts' })).catch((err) => toast(err.message, 'error')) }, icon('branch'), 'Ouvrir depuis GitHub') : null,
         more.el)),
     list));
 
@@ -105,20 +105,13 @@ async function loadProjects(list, openProject) {
   try { projects = await window.brique.projects.list(); } catch (err) { toast(err.message, 'error'); }
   clear(list);
   if (!projects.length) {
-    list.style.display = 'block';
-    list.append(h('div', { class: 'empty-state' }, 'Aucun projet pour l’instant. Décris ton premier projet juste au-dessus !'));
+    list.append(h('p', { class: 'muted' }, 'Aucun projet pour l’instant.'));
     return;
   }
-  list.style.display = '';
   for (const p of projects) {
     list.append(h('div', { class: 'project-card-wrap', 'data-id': p.id },
-      h('button', { class: 'project-card', onclick: () => openProject(p) },
-        h('div', { class: 'project-thumb', style: { background: gradientFor(p.name) } },
-          h('div', { class: 'blocks' }), p.name.slice(0, 1).toUpperCase()),
-        h('div', { class: 'project-info' },
-          h('b', {}, p.name),
-          h('span', { class: 'project-folder', title: p.dir }, p.dir),
-          h('span', {}, `Ouvert ${timeAgo(p.openedAt || p.createdAt)}`))),
+      h('button', { class: 'project-card', title: p.dir, onclick: () => openProject(p) },
+        icon('folder'), h('b', {}, p.name), h('span', { class: 'project-folder' }, p.dir), h('span', { class: 'project-when' }, timeAgo(p.openedAt || p.createdAt))),
       gameMenu(p)));
   }
 }

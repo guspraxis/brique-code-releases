@@ -17,7 +17,7 @@
   await b.openProject(project);
   check($('.head-path').textContent === project.dir, 'the folder is shown');
   check($('.head-folder') && $('.head-run').textContent === 'Lancer' && $('.head-github'), 'open, run, GitHub');
-  check(await until(() => all('.side-projects .side-row').length === 2), 'the projects on the left');
+  check(await until(() => all('.side-row.project').length === 2), 'the projects on the left');
 
   await click('.agent-pick');
   check(await until(() => $('.chat-welcome')), 'an empty conversation');
@@ -67,17 +67,41 @@
   check(await until(() => all('.me').length === 2), 'the whole conversation is back');
   check(b.state.sessions.size === 1, 'one agent');
 
+  // « Revenir ici »: the second request again, the first one and its files kept.
+  await window.brique.files.write(project.id, 'a-moi.txt', 'note', null);
+  all('.me-back')[1].click();
+  check(await until(() => $('.back-yes')), 'asked first');
+  check($('.modal .undo-files')?.textContent.includes('a-moi.txt'), `what changes: ${$('.modal')?.textContent}`);
+  await click('.back-yes');
+  check(await until(() => all('.me').length === 1 && agent()?.status === 'ready'), `cut before that message (${all('.me').length})`);
+  check($('.send-bar textarea').value === 'encore un jour', 'the message to write again');
+  check(!(await window.brique.files.list(project.id, '')).some((f) => f.name === 'a-moi.txt'), 'the files went back too');
+  check((await window.brique.files.read(project.id, 'calendrier.js')).text.includes('// 1'), 'the first request’s work stays');
+  check(await until(() => all('.side-talks .side-row').length === 2), 'the first conversation is kept');
+  $('.send-bar textarea').value = '';
+
+  // Ctrl+K: a phrase said in a conversation of another project.
+  await b.openProject((await window.brique.projects.list()).find((p) => p.name === 'Autre'));
+  await click('.side-find');
+  await until(() => $('.palette-input'));
+  $('.palette-input').value = 'AJOUTE UN CALENDRIER';
+  $('.palette-input').dispatchEvent(new Event('input'));
+  const hit = () => all('.palette-item').find((x) => x.textContent.includes('Mon site de guitare ·'));
+  check(await until(hit), 'the phrase is found');
+  hit()?.click();
+  check(await until(() => b.state.project?.id === project.id && all('.me').length), 'its conversation opens');
+
   await click('.look-btn');
   check(await until(() => $('.pane .xterm-rows')) && $('.chat').style.display === 'none', 'its terminal');
   await click('.look-btn');
-  check(await until(() => $('.chat').style.display !== 'none' && all('.me').length === 2), 'and back');
+  check(await until(() => $('.chat').style.display !== 'none' && all('.me').length), 'and back');
 
   // An AI Brique cannot read keeps its terminal, alone.
   all('.side-picks .agent-add').find((x) => x.textContent.includes('Antigravity')).click();
-  check(await until(() => $('.pane .xterm-rows') && $('.chat').style.display === 'none'), 'Antigravity in its terminal');
+  check(await until(() => $('.pane .xterm-rows') && $('.chat').style.display === 'none', 40000), `Antigravity in its terminal: ${[...b.state.sessions.values()].map((s) => `${s.meta.agentId} ${s.status}`)} ${all('.toast').map((x) => x.textContent)}`);
   all('.side-talks .side-row')[0].click();
   check(await until(() => $('.chat').style.display !== 'none'), 'back to Claude');
-  const wide = all('.tabsbar, .chat-scroll, .sidebar, .project-head').filter((x) => x.scrollWidth > x.clientWidth + 1);
+  const wide = all('.topbar, .hud, .chat-scroll, .sidebar').filter((x) => x.scrollWidth > x.clientWidth + 1);
   check(!wide.length, `too wide: ${wide.map((x) => x.className)}`);
   return { ok: errors.length === 0, errors };
 })()

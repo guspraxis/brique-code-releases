@@ -4,7 +4,10 @@ const projects = require('../projects');
 const records = require('../agent-records');
 const { placeOf } = require('../espaces');
 const { sessionNote } = require('../task-log');
-const { Fil, question, list, titleOf, codexFile } = require('../fil');
+const { Fil, question, list, search, titleOf, codexFile } = require('../fil');
+const { fork } = require('../revenir');
+const { tagOf } = require('../app-helpers');
+const { startAgent, closeAgent } = require('./terminals');
 const { codexWriting, inside } = require('../direct');
 
 const READS = ['claude', 'codex'];
@@ -87,6 +90,47 @@ function register(ctx) {
 
   // The same for a question the AI's program sent to Brique (direct.js).
   ctx.handle('fil:choisir', (id, key, choice) => { agent(id); ctx.direct.answer(id, String(key), choice || {}); });
+
+  // « Revenir ici »: the message it is about, and the version of the files from just before it.
+  async function place(id, i) {
+    const snap = agent(id);
+    const { meta } = snap;
+    if (meta.espace) throw new Error('Cette IA travaille dans sa copie du projet : on ne peut pas revenir en arrière ici.');
+    if (snap.status === 'busy') throw new Error('Cette IA travaille : attends qu’elle ait fini, ou arrête-la.');
+    const known = open.get(id);
+    const message = known?.fil.items.find((x) => x.i === i && x.k === 'toi');
+    if (!message) throw new Error('Ce message n’est plus dans la conversation.');
+    const project = projects.get(meta.projectId);
+    return { meta, project, message, file: known.fil.file, back: await ctx.versions.before(project, message.at).catch(() => null) };
+  }
+  ctx.handle('fil:avant', async (id, i) => ({ files: (await place(id, i)).back?.files || [] }));
+  ctx.handle('fil:revenir', async (id, i, { files = true, cols, rows } = {}) => {
+    const { meta, project, message, file, back } = await place(id, i);
+    const others = ctx.agentSessions(project.id).filter((s) => s.id !== id);
+    if (files && back && others.some((s) => s.status === 'busy')) throw new Error('Une autre IA travaille dans ce projet : attends qu’elle ait fini.');
+    const conversation = fork(file, meta.agentId, message);
+    if (files && back) {
+      await ctx.versions.restore(project, back.hash, 'avant ta demande');
+      ctx.send('versions:changed', { projectId: project.id });
+      const names = back.files.slice(0, 8).map((f) => f.file).join(', ');
+      for (const s of others) ctx.equipe?.prevenir(project.id, tagOf(s.meta), `La personne est revenue en arrière : ${names} ont changé. Relis ces fichiers avant de les modifier.`);
+    }
+    await closeAgent(ctx, id);
+    const started = await startAgent(ctx, { projectId: project.id, agentId: meta.agentId, mode: meta.mode, role: meta.role, conversation, cols, rows });
+    if (back && !files) ctx.equipe?.prevenir(project.id, tagOf(started.meta), 'La personne est revenue à un message plus ancien et a gardé les fichiers d’aujourd’hui : relis-les avant de les modifier.');
+    return { session: started, text: message.text };
+  });
+
+  // A phrase, in the conversations of every project.
+  ctx.handle('fil:chercher', async (words) => {
+    const until = Date.now() + 4000;
+    const found = [];
+    for (const p of projects.list()) {
+      if (Date.now() > until) break;
+      found.push(...(await search(p.dir, words, { until })).map((c) => ({ ...c, projectId: p.id, project: p.name })));
+    }
+    return found.sort((a, b) => b.at - a.at).slice(0, 30);
+  });
 
   ctx.handle('fil:liste', async (projectId) => {
     const project = projects.get(projectId);

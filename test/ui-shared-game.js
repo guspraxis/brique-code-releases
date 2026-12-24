@@ -46,7 +46,7 @@
   await window.brique.term.send(agent.id, 'DEMANDER');
   check(await until(() => label().includes('Attend ta réponse')), `asking label: ${label()}`);
   const chip = () => document.getElementById('titlebar-status')?.textContent || '';
-  check(chip().includes('1 attend ta réponse'), `top bar: ${chip()}`);
+  check(chip().includes('1 IA attend ta réponse'), `top bar: ${chip()}`);
   await window.brique.term.tell(projectId, agent.meta.tag, 'NOTE pendant la question');
   check(await until(() => label().includes('1 en attente')), `note waiting: ${label()}`);
   await wait(2500);

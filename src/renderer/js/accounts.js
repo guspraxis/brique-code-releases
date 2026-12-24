@@ -14,7 +14,7 @@ export async function refreshCatalog() {
   try { update({ catalog: await window.brique.agents.catalog() }); } catch (err) { toast(err.message, 'error'); }
 }
 
-export function renderAccounts(root, { back }) {
+export function renderAccounts(root) {
   const list = h('div', { class: 'accounts' });
   const signedIn = {}; // agentId -> true / false / null (unknown)
   const comptes = {}; // agentId -> the account in a few words (« Claude Max 20x », « ChatGPT »), never the email
@@ -64,12 +64,15 @@ export function renderAccounts(root, { back }) {
   let used = {};
   window.brique.agents.limits().then((r) => { used = r.usage; relay.checked = r.relais; renderList(); }).catch(() => {});
   relay.addEventListener('change', () => window.brique.agents.setRelay(relay.checked).catch((err) => toast(err.message, 'error')));
+  const ahead = h('input', { type: 'checkbox' });
+  window.brique.term.ahead().then((on) => { ahead.checked = on; }, () => {});
+  ahead.addEventListener('change', () => window.brique.term.ahead(ahead.checked).catch((err) => toast(err.message, 'error')));
   const gauge = (label, w) => (w ? h('div', { class: 'usage', title: w.until ? `Remis à zéro ${whenIs(w.until)}` : '' },
     h('span', {}, label), h('div', { class: 'usage-bar' }, h('i', { class: w.used >= 80 ? 'high' : '', style: { width: `${Math.min(100, w.used)}%` } })), h('span', {}, `${w.used} %`)) : null);
 
   function renderList() {
     list.replaceChildren(...state.catalog.map((a) => h('div', { class: 'account', style: { '--agent': a.color } },
-      h('div', { class: 'logo' }, a.name.slice(0, 1)),
+      h('span', { class: 'mark' }),
       // The account it is signed in with, in a few words (« Claude Max 20x »), else what it needs.
       h('div', { class: 'meta' }, h('b', {}, a.name), h('span', {}, `${a.maker} · ${a.installed && signedIn[a.id] === true && comptes[a.id] ? comptes[a.id] : a.plan}`),
         a.installed || !['claude', 'codex', 'agy'].includes(a.id) ? null : h('span', { class: 'faint' }, 'Tu as déjà l’appli ? Clique quand même sur « Installer » : elle reste, Brique ajoute l’outil qu’il lui faut.'),
@@ -283,12 +286,15 @@ export function renderAccounts(root, { back }) {
         h('p', {}, 'Brique utilise tes propres abonnements (Claude, ChatGPT, Google…).')),
       h('div', { class: 'row', style: { gap: '8px' } },
         window.brique.web ? null : h('button', { class: 'btn subtle replay-setup', onclick: () => update({ view: 'setup' }), title: 'Revoir les étapes : ton PC, ton IA, la dictée' }, icon('play'), 'Rejouer « Bien démarrer »'),
-        back ? h('button', { class: 'btn subtle', onclick: back }, 'Retour') : null)),
+        )),
     list,
-    essai,
-    h('label', { class: 'relay-toggle', style: { marginTop: '14px' } }, relay,
+    h('div', { class: 'form-card' }, h('label', { class: 'relay-toggle' }, ahead,
+      h('span', {}, h('b', {}, 'IA prête d’avance'),
+        h('span', { class: 'faint' }, 'Ta dernière IA démarre quand tu ouvres un projet : ton premier message part tout de suite. Ça n’use pas l’abonnement, juste un peu de mémoire du PC.'))),
+    h('label', { class: 'relay-toggle' }, relay,
       h('span', {}, h('b', {}, 'Passer la suite à une autre IA'),
-        h('span', { class: 'faint' }, 'Quand une IA atteint la limite de son abonnement, une autre IA connectée continue son travail avec un court résumé. Sinon, elle attend et reprend toute seule.'))),
+        h('span', { class: 'faint' }, 'Quand une IA atteint la limite de son abonnement, une autre IA connectée continue son travail avec un court résumé. Sinon, elle attend et reprend toute seule.')))),
+    essai,
     window.brique.web ? null : accountBox(),
     window.brique.web ? null : localBox({ installed: () => state.catalog.find((a) => a.id === 'opencode')?.installed, onChange: () => checkLogins() }),
     remoteBox,

@@ -42,7 +42,7 @@ export function renderTasks(root) {
       h('div', { class: 'task-said', title: t.state === 'a-faire' ? 'Double-clic pour modifier' : '', ondblclick: (e) => t.state === 'a-faire' && edit(e.currentTarget, t) }, t.text),
       t.note ? h('div', { class: 'faint' }, t.note) : null,
       h('div', { class: 'row' },
-        by ? h('span', { class: 'task-by', style: { color: by.color } }, t.state === 'a-faire' ? by.name : t.agent || by.name) : null,
+        by ? h('span', { class: 'task-by', style: { '--agent': by.color } }, h('span', { class: 'mark' }), t.state === 'a-faire' ? by.name : t.agent || by.name) : null,
         h('span', { class: 'spacer' }),
         t.state === 'a-faire' ? button('play', 'Lancer', () => ok(api.launch(pid, t.id))) : null,
         t.state !== 'fini' && t.term ? button('swarm', 'Voir l’IA', () => update({ tab: 'swarm', focusedId: t.term })) : null,
@@ -54,7 +54,6 @@ export function renderTasks(root) {
 
   function draw() {
     auto.replaceChildren(icon(board.auto ? 'pause' : 'play'), board.auto ? 'Ne plus enchaîner' : 'Tout lancer');
-    auto.classList.toggle('primary', !board.auto);
     columns.replaceChildren(...COLUMNS.map(([id, label]) => {
       const list = board.list.filter((t) => t.state === id);
       if (id === 'fini') list.reverse();
@@ -64,7 +63,7 @@ export function renderTasks(root) {
 
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } },
     h('div', { class: 'view-head' }, h('div', {}, h('h2', {}, 'Tâches'), h('p', {}, 'Chaque tâche part à une IA. Trois en même temps au plus.')), auto),
-    h('div', { class: 'task-new' }, input, who, h('button', { class: 'btn primary task-add', onclick: add }, icon('plus'), 'Ajouter')),
+    h('div', { class: 'task-new' }, input, who, h('button', { class: 'btn task-add', onclick: add }, icon('plus'), 'Ajouter')),
     columns)));
   draw();
   let told = false; // a change that came before the first list is newer than it

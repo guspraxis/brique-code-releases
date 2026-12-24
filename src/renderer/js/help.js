@@ -3,10 +3,11 @@
 // Also « Ctrl+K »: type a few letters to go to a game, a tab or a page.
 import { h, icon, toast, modal } from './ui.js';
 import { state, update } from './store.js';
+import { startAgent } from './agents.js';
 
 const GLOSSARY = [
-  ['Agent', 'Une IA (Claude Code, Codex, Antigravity…) qui travaille dans ton projet. Le chef ★ répartit le travail, les aides font chacune une partie.'],
-  ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Voir les terminaux » les montre toutes côte à côte.'],
+  ['Agent', 'Une IA (Claude Code, Codex, Antigravity…) qui travaille dans ton projet. Le chef répartit le travail, les aides font chacune une partie.'],
+  ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Terminaux », en haut, les montre toutes côte à côte.'],
   ['Mémoire commune', '« … » › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
   ['MCP', 'Le « câble » qui laisse tes agents parler à Brique : savoir qui fait quoi, te poser une question.'],
@@ -14,7 +15,7 @@ const GLOSSARY = [
 ];
 
 const SHORTCUTS = [
-  ['Ctrl + K', 'Aller à un projet, un onglet ou une page'],
+  ['Ctrl + K', 'Aller à un projet ou une page, retrouver une phrase dite à une IA'],
   ['F8', 'Parler au lieu d’écrire (dictée)'],
   ['Entrée / Maj + Entrée', 'Envoyer / aller à la ligne'],
   ['Échap', 'Fermer une fenêtre, sortir du plein écran d’un agent'],
@@ -65,16 +66,27 @@ export function showHelp() {
 // ---- Ctrl+K ----
 const fold = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-export function initPalette(pages) {
+let pages = [];
+export function initPalette(list) {
+  pages = list;
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      if (!document.querySelector('.palette')) openPalette(pages);
+      openPalette();
     }
   });
 }
 
-async function openPalette(pages) {
+// The conversation found: its project, then itself.
+async function reopen(c, games) {
+  if (state.project?.id !== c.projectId) await window.__brique.openProject(games.find((g) => g.id === c.projectId), { ready: false });
+  if (state.project?.id !== c.projectId) return;
+  update({ view: 'workspace', tab: 'swarm' });
+  await startAgent(c.agentId, { conversation: c.id });
+}
+
+export async function openPalette() {
+  if (document.querySelector('.palette')) return;
   let games = [];
   try { games = await window.brique.projects.list(); } catch { /* none */ }
   const go = (changes) => () => update(changes);
@@ -86,25 +98,42 @@ async function openPalette(pages) {
     { label: 'Bien démarrer', hint: 'Vérifier l’installation', icon: 'check', run: go({ view: 'setup' }) },
     { label: 'Aide', hint: 'Glossaire, signaler un problème', icon: 'help', run: showHelp },
   ];
-  const input = h('input', { class: 'input palette-input', placeholder: 'Aller à… (un projet, un onglet, une page)', autocomplete: 'off' });
+  const input = h('input', { class: 'input palette-input', placeholder: 'Un projet, une page, ou une phrase dite à une IA', autocomplete: 'off' });
   const list = h('div', { class: 'palette-list' });
   const MAX = 40;
   let shown = items;
+  let said = []; // the conversations where the phrase was said
+  let timer = null;
   let at = 0;
   const box = h('div', { class: 'palette' }, input, list);
   const backdrop = h('div', { class: 'modal-backdrop palette-backdrop', onmousedown: (e) => { if (e.target === backdrop) close(); } }, box);
   function close() { backdrop.remove(); }
   function draw() {
     const q = fold(input.value.trim());
-    shown = q ? items.filter((i) => fold(`${i.label} ${i.hint}`).includes(q)) : items;
+    const pagesFound = q ? items.filter((i) => fold(`${i.label} ${i.hint}`).includes(q)) : items;
+    shown = [...pagesFound.slice(0, said.length ? 6 : MAX), ...said];
     at = Math.min(at, Math.max(0, shown.length - 1));
     list.replaceChildren(...(shown.length ? shown.slice(0, MAX).map((i, n) => h('button', {
       class: `palette-item${n === at ? ' on' : ''}`, onmouseenter: () => { if (at !== n) { at = n; draw(); } }, onclick: () => pick(i),
-    }, icon(i.icon), h('b', {}, i.label), h('span', { class: 'faint' }, i.hint))) : [h('p', { class: 'faint', style: { padding: '10px 14px', margin: 0 } }, 'Rien trouvé.')]));
+    }, icon(i.icon), h('b', {}, i.label), h('span', { class: 'faint' }, i.hint))) : timer ? [] : [h('p', { class: 'faint', style: { padding: '10px 14px', margin: 0 } }, 'Rien trouvé.')]));
   }
   const inSight = () => list.children[at]?.scrollIntoView({ block: 'nearest' });
   function pick(i) { close(); i?.run(); }
-  input.addEventListener('input', () => { at = 0; draw(); });
+  function look() {
+    clearTimeout(timer);
+    timer = null;
+    said = [];
+    const words = input.value.trim();
+    if (words.length < 3) return;
+    timer = setTimeout(async () => {
+      const found = await window.brique.fil.search(words).catch(() => []);
+      if (input.value.trim() !== words || !backdrop.isConnected) return;
+      timer = null;
+      said = found.map((c) => ({ label: c.title, hint: `${c.project} · ${c.text}`, icon: 'chat', run: () => reopen(c, games) }));
+      draw();
+    }, 250);
+  }
+  input.addEventListener('input', () => { at = 0; look(); draw(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); at = Math.min(at + 1, Math.min(shown.length, MAX) - 1); draw(); inSight(); }
     if (e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, at - 1); draw(); inSight(); }

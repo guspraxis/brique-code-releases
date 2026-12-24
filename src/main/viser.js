@@ -5,7 +5,7 @@ function pick() {
   return new Promise((resolve) => {
     const doc = document;
     const box = doc.createElement('div');
-    box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #ff6b1a;background:rgba(255,107,26,.15);border-radius:4px;display:none';
+    box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #f26b2e;background:rgba(242,107,46,.15);border-radius:4px;display:none';
     doc.documentElement.append(box);
     const at = (e) => doc.elementFromPoint(e.clientX, e.clientY);
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };

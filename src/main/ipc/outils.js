@@ -8,6 +8,7 @@ const { PICK, frameOf } = require('../viser');
 const { projectsRoot } = require('../paths');
 const { GitHub, Accords, PAGE } = require('../github');
 const { mask } = require('../log');
+const site = require('../site');
 
 function register(ctx) {
   const { handle } = ctx;
@@ -86,6 +87,21 @@ function register(ctx) {
   handle('depot:suggest', (id) => queue(id, suggest));
   handle('depot:send', (id, message, who) => queue(id, (p) => send(p, message, who)));
 
+  // « Mettre en ligne » (../site.js): { projectId: { repo, url, at } }.
+  const sites = () => ctx.prefs.get('sites') || {};
+  handle('site:state', (id) => sites()[id] || null);
+  handle('site:publish', async (id) => {
+    const p = trusted(id);
+    const done = await site.publish(p, github, sites()[id], { say: (text) => tell('site:step', { projectId: id, text }), ...(process.env.BRIQUE_FAKE_GH ? { pause: 100 } : {}) });
+    ctx.prefs.set('sites', { ...sites(), [id]: { repo: done.repo, url: done.url, at: Date.now() } });
+    return done;
+  });
+  handle('site:remove', async (id) => {
+    const mine = sites()[id];
+    if (!mine) return;
+    await site.remove(github, mine);
+    ctx.prefs.set('sites', { ...sites(), [id]: { repo: mine.repo } });
+  });
   handle('depot:account', async () => ({ ...await github.state(), page: PAGE, git: prereqs.has('git'), winget: prereqs.status().winget, libre: ctx.prefs.get('githubLibre') === true }));
   handle('depot:signIn', () => github.signIn());
   handle('depot:cancelSignIn', () => github.cancel());

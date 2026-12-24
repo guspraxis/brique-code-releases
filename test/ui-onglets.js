@@ -44,7 +44,7 @@
   for (const tab of ['swarm', 'game', 'tasks', 'files', 'preview', 'graph', 'changes', 'history', 'github']) {
     b.update({ tab });
     await wait(150);
-    const wide = [...document.querySelectorAll('.tabsbar, .subtabs, .content, .view')].filter((x) => x.scrollWidth > x.clientWidth + 1);
+    const wide = [...document.querySelectorAll('.topbar, .hud, .subtabs, .content, .view')].filter((x) => x.scrollWidth > x.clientWidth + 1);
     check(!wide.length, `${tab} too wide: ${wide.map((x) => x.className)}`);
   }
 

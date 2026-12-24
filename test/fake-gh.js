@@ -58,6 +58,16 @@ if (require.main === module) {
       else fail(1, 'gh: Not Found (HTTP 404)', '{"message":"Not Found"}');
       process.exit(0);
     }
+    const pages = /^repos\/([^/]+\/[^/]+)\/pages(\/builds\/latest)?$/.exec(at);
+    if (pages) {
+      const repo = st.repos[pages[1]];
+      if (args.includes('POST')) { repo.pages = true; save(); }
+      if (args.includes('DELETE')) { delete repo.pages; save(); process.exit(0); }
+      if (!repo?.pages) fail(1, 'gh: Not Found (HTTP 404)');
+      if (pages[2]) say({ status: 'built', commit: execFileSync('git', ['-C', path.join(dir, `${pages[1]}.git`), 'rev-parse', 'main'], { encoding: 'utf8' }).trim() });
+      else say({ html_url: `https://moi.github.io/${pages[1].split('/')[1]}/` });
+      process.exit(0);
+    }
     const name = at.replace(/^repos\//, '');
     if (at === 'user') say({ login: 'moi', id: 42, name: 'Moi Même' });
     else if (at.startsWith('user/repos?')) say(Object.keys(st.repos).map(seen));

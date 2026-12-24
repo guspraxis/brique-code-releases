@@ -11,7 +11,7 @@
   const flat = (text) => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\s+/g, '');
   const seen = async (id, text) => flat((await window.brique.term.snapshot(id))?.buffer || '').includes(flat(text));
   const saved = async (id) => (await window.brique.projects.list()).find((p) => p.id === id)?.agents || [];
-  const resumeButton = () => document.querySelector('[title^="Relance les agents de la dernière fois"]');
+  const resumeButton = () => [...document.querySelectorAll('button')].find((x) => x.textContent === 'Reprendre là où j’en étais');
 
   // The agents the main process runs for a game (what the window shows could hide a second copy).
   const running = async (id) => (await window.brique.term.list(id)).filter((s) => s.meta.kind === 'agent' && s.status !== 'exited');

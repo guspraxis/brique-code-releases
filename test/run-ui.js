@@ -164,7 +164,7 @@ function gitHubSent(root) {
   const web = path.join(root, 'faux-github');
   const errors = [];
   const { repos } = JSON.parse(fs.readFileSync(path.join(web, 'state.json'), 'utf8'));
-  if (JSON.stringify(repos) !== '{"moi/mon-site":{"private":false}}') errors.push(`online: ${JSON.stringify(repos)}`);
+  if (repos['moi/mon-site']?.private !== false || repos['moi/mon-site-site']?.private !== true || Object.keys(repos).length !== 2) errors.push(`online: ${JSON.stringify(repos)}`);
   const log = spawnSync('git', ['-C', path.join(web, 'moi', 'mon-site.git'), 'log', '--format=%s', '--name-only', 'main'], { encoding: 'utf8', windowsHide: true }).stdout;
   if (!log.includes('Première version') || !log.includes('Titre') || !log.includes('Travail de l’IA') || !log.includes('index.html') || /\.brique|brique\.json|cle\.pem/.test(log)) errors.push(`sent: ${log}`);
   return errors;
@@ -174,6 +174,7 @@ const tests = [
   { name: 'terminals', script: 'ui-terminals.js' },
   { name: 'tabs', script: 'ui-onglets.js' },
   { name: 'chat screen', script: 'ui-conversation.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
+  { name: 'ready ahead', script: 'ui-avance.js', env: { BRIQUE_AVANCE: '1' } },
   { name: 'live', script: 'ui-direct.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'history', script: 'ui-history.js' },
   { name: 'team', script: 'ui-team.js' },

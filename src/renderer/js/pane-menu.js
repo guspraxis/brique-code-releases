@@ -83,7 +83,7 @@ async function secondLook(session) {
           m.close();
           const { askAgent } = await import('./agents.js');
           askAgent(`${by} a relu ton dernier travail. Vérifie chaque remarque dans le code, corrige celles qui sont vraies, et dis pourquoi pour les autres :\n\n${remarks}`, { sessionId: session.id });
-        } }, icon('sparkles'), `Donner à ${name}`)],
+        } }, icon('chat'), `Donner à ${name}`)],
       onClose: () => leave(),
     });
     const leave = onGameLeft(pid, () => m.close());
@@ -100,7 +100,7 @@ export async function undoLast(session) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-const CHANGE = { A: 'revient', D: 'est supprimé', M: 'est modifié' };
+export const CHANGE = { A: 'revient', D: 'est supprimé', M: 'est modifié' };
 
 function confirmUndo(session, plan) {
   const who = `${session.meta.name} #${session.meta.number}`;

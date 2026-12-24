@@ -46,6 +46,7 @@ async function typeRequest(ctx, id, text, { quiet = false, stillOk = null } = {}
   const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
   const paused = () => Boolean(stillOk && meta?.projectId && ctx.isPaused?.(meta.projectId));
   if (paused()) return 'plus-tard';
+  used(ctx, id);
   if (/^\s*\//.test(String(text))) {
     if (meta && records.NEW_CHAT[meta.agentId] === String(text).trim()) records.cleared(projects, meta);
     return typeNow(ctx, id, text);
@@ -143,7 +144,7 @@ function startAgent(ctx, opts) {
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 
-function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, conversation = null, cols, rows }) {
+function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, conversation = null, prete = false, cols, rows }) {
   // « Supprimer ce projet » is stopping its agents (ipc/delete-game.js): a new one would hold the folder.
   if (ctx.removing?.has(String(projectId))) throw new Error('Ce projet est en train d’être supprimé.');
   const project = projects.get(projectId);
@@ -205,19 +206,24 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   // Terminal ids start again with each Brique: a transcript note of an earlier run is not this agent's (task-log.js).
   forgetSession(project.dir, started.id);
   if (agentId === 'claude') records.noteStart(project.dir, record, start.sessionId);
+  const startedAt = Date.now();
   // Saved once it started (a CLI that cannot start leaves the list as it was). A new agent, not a resumed one: the
   // agents of an earlier run that were not brought back are gone for good, as « Reprendre » no longer applies.
-  const here = new Set(ctx.terminals.list((m) => m.projectId === projectId && m.kind === 'agent').map((s) => s.meta.slot));
-  records.change(projects, projectId, (saved) => [
+  const save = () => {
+    const here = new Set(ctx.terminals.list((m) => m.projectId === projectId && m.kind === 'agent').map((s) => s.meta.slot));
+    records.change(projects, projectId, (saved) => [
     // A paused session (« Pause ») stays until « Reprendre la session » or « Supprimer », even when an agent starts.
     // While « Reprendre » starts its agents, a helper the chief asks for meanwhile never drops the ones still to start.
     ...saved.filter((r) => r.slot !== record.slot && (slot || here.has(r.slot) || r.pausedAt || ctx.isResuming?.(projectId))),
     {
       ...(known || {}), slot: record.slot, agentId, role, mode, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace,
       sessionId: start.sessionId || (agentId === 'codex' && start.resume ? record.sessionId : undefined) || undefined,
-      startedAt: Date.now(), endedAt: undefined, closedAt: undefined, clearedAt: undefined, legacy: undefined, pausedAt: undefined,
+      startedAt, endedAt: undefined, closedAt: undefined, clearedAt: undefined, legacy: undefined, pausedAt: undefined,
     },
-  ]);
+    ]);
+  };
+  // Ready before it is needed: in no list until its first request.
+  if (prete) { meta.prete = true; ctx.pretes.set(started.id, save); } else save();
   const shown = view(ctx, { ...started, status: 'starting' });
   ctx.send('term:started', shown);
   return shown;
@@ -259,6 +265,7 @@ function closeAgent(ctx, id) {
   ctx.limites?.clear(id);
   ctx.taches?.gone(id);
   ctx.direct?.forget(id);
+  ctx.pretes?.delete(id);
   const killed = ctx.terminals.kill(id);
   ctx.send('term:closed', { id });
   if (snap?.meta?.kind === 'agent') {
@@ -283,8 +290,53 @@ function closeAgent(ctx, id) {
   return killed;
 }
 
+// ---- An AI started before it is needed (« IA prête d'avance ») ----
+// Used for the first time: an agent like the others from now on.
+function used(ctx, id) {
+  const save = ctx.pretes?.get(id);
+  if (!save) return;
+  ctx.pretes.delete(id);
+  const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
+  if (!meta) return;
+  delete meta.prete;
+  save();
+  ctx.send('term:meta', { id, meta });
+}
+
+// Never used: closed when another project opens, or another AI is chosen in this one.
+async function putAway(ctx, which) {
+  for (const id of [...ctx.pretes.keys()]) {
+    const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
+    if (meta && !which(meta)) continue;
+    ctx.pretes.delete(id);
+    if (meta) await closeAgent(ctx, id);
+  }
+}
+
+const ROOM = 1.5 * 1024 * 1024 * 1024;
+// The AIs that can be ready in a project: the last one that was its chief, else the usual ones.
+function toPrepare(ctx, project) {
+  if (ctx.prefs.get('avance') === false || ctx.isPaused(project.id) || ctx.isResuming(project.id)) return null;
+  if (process.env.BRIQUE_FAKE_AGENT ? !process.env.BRIQUE_AVANCE : os.freemem() < ROOM) return null;
+  if (projects.untrustedImport(project) || ctx.assemblage?.manual() || ctx.agentSessions(project.id).length) return null;
+  const list = records.read(project);
+  if (list.some((r) => r.pausedAt)) return null;
+  const last = [...list].reverse().find((r) => r.role === 'main')?.agentId;
+  return (last ? [last] : ['claude', 'codex']).filter((id) => ['claude', 'codex'].includes(id) && agents.catalog().some((a) => a.id === id && a.installed));
+}
+
+async function prepare(ctx, project, size) {
+  for (const id of toPrepare(ctx, project) || []) {
+    const signed = process.env.BRIQUE_FAKE_AGENT || (id === 'claude' && ctx.secrets.has('anthropic')) || (await agents.loginInfo(id).catch(() => null))?.ok === true;
+    // Meanwhile the person may have started one, or left.
+    if (signed && ctx.isShown(project.id) && toPrepare(ctx, project)) return startAgent(ctx, { ...size, projectId: project.id, agentId: id, prete: true });
+  }
+  return null;
+}
+
 function register(ctx) {
   const { handle, listen, send, tellAgent } = ctx;
+  ctx.pretes = new Map(); // terminal id -> what puts it in its project's list
 
   // A helper stopped before its report (closed: by the person; else its CLI stopped by itself, with exitCode, main.js):
   // its chief is told at once, with its last answer or the end of its screen (read before the terminal goes), instead
@@ -305,8 +357,23 @@ function register(ctx) {
   // an agent the person starts.
   const pausedAt = new Map(); // projectId -> time of the « Pause »
   ctx.isPaused = (projectId) => pausedAt.has(projectId);
-  handle('term:startAgent', (opts) => {
+  handle('term:prepare', async (projectId, size = {}) => {
+    await putAway(ctx, (meta) => meta.projectId !== projectId && !ctx.isShown(meta.projectId));
+    const project = projects.get(projectId);
+    return project ? prepare(ctx, project, size) : null;
+  });
+  handle('term:avance', (on) => {
+    if (typeof on === 'boolean') { ctx.prefs.set('avance', on); if (!on) putAway(ctx, () => true); }
+    return ctx.prefs.get('avance') !== false;
+  });
+  const startOne = (opts) => {
     const asked = Date.now();
+    const spare = [...ctx.pretes.keys()].map((id) => ctx.agentSessions(opts?.projectId).find((s) => s.id === id)).find(Boolean);
+    if (spare) {
+      // The same AI, nothing else asked: that one.
+      if (spare.meta.agentId === opts.agentId && spare.status !== 'exited' && !opts.resume && !opts.conversation && !opts.mode) return { ...view(ctx, spare), reused: true };
+      return putAway(ctx, (meta) => meta.projectId === opts.projectId).then(() => startOne(opts));
+    }
     if (!shortOfMemory(ctx)) { pausedAt.delete(opts?.projectId); return startAgent(ctx, opts || {}); }
     return roomForAgent(ctx, opts?.projectId, { onWait: () => resuming.get(opts?.projectId)?.extend?.() }).then(() => {
       // A « Pause » came while this agent waited for memory (and it is not part of « Reprendre »): it does not start.
@@ -314,7 +381,8 @@ function register(ctx) {
       if (!opts?.resume) pausedAt.delete(opts?.projectId);
       return startAgent(ctx, opts || {});
     });
-  });
+  };
+  handle('term:startAgent', startOne);
 
   // A « Reprendre » under way, per game: from its plan until its screen has started the agents (term:resumeDone), or
   // RESUME_WAIT. No agent is listed before the first one has started (a few hundred ms), so without it a double click,
@@ -349,6 +417,7 @@ function register(ctx) {
     while (resuming.has(projectId)) await resuming.get(projectId).done;
     const project = projects.get(projectId);
     if (!project) throw new Error('Projet introuvable.');
+    await putAway(ctx, (meta) => meta.projectId === projectId);
     if (ctx.agentSessions(projectId).length) return null;
     pausedAt.delete(projectId);
     const lock = holdResume(projectId, token);
@@ -364,6 +433,7 @@ function register(ctx) {
   // « Pause »: every agent of the game keeps its conversation and stops; « Reprendre » brings them all back. wait: let
   // the agents that are working finish their turn first (10 minutes at most).
   handle('term:pause', async (projectId, { wait = false } = {}) => {
+    await putAway(ctx, (meta) => meta.projectId === projectId);
     let live = ctx.agentSessions(projectId);
     if (!live.length) return { paused: 0 };
     pausedAt.set(projectId, Date.now());
@@ -431,7 +501,7 @@ function register(ctx) {
   listen('term:write', (from, id, data) => {
     if (String(from || '').startsWith('web:') && ctx.terminals.sessions?.get(id)?.meta?.kind !== 'agent') return;
     if (typeof data === 'string') {
-      if (lettersIn(data)) typedText.add(id);
+      if (lettersIn(data)) { typedText.add(id); used(ctx, id); }
       if (data.includes('\r') && typedText.has(id)) { typedText.delete(id); ctx.taskLog.noteTyped(id); }
     }
     ctx.terminals.write(id, data, from);
@@ -454,6 +524,7 @@ function register(ctx) {
     // startRemote): « Relancer » is for agents only, never a way to close one. A handler cannot tell which page asks,
     // and no page relaunches one: refused for all.
     if (snap && snap.meta?.kind !== 'agent') throw new Error('Seul un agent peut être relancé.');
+    used(ctx, id);
     const meta = snap?.meta?.kind === 'agent' ? snap.meta : { projectId, agentId, slot, role, teamName: team };
     if (!meta.projectId || !meta.agentId) throw new Error('Agent introuvable.');
     return replace(id, meta, { agentId: meta.agentId, resume: true, slot: meta.slot || null, cols, rows });
@@ -474,6 +545,7 @@ function register(ctx) {
     const meta = snap?.meta;
     if (meta?.kind !== 'agent' || !CHANGEABLE.includes(meta.agentId)) throw new Error('Le mode de cette IA se choisit au lancement.');
     if (snap.status === 'busy' || snap.asking) throw new Error('Attends la fin de sa demande pour changer de mode.');
+    used(ctx, id);
     return replace(id, meta, { agentId: meta.agentId, resume: true, slot: meta.slot || null, mode, cols, rows });
   });
 

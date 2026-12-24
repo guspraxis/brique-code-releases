@@ -185,7 +185,7 @@ export function renderGame(root) {
     h('div', { class: 'view-head', style: { marginTop: '34px' } },
       h('div', {}, h('h2', {}, 'Plan'), h('p', {}, 'Les étapes. Les agents cochent ce qui est fait.')),
       h('div', { class: 'row' }, planSaved,
-        h('button', { class: 'btn', onclick: () => askAgent('Réécris memoire-ia/plan.md : un plan court en étapes concrètes pour ce projet, sans rien coder pour l’instant.') }, icon('sparkles'), 'Faire le plan par l’IA'),
+        h('button', { class: 'btn', onclick: () => askAgent('Réécris memoire-ia/plan.md : un plan court en étapes concrètes pour ce projet, sans rien coder pour l’instant.') }, icon('chat'), 'Faire le plan par l’IA'),
         h('button', { class: 'btn primary', onclick: () => askAgent('Prends la prochaine étape libre du plan, fais-la et teste-la.') }, icon('play'), 'Faire l’étape suivante'))),
     planBar,
     plan)));

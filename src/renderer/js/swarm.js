@@ -2,7 +2,7 @@
 import { h, icon, clear, toast, timeAgo, modal, whenIs } from './ui.js';
 import { state, subscribe, liveSessions, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
 import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
-import { startAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
+import { startAgent, startFirstAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, preferredAgent, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { copyText, toDecide } from './changes.js';
 import { modeMenu } from './modes.js';
@@ -31,8 +31,8 @@ export function renderSwarm(root) {
   const panes = h('div', { class: 'panes' });
   const emptyBox = h('div', { class: 'swarm-empty' });
   const target = h('select', { title: 'Agent qui reçoit la demande' });
-  const input = h('textarea', { rows: 1, placeholder: 'Écris ta demande… (Entrée pour envoyer, F8 pour parler)' });
-  const sendBtn = h('button', { class: 'btn primary small', onclick: submit }, icon('send'), 'Envoyer');
+  const input = h('textarea', { rows: 1, placeholder: 'Écris ta demande' });
+  const sendBtn = h('button', { class: 'btn primary send-btn', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: submit }, icon('up'));
   // Images and documents for the request: pasted (Ctrl+V), dropped, or picked with the paperclip.
   let attached = [];
   const keepDraft = () => {
@@ -40,14 +40,22 @@ export function renderSwarm(root) {
     else drafts.delete(projectId);
   };
   // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
-  target.addEventListener('change', () => { if (target.value && target.value !== ALL && target.value !== state.focusedId) update({ focusedId: target.value }); });
+  target.addEventListener('change', () => {
+    if (spare()) { startFirstAgent(target.value); return; }
+    if (target.value !== ALL && state.sessions.has(target.value) && target.value !== state.focusedId) update({ focusedId: target.value });
+  });
   const chips = h('div', { class: 'attach-chips' });
   const picker = h('input', { type: 'file', multiple: true, accept: ACCEPT, style: { display: 'none' } });
   const clipBtn = h('button', { class: 'icon-btn', title: 'Joindre une image ou un document (ou colle-le / glisse-le ici)', onclick: () => picker.click() }, icon('clip'));
   picker.addEventListener('change', async () => { add(await saveFiles(picker.files)); picker.value = ''; });
-  const sendBar = h('div', { class: 'send-bar' }, target, clipBtn, input, micButton(input, { onSend: () => submit() }), sendBtn, picker);
+  // The mode, beside the AI it is for: the one whose conversation is open, or the next one when none is.
+  const nextMode = modeMenu({ title: 'Éco : rapide et économe. Normal : le réglage conseillé. À fond : pour les problèmes durs, bien plus cher.', onPick: (value) => window.brique.agents.nextMode(value).catch((err) => toast(err.message, 'error')) });
+  window.brique.agents.nextMode().then((value) => { nextMode.value = value; }, () => {});
+  const modeSlot = h('span', { class: 'mode-slot' }, nextMode);
+  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, target, modeSlot, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
     onTerminal: () => setVue('terminal'),
+    onAgain: (text) => { input.value = text; keepDraft(); input.focus(); autosize(); },
     onFix: () => { if (!input.value.trim()) input.value = 'À corriger : '; input.focus(); autosize(); },
   });
   const chatHead = h('div', { class: 'chat-head', style: { display: 'none' } });
@@ -70,7 +78,7 @@ export function renderSwarm(root) {
   }
   const autosize = () => {
     input.style.height = 'auto';
-    input.style.height = `${Math.min(140, input.scrollHeight)}px`;
+    input.style.height = `${Math.min(200, input.scrollHeight)}px`;
   };
   const draft = drafts.get(projectId);
   if (draft) { input.value = draft.text; attached = [...draft.attached]; }
@@ -115,7 +123,7 @@ export function renderSwarm(root) {
       sent = attached;
       if (!text && !attached.length) return;
       const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
-      ok = target.value === ALL ? await askAll(request) : await askAgent(request, { sessionId: target.value || null });
+      ok = target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value });
     } finally {
       sending = false;
       sendBtn.disabled = false;
@@ -224,7 +232,7 @@ export function renderSwarm(root) {
     const tokensEl = h('span', { class: 'tokens', style: { display: 'none' } });
     const menu = paneMenu(session, { newConversation, restart: restartAgent });
     const body = h('div', { class: 'pane-body' });
-    const trustBar = h('div', { class: 'pane-exit', style: { display: 'none', padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--accent-soft)' } },
+    const trustBar = h('div', { class: 'pane-exit trust-bar', style: { display: 'none' } },
       h('span', {}, 'L’agent demande s’il peut travailler dans le dossier de ton projet.'),
       h('button', { class: 'btn primary small', onclick: () => { answerTrust(session.id, session.meta.agentId); focusTerm(session.id); } }, icon('check'), 'Oui, je fais confiance'));
     const limitBar = h('div', { class: 'pane-exit limit-bar', style: { display: 'none' } });
@@ -252,9 +260,8 @@ export function renderSwarm(root) {
       onmousedown: () => { if (state.focusedId !== session.id) update({ focusedId: session.id }); },
     },
       h('div', { class: 'pane-head', ondblclick: (e) => { if (!e.target.closest('button')) maximize(state.maximizedId === session.id ? null : session.id); } },
-        h('span', { class: 'grip' }, '⋮⋮'),
         prevBtn,
-        h('span', { class: 'name' }, '›_ ', info.name, h('small', {}, `#${session.meta.number}`)),
+        h('span', { class: 'mark' }), h('span', { class: 'name' }, info.name, h('small', {}, `#${session.meta.number}`)),
         roleEl,
         teamEl,
         copyEl,
@@ -294,7 +301,10 @@ export function renderSwarm(root) {
     const reading = talking && READABLE.includes(talking.meta.agentId);
     chat.el.style.display = chatHead.style.display = reading ? '' : 'none';
     if (reading) renderHead(talking);
+    const mode = reading ? head.mode : n ? null : nextMode;
+    if (modeSlot.firstChild !== mode) modeSlot.replaceChildren(...(mode ? [mode] : []));
     swarm.classList.toggle('talking', Boolean(reading));
+    swarm.classList.toggle('alone', !n);
     if (reading) chat.show(talking); else chat.hide();
     regard.show((talking || sessions.find((s) => s.id === state.focusedId) || sessions[0])?.id);
     const big = talking ? talking.id : state.maximizedId;
@@ -346,7 +356,7 @@ export function renderSwarm(root) {
         again: h('button', { class: 'btn small', onclick: () => restartAgent(s.id) }, icon('restart'), 'Relancer'),
       };
       chatHead.style.setProperty('--agent', info.color);
-      chatHead.replaceChildren(h('div', { class: 'chat-head-line' }, head.dot, h('b', {}, info.name), head.says, head.again, head.copy, h('span', { class: 'spacer' }), head.tokens, head.mode, menu.button,
+      chatHead.replaceChildren(h('div', { class: 'chat-head-line' }, head.dot, h('b', {}, info.name), head.says, head.again, head.copy, h('span', { class: 'spacer' }), head.tokens, menu.button,
         h('button', { class: 'icon-btn', title: 'Fermer cette conversation (elle reste dans la liste à gauche)', onclick: () => stopAgent(s.id) }, icon('x')), menu.el), head.limit);
     }
     const [dot, says] = statusOf(s);
@@ -377,10 +387,14 @@ export function renderSwarm(root) {
     for (const [id, entry] of paneEls) entry.otherSizeBtn.style.display = state.sessions.get(id)?.status !== 'exited' && otherSize(id) ? '' : 'none';
   }
 
+  // The AI started ahead, alone and not used yet: another one can still be picked.
+  function spare() { const live = liveSessions(); return live.length === 1 && live[0].meta.prete ? live[0] : null; }
+
   let targetsKey = '';
   function renderTargets() {
     const live = liveSessions();
-    const options = live.length ? live.map((s) => [s.id, `${s.meta.role === 'main' ? '★ ' : ''}${s.meta.name} #${s.meta.number}`]) : [['', 'Nouvel agent']];
+    const fresh = spare();
+    const options = live.length && !fresh ? live.map((s) => [s.id, live.length > 1 ? `${s.meta.name} #${s.meta.number}` : s.meta.name]) : state.catalog.filter((a) => a.installed).map((a) => [a.id, a.name]);
     // « Envoyer à tous »: the same request to every agent of the game (a rule for all, « arrêtez », « relisez le plan »).
     if (live.length > 1) options.push([ALL, `Tous les agents (${live.length})`]);
     const key = JSON.stringify(options);
@@ -391,6 +405,8 @@ export function renderSwarm(root) {
       target.replaceChildren(...options.map(([value, label]) => h('option', { value }, label)));
       target.value = previous;
     }
+    if (fresh) { target.value = fresh.meta.agentId; return; }
+    if (!live.length) { if (!target.value) target.value = preferredAgent() || ''; return; }
     const wanted = target.value === ALL && live.length > 1 ? ALL : live.some((s) => s.id === state.focusedId) ? state.focusedId : target.value;
     if (target.value !== wanted) target.value = wanted;
     if (!target.value && live[0]) target.value = live[0].id;
@@ -425,16 +441,16 @@ function renderEmpty(box) {
   }
   clear(box).append(h('div', { class: 'box' },
     h('h2', {}, 'Avec quelle IA veux-tu travailler ?'),
-    h('p', { class: 'muted' }, 'Choisis-en une, ou écris directement ta demande en dessous. Tu pourras en ouvrir d’autres : chacune sa conversation, dans le même projet.'),
+    h('p', { class: 'muted' }, 'Choisis-en une, ou écris directement ta demande.'),
     installed.length
       ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
         class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startAgent(a.id),
-      }, h('span', { class: 'logo' }, a.name.slice(0, 1)), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
+      }, h('span', { class: 'mark' }), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
       : h('div', { style: { marginTop: '20px' } },
         h('p', { class: 'muted' }, 'Aucun agent IA n’est installé sur ce PC.'),
-        h('button', { class: 'btn primary', onclick: () => document.getElementById('open-accounts').click() }, icon('sparkles'), 'Connecter mon IA')),
+        h('button', { class: 'btn primary', onclick: () => document.getElementById('open-accounts').click() }, icon('user'), 'Connecter mon IA')),
     state.project?.agents?.length
-      ? h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn subtle', onclick: () => import('./agents.js').then((m) => m.resumeAgents()) }, icon('history'), 'Reprendre là où j’en étais'))
+      ? h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn subtle', onclick: () => resumeAgents() }, icon('history'), 'Reprendre là où j’en étais'))
       : null));
 }
 

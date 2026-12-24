@@ -1,5 +1,6 @@
 // « Aperçu »: the project's site, running on this PC, beside the AIs (main: apercu.js).
 import { h, icon, clear, toast } from './ui.js';
+import { siteButton } from './site-ui.js';
 import { state, update } from './store.js';
 import { askAgent } from './agents.js';
 
@@ -14,6 +15,7 @@ export function renderPreview(root) {
 
   const act = (label, name, fn, main = false) => h('button', { class: `btn small${main ? ' primary' : ''}`, onclick: () => Promise.resolve(fn()).catch((err) => toast(err.message, 'error', 10000)) }, icon(name), label);
   const bar = h('div', { class: 'row preview-bar' });
+  const online = siteButton(pid);
   const page = h('div', { class: 'preview-page' });
   const output = h('pre', { class: 'test-output' });
   const log = h('details', { class: 'preview-log' }, h('summary', {}, 'Ce que dit le programme'), output);
@@ -53,9 +55,10 @@ export function renderPreview(root) {
 
   function draw() {
     const sizes = h('div', { class: 'row' }, ...SIZES.map(([w, label]) => h('button', { class: `btn subtle small${w === width ? ' on' : ''}`, onclick: () => { width = w; frame.style.width = w; draw(); } }, label)));
-    bar.replaceChildren(
+    const nothing = !now.on && !now.command;
+    bar.replaceChildren(...(nothing ? [] : [
       now.on ? act('Arrêter', 'stop', () => api.stop(pid)) : act('Lancer', 'play', () => api.start(pid), true),
-      ...(now.url ? [h('button', { class: `btn small preview-pick${picking ? ' primary' : ''}`, title: 'Clique une chose de la page, puis dis ce qu’il faut changer', onclick: pick }, icon('sparkles'), picking ? 'Clique dans la page…' : 'Modifier en cliquant'), act('Recharger', 'refresh', reload), sizes, h('span', { class: 'spacer' }), h('span', { class: 'faint' }, now.url), act('Navigateur', 'external', () => api.browser(pid))] : []));
+      ...(now.url ? [h('button', { class: `btn small preview-pick${picking ? ' primary' : ''}`, title: 'Clique une chose de la page, puis dis ce qu’il faut changer', onclick: pick }, icon('chat'), picking ? 'Clique dans la page…' : 'Modifier en cliquant'), act('Recharger', 'refresh', reload), sizes, h('span', { class: 'spacer' }), h('span', { class: 'faint' }, now.url), act('Navigateur', 'external', () => api.browser(pid))] : [h('span', { class: 'spacer' })]), online.el]));
     output.textContent = now.output || '';
     output.scrollTop = output.scrollHeight;
     log.style.display = now.command ? '' : 'none';
@@ -70,9 +73,10 @@ export function renderPreview(root) {
     page.replaceChildren(h('div', { class: 'empty-state' },
       now.on ? (now.output ? 'Ton programme tourne. S’il a une page, elle s’affiche ici ; sinon regarde sa fenêtre, ou ce qu’il dit en bas.' : 'Démarrage…')
         : now.command && !failed ? 'Ton programme a fini. Ce qu’il a dit est en bas.' : failed ? h('div', {}, h('p', {}, 'Le programme s’est arrêté.'),
-        act('Demander à une IA de corriger', 'sparkles', async () => {
+        act('Demander à une IA de corriger', 'chat', async () => {
           if (await askAgent(`\`${now.command}\` s’arrête (code ${now.code}). Trouve la cause et corrige-la. Fin de la sortie : ${now.output.slice(-1500)}`)) update({ tab: 'swarm' });
-        })) : 'Lance ton site ou ton app ici, et regarde-la changer pendant que les IA travaillent.'));
+        })) : h('div', {}, h('p', {}, 'Lance ton site ou ton app ici, et regarde-la changer pendant que les IA travaillent.'),
+          h('div', { class: 'row' }, act('Lancer', 'play', () => api.start(pid), true), online.el))));
   }
 
   clear(root).append(h('div', { class: 'preview' }, bar, target, page, log));
@@ -82,5 +86,5 @@ export function renderPreview(root) {
   const offs = [api.onChanged((s) => { if (s.projectId === pid) show(s); }),
     // Work came into the project: a plain site is shown again (a dev server does it by itself).
     window.brique.versions.onChanged((info) => { if (info?.projectId === pid && !now.command) reload(); })];
-  return () => { if (picking) api.stopPick(pid).catch(() => {}); offs.forEach((f) => f?.()); };
+  return () => { if (picking) api.stopPick(pid).catch(() => {}); online.dispose(); offs.forEach((f) => f?.()); };
 }

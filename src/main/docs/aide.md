@@ -10,15 +10,16 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Ouvrir un dossier** (accueil) : pour un projet que tu as déjà. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste sans rien supprimer.
-- **À gauche d'un projet** : les conversations de ce projet et tes autres projets. « Nouvelle conversation » demande avec
-  quelle IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier.
-- **En haut d'un projet** : son nom et le chemin de son dossier. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre
-  le site ou l'app, « GitHub » le met en ligne.
+- **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » demande avec quelle
+  IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Comptes IA » et « Aide ».
+- **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
+  l'app, « GitHub » envoie son code.
+- **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
 - **Conversation** : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
   modifiés, avec « Voir les changements », « Corriger » et « Annuler ». Sa réponse s'affiche pendant qu'elle l'écrit. Si elle
   te pose une question, les boutons sont là, et tu peux dire non avec un mot : elle le lit.
-  « Arrêter » l'interrompt. Pour Claude et Codex ; Antigravity, Gemini et OpenCode montrent leur terminal. « Voir les
-  terminaux » montre toutes les IA côte à côte.
+  « Arrêter » l'interrompt. Pour Claude et Codex ; Antigravity, Gemini et OpenCode montrent leur terminal. « Terminaux »,
+  en haut, montre toutes les IA côte à côte.
   Quand l'IA ouvre ton site pour l'essayer, **« Ce que voit l'IA »** s'affiche à droite : la photo, ce qu'elle a fait et les
   erreurs. Un clic agrandit la photo.
   Sous la réponse, clique la durée pour voir où le temps est passé. Dans « … » : « Faire relire par une autre IA »
@@ -29,6 +30,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   fin, la tâche passe dans Fini, ou dans À relire si c'est à toi de décider.
 - **Fichiers** : lire, chercher et modifier (Ctrl+S enregistre). « Demander à une IA » envoie ta question avec les lignes
   choisies.
+- **IA prête d'avance** : quand tu ouvres un projet, ta dernière IA (Claude ou Codex) démarre toute seule. Ton premier
+  message part tout de suite. Si tu ne lui dis rien, elle s'arrête quand tu changes de projet. Ça n'use pas l'abonnement.
+  À éteindre dans « Comptes IA ».
 - **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. « Modifier en
   cliquant » : clique une chose de la page, écris « plus gros, en bleu », et l'IA sait de laquelle tu parles. Si le site
   plante, un bouton donne l'erreur à une IA.
@@ -46,13 +50,14 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Comptes IA** : installer et connecter chaque IA, la dictée, la tablette, le journal. « Tester mes IA » essaie chaque
   IA et GitHub pour de vrai, et donne l'erreur exacte si l'une ne marche pas. « Se connecter » ouvre la page
   d'autorisation dans ton navigateur : accepte, et Brique le voit tout seul.
-- **Ctrl+K** : tape quelques lettres pour aller à n'importe quelle page.
+- **Rechercher** (Ctrl+K) : tape quelques lettres pour aller à un projet ou une page, ou une phrase dite dans une
+  conversation avec Claude ou Codex, dans n'importe quel projet : un clic la rouvre.
 
 ## Travailler à plusieurs IA
 
 - **Lancer une IA** : « Nouvelle conversation », à gauche. Tu peux en lancer plusieurs, de marques différentes. Le mieux :
   2 ou 3, chacune sur une partie différente du projet.
-- **Éco, Normal, À fond** : le petit menu en haut de la conversation choisit la force de l'IA. Éco : économe, pour
+- **Éco, Normal, À fond** : le petit menu sous ta demande choisit la force de l'IA. Éco : économe, pour
   les petites demandes. Normal : le réglage conseillé. À fond : pour un problème difficile, bien plus cher. Il se
   change quand l'IA a fini (Gemini : seulement avant de lancer).
 - **Ce qu'elle a le droit de faire** : dans le dossier du projet, Claude et Codex modifient, installent et lancent sans
@@ -92,6 +97,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 ## Revenir en arrière
 
+- **Revenir à un message** : passe la souris sur ta demande et clique la flèche. La conversation repart de là, et les
+  fichiers aussi si tu le laisses coché (tout ce qui a changé depuis, par toi ou une autre IA). Ton message revient dans la
+  zone d'écriture. L'ancienne conversation reste à gauche, les fichiers d'avant dans l'historique. Pour Claude et Codex.
 - **Annuler le travail d'une IA** : « Annuler » sous sa réponse, ou « … » en haut, puis « Annuler son dernier travail ». Brique montre les
   fichiers qui changent et garde ce que les autres ont fait depuis. Au même endroit, « Remettre son travail ». Si les
   mêmes lignes ont changé depuis, Brique ne touche à rien et propose l'historique.
@@ -129,6 +137,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. Tu peux
   aussi le demander à une IA : un seul oui par projet, puis elle envoie toute seule, et Brique montre le lien ou l'erreur. « Rendre public » laisse tout le monde lire ton
   code. Un fichier qui ressemble à une clé reste sur le PC.
+- **Mettre en ligne** (Aperçu) : ton site a une adresse que tout le monde peut ouvrir, gratuitement, avec GitHub Pages.
+  Brique construit le site s'il le faut et n'envoie que lui, dans un dépôt public à part. « Mettre à jour » le renvoie, la
+  croix le retire. Pour un site seulement : une app avec un serveur ou une base de données ne marche pas là.
 - **Partager** : « … » à droite des onglets fait un .zip sans clé ni compte. « Ouvrir un projet partagé » est sur l'accueil.
   Tant que tu ne l'as pas regardé, les IA demandent avant d'agir.
 - **Tablette** : Comptes IA, « Accès depuis la tablette ». Le PC reste allumé, il faut Tailscale sur les deux appareils.

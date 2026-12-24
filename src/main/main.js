@@ -39,7 +39,7 @@ const { createPrefs } = require('./prefs');
 const log = require('./log');
 const { Updater } = require('./updater');
 
-const BG = '#14110f';
+const BG = '#18191b';
 let win = null;
 let terminals = null;
 let delivery = null;
@@ -127,7 +127,7 @@ function createWindow() {
     title: 'Brique Code',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: BG, symbolColor: '#b9aea4', height: 44 },
+    titleBarOverlay: { color: BG, symbolColor: '#a6a9ae', height: 43 },
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

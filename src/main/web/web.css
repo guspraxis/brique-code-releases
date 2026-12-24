@@ -10,20 +10,10 @@ html[data-hors-ligne] body::before {
 }
 
 @media (pointer: coarse) {
-  .btn, button, .tab, .engine-option { min-height: 40px; }
-  .btn.small { min-height: 36px; padding-left: 12px; padding-right: 12px; }
+  .btn, button { min-height: 38px; }
+  .hud button { min-height: 0; }
   input, textarea, select { font-size: 16px !important; } /* iPad zooms into smaller fields */
 }
 
 /* No window buttons to leave room for in a browser. */
-.titlebar { padding-right: 12px; }
-
-/* Tablet held upright: a narrower side panel, the status chips go. Phone: the side panel goes. */
-@media (max-width: 1000px) {
-  .side { width: 270px; }
-  .titlebar-status { display: none; }
-}
-@media (max-width: 700px) {
-  .side { display: none; }
-  .brand-name { display: none; }
-}
+.topbar { padding-right: 8px; }

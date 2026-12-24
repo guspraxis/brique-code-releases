@@ -1,31 +1,27 @@
-// The top of a project: its name, where its folder is, and the three things done with it: open, run, put on GitHub.
+// What is done with a project, at the right of the top bar: open its folder, run it, put it on GitHub.
 import { h, icon, toast } from './ui.js';
 import { state, update } from './store.js';
 
-export function projectHead({ onMenu }) {
+export function projectActions() {
+  if (window.brique.web) return { els: [], dispose() {} };
   const p = state.project;
   const api = window.brique.apercu;
-  const pc = !window.brique.web;
   let running = false;
-  const open = () => window.brique.projects.reveal(p.id).catch((err) => toast(err.message, 'error'));
-  const run = h('button', { class: 'btn small head-run', title: 'Lance le site ou l’app de ce projet et le montre ici', onclick: async () => {
+  const run = h('button', { class: 'top-btn head-run', title: 'Lance le site ou l’app de ce projet et le montre ici', onclick: async () => {
     update({ tab: 'preview' });
     if (running) return;
     try { await api.start(p.id); } catch (err) { toast(err.message, 'error', 10000); }
   } });
-  const drawRun = () => run.replaceChildren(icon(running ? 'monitor' : 'play'), running ? 'Voir' : 'Lancer');
-  drawRun();
-  const el = h('div', { class: 'project-head' },
-    h('button', { class: 'icon-btn head-menu', title: 'Projets et conversations', onclick: onMenu }, icon('plan')),
-    h('div', { class: 'head-name' },
-      h('b', {}, p.name),
-      h('span', { class: 'head-path', title: p.dir }, p.dir),
-      h('button', { class: 'icon-btn', title: 'Copier le chemin du dossier', onclick: () => navigator.clipboard.writeText(p.dir).then(() => toast('Chemin copié.', 'ok', 1500), () => {}) }, icon('copy'))),
-    pc ? h('button', { class: 'btn small head-folder', title: `Ouvre ${p.dir}`, onclick: open }, icon('folder'), 'Dossier') : null,
-    pc ? run : null,
-    pc ? h('button', { class: 'btn small head-github', title: 'Mettre ce projet sur GitHub, et voir ce qui n’est pas encore envoyé', onclick: () => update({ tab: 'github' }) }, icon('send'), 'GitHub') : null);
-  const seen = (s) => { running = Boolean(s.on); drawRun(); };
-  if (pc) api.state(p.id).then(seen, () => {});
-  const off = pc ? api.onChanged((s) => { if (s.projectId === p.id) seen(s); }) : null;
-  return { el, dispose: () => off?.() };
+  const seen = (s) => { running = Boolean(s.on); run.replaceChildren(icon(running ? 'monitor' : 'play'), h('span', {}, running ? 'Voir' : 'Lancer')); };
+  seen({});
+  api.state(p.id).then(seen, () => {});
+  const off = api.onChanged((s) => { if (s.projectId === p.id) seen(s); });
+  return {
+    els: [
+      h('button', { class: 'top-btn head-folder', title: `Ouvre ${p.dir}`, onclick: () => window.brique.projects.reveal(p.id).catch((err) => toast(err.message, 'error')) }, icon('folder'), h('span', {}, 'Dossier')),
+      run,
+      h('button', { class: 'top-btn head-github', title: 'Mettre ce projet sur GitHub, et voir ce qui n’est pas encore envoyé', onclick: () => update({ tab: 'github' }) }, icon('branch'), h('span', {}, 'GitHub')),
+    ],
+    dispose: off,
+  };
 }

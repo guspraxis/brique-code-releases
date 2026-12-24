@@ -54,6 +54,19 @@
   document.querySelector('.git-yes').click();
   check(await until(async () => { const g = await window.brique.depot.info(pid); return !g.ahead && !g.files.some((f) => f.file === 'ia.html'); }), 'sent after the yes');
 
+  // « Mettre en ligne »: asked first, then its address; taken off again.
+  b.update({ tab: 'preview' });
+  const click = async (s) => { if (await until(() => document.querySelector(s))) document.querySelector(s).click(); else errors.push(`no ${s}`); };
+  await click('.site-put');
+  check(await until(() => document.querySelector('.site-yes')), 'asked before the site is public');
+  check(document.querySelector('.modal')?.textContent.includes('Tout le monde pourra le voir'), 'who will see it');
+  await click('.site-yes');
+  check(await until(() => document.querySelector('.site-open')), `online: ${[...document.querySelectorAll('.toast')].map((x) => x.textContent)}`);
+  check(document.querySelector('.site-open')?.title === 'https://moi.github.io/mon-site-site/', `address: ${document.querySelector('.site-open')?.title}`);
+  await click('.site-remove');
+  await click('.modal .btn.danger');
+  check(await until(() => document.querySelector('.site-put')), 'off the web');
+
   // « Comptes IA » and the home page.
   b.update({ view: 'accounts' });
   const account = () => document.querySelector('.git-account');
