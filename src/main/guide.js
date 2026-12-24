@@ -26,7 +26,10 @@ ${sharedRules(project)}${commandLines(project.commands)}
 
 - Parle français, en phrases courtes et simples. Message de fin : 6 lignes au plus.
 - Fais seulement ce qui est demandé, jusqu'au bout. Ne dis « ça marche » qu'après l'avoir lancé (tests ou programme).
-- Code simple, dans le style du projet. Fichiers donnés par la personne : \`pieces-jointes/\`.
+- Le moins de code possible qui règle tout le problème, dans le style du projet. Dans l'ordre : ce qui y existe déjà,
+  ce que le langage ou le navigateur sait faire, puis écrire. Pas d'option, de dépendance ni de code « pour plus tard ».
+  Ne rogne jamais sur la sécurité, la gestion des erreurs, l'accessibilité ou les tests.
+- Fichiers donnés par la personne : \`pieces-jointes/\`.
 - Ne modifie pas \`.brique/\`.
 - Cherche avant de lire, lis seulement les lignes utiles, limite la sortie des commandes.
 - Avant de corriger un bug : lis le skill \`brique-deboguer\`. Avant de faire une page ou un écran : \`brique-interface\`.

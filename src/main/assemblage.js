@@ -135,10 +135,12 @@ class Assemblage {
     try { this.ctx.equipe?.travail(project.id, { espace: n, tag: meta ? `${meta.agentId}-${meta.number}` : null }, state); } catch (err) { log.warn('equipe', { jeu: project.id, message: err.message }); }
   }
 
-  // The first other brand of AI that can read without changing anything, ready to work.
-  reader(project, agentId) {
+  // The first other brand of AI that can read without changing anything, ready to work. same: else its own brand, which
+  // reads it in a new conversation.
+  reader(project, agentId, { same = false } = {}) {
     const { relays, keysFor } = require('./ipc/terminals');
-    const by = relays(this.ctx, project, agentId).find((id) => relecture.HOW[id]);
+    const by = relays(this.ctx, project, agentId).find((id) => relecture.HOW[id])
+      || (same && relecture.HOW[agentId] && relays(this.ctx, project, null).find((id) => id === agentId));
     return by ? { by, env: keysFor(this.ctx, by) } : null;
   }
 
@@ -159,13 +161,13 @@ class Assemblage {
     return { by: byId(reader.by).name, text: answer || 'D’accord avec ton choix.' };
   }
 
-  // Another brand of AI reads the changes: { by, remarks }, null when nobody can.
+  // Another AI reads the changes: { by, remarks }, null when nobody can.
   async read(project, n, meta, { files, patch }, task) {
     if (!relecture.worthIt(files, patch)) return null;
-    const { by, env } = this.reader(project, meta.agentId) || {};
+    const { by, env } = this.reader(project, meta.agentId, { same: true }) || {};
     if (!by) return null;
     const remarks = await relecture.ask(by, dirOf(project.id, n), relecture.prompt(task, patch), { env });
-    return remarks == null ? null : { by: byId(by).name, remarks };
+    return remarks == null ? null : { by: `${byId(by).name}${by === meta.agentId ? ' (conversation neuve)' : ''}`, remarks };
   }
 
   // The report of a helper, told once its work is in the project.

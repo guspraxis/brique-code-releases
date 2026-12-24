@@ -226,9 +226,9 @@ test('Brique types /clear once the note is written, keeps the last answer, and n
   await wait(120);
   assert.strictEqual(typed.length, 2);
   assert.ok(fs.existsSync(fresh.flagFile(game, 't1')));
+  // Sent, and answered so fast that the agent never showed it was at work.
   drafts.t1 = false;
-  become('t1', 'ready');
-  assert.strictEqual(typed.length, 3);
+  assert.ok(await until(() => typed.length === 3), 'cleared without another « ready »');
 
   // Only Claude Code has the hook; a game Brique does not know has nobody to clear.
   flag('t2', { etape: 'pret' });

@@ -186,6 +186,8 @@ contextBridge.exposeInMainWorld('brique', {
     search: (projectId, words) => call('memoire:chercher', projectId, words),
     rule: (projectId, text) => call('memoire:regle', projectId, text),
     forget: (projectId, text) => call('memoire:oublier', projectId, text),
+    ignore: (projectId, text) => call('memoire:ignorer', projectId, text),
+    onIdea: (fn) => on('memoire:idee', fn),
   },
   graph: {
     read: (projectId) => call('graphe:lire', projectId),

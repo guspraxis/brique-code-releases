@@ -10,7 +10,8 @@ const log = require('./log');
 // Only Claude Code has the hook for now.
 const CLEAR = { claude: '/clear' };
 // Not now (the screen can turn "ready" a moment before the hook marks the note answered, or the person is typing):
-// look once more after this, then at the next time the agent is ready.
+// look again after this. A note being written: once, then at the next time the agent is ready. A text being typed: until
+// it is gone, as a very short answer to it may never show the agent at work.
 const RETRY_MS = 3000;
 // Claude Code redraws its whole screen after /clear: a request queued for this agent waits this long to be typed.
 const SETTLE_MS = 1500;
@@ -54,7 +55,10 @@ function onReady({ terminals, dir, id, meta, draft = false, on = true }) {
 // Wires it to the terminals' status changes. send(channel, payload) tells the windows (toast).
 // busy(id): a request on its way to that agent (delivery.js): /clear never goes right behind it.
 function watch({ terminals, getProject, enabled, send, retryMs = RETRY_MS, busy = () => false, now = Date.now }) {
-  const check = (id, again) => {
+  const next = new Map(); // terminal id -> its next look
+  const check = (id, look = 1) => {
+    clearTimeout(next.get(id));
+    next.delete(id);
     const snap = terminals.snapshot(id, { buffer: false });
     if (!snap || snap.status !== 'ready' || !snap.meta || !snap.meta.projectId) return;
     const project = getProject(snap.meta.projectId);
@@ -65,8 +69,8 @@ function watch({ terminals, getProject, enabled, send, retryMs = RETRY_MS, busy 
     const done = onReady({ terminals, dir: project.dir, id, meta: snap.meta, draft, on: enabled() });
     if (done && done.wait) {
       // In the journal (« Copier le journal »): why the conversation is not started again yet, at each look.
-      log.info('nouvelle-conversation-attend', { jeu: snap.meta.projectId, terminal: id, raison: done.wait, regard: again ? 1 : 2 });
-      if (again) setTimeout(() => check(id, false), retryMs);
+      if (look < 3) log.info('nouvelle-conversation-attend', { jeu: snap.meta.projectId, terminal: id, raison: done.wait, regard: look });
+      if (look === 1 || done.wait === 'texte') { const timer = setTimeout(() => check(id, look + 1), retryMs); timer.unref?.(); next.set(id, timer); }
       return;
     }
     if (!done) return;
@@ -78,7 +82,7 @@ function watch({ terminals, getProject, enabled, send, retryMs = RETRY_MS, busy 
     const { projectId, name, number } = snap.meta;
     send('conversation:reset', { projectId, sessionId: id, name, number, answer: done.answer });
   };
-  terminals.on('status', ({ id, status }) => { if (status === 'ready') check(id, true); });
+  terminals.on('status', ({ id, status }) => { if (status === 'ready') check(id); });
 }
 
 module.exports = { CLEAR, flagFile, forget, onReady, watch };

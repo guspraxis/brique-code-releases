@@ -148,3 +148,24 @@ test('beaucoup de souvenirs : la recherche reste rapide', () => {
   souvenirs.recall(p.dir, 'Corrige l’arrondi des prix du panier');
   assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
 });
+
+test('what sounds like a rule is offered, never kept alone', () => {
+  const memoire = require('../src/main/memoire');
+  const dir = require('./tmp').tmpDir();
+  const p = { dir };
+  const said = (...list) => memoire.ideas(p, list.map((request) => ({ request })));
+  for (const [text, idea] of [
+    ['Fais le menu. Arrête de mettre des dégradés violets !', 'Arrête de mettre des dégradés violets'],
+    ['non, toujours des boutons verts', 'Toujours des boutons verts'],
+    ['Je t’ai déjà dit que je veux des phrases courtes', 'Je t’ai déjà dit que je veux des phrases courtes'],
+    ['ne touche jamais au fichier de config', 'Ne touche jamais au fichier de config'],
+    ['évite les gros tableaux', 'Évite les gros tableaux'],
+  ]) assert.deepStrictEqual(said(text), [idea], text);
+  for (const text of ['Le bouton ne marche plus', 'ça ne marche toujours pas', 'toujours la même erreur dans le panier', 'le menu ne s’ouvre jamais sur téléphone', 'Est-ce que tu mets toujours des tests ?',
+    'ajoute une page contact', 'Tu es une aide. Ne touche jamais au dossier src', 'Brique : ne change plus ce fichier']) assert.deepStrictEqual(said(text), [], text);
+  assert.deepStrictEqual(memoire.ideas({ dir, importedAt: 1 }, [{ request: 'Toujours des boutons verts' }]), []);
+  assert.deepStrictEqual(memoire.page(p).regles, []);
+  memoire.ignorer(p, 'Évite les gros tableaux');
+  memoire.retenir(p, { quoi: 'Toujours des boutons verts', genre: 'regle' });
+  assert.deepStrictEqual(said('évite les gros tableaux', 'Je veux toujours des boutons verts'), []);
+});

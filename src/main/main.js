@@ -434,7 +434,12 @@ app.whenReady().then(() => {
     boardTimers.set(projectId, timer);
   }
   taskLog.on('start', ({ projectId }) => boardLater(projectId));
-  taskLog.on('finish', ({ projectId }) => boardLater(projectId));
+  taskLog.on('finish', ({ projectId, entry }) => {
+    boardLater(projectId);
+    const project = projects.get(projectId);
+    const [text] = project && entry.status === 'done' ? memoire.ideas(project, [entry]) : [];
+    if (text) send('memoire:idee', { projectId, text });
+  });
   terminals.on('status', (payload) => {
     send('term:status', payload);
     ctx.limites.onStatus(payload.id, payload.status);

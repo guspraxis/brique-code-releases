@@ -118,7 +118,7 @@ export function renderChanges(root) {
     };
     options.replaceChildren(
       toggle('actif', 'Une copie du projet par IA', 'Pour les prochaines IA, sauf le chef. La validation manuelle impose une copie à toutes les IA.'),
-      toggle('relecture', 'Relu par une autre IA', 'Une IA d’une autre marque relit chaque travail (une fois, seulement les changements) et l’IA corrige. Il en faut deux connectées.'),
+      toggle('relecture', 'Relu par une autre IA', 'Une IA qui n’a pas suivi la conversation relit chaque travail (une fois, seulement les changements), puis l’IA corrige. De préférence une autre marque, sinon la même dans une conversation neuve.'),
       toggle('valider', 'Je valide chaque travail', 'Toute nouvelle IA, chef compris, travaille dans une copie à valider. Relance les IA déjà ouvertes dans le projet pour les isoler.'));
   }
 

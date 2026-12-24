@@ -13,6 +13,7 @@ import { renderSetup } from './setup.js';
 import { initAsks } from './asks-ui.js';
 import { initDeleteGame } from './delete-game.js';
 import { initFreshConversation } from './fresh-conversation.js';
+import { initIdeas } from './memory.js';
 
 const app = document.getElementById('app');
 const crumbs = document.getElementById('crumbs');
@@ -194,6 +195,7 @@ async function init() {
   initVoice();
   initDeleteGame();
   initFreshConversation();
+  initIdeas();
   subscribe((_s, changes) => {
     if ('view' in changes || 'project' in changes) route();
     if ('sessions' in changes || 'view' in changes || 'project' in changes) renderStatus();

@@ -44,8 +44,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Une copie par IA** : la première IA travaille dans ton projet, chaque autre dans sa copie. Quand elle finit, Brique
   assemble son travail avec le tien, lance les tests, puis l'ajoute. Si les tests échouent ou si deux IA ont changé les
   mêmes lignes, l'IA corrige elle-même (2 essais), puis c'est toi qui décides dans « À valider ». Il faut Git.
-- **Relu par une autre IA** (À valider) : si deux marques d'IA sont connectées, l'une relit le travail de l'autre avant
-  qu'il entre dans le projet. Une seule fois, et seulement les changements, pour user peu de tokens.
+- **Relu par une autre IA** (À valider) : le travail fait dans une copie est relu avant d'entrer dans le projet, par une IA
+  qui n'a pas suivi la conversation : une autre marque si elle est prête, sinon la même dans une conversation neuve. Elle
+  cherche les bugs, les tests affaiblis et le code en trop. Une seule fois, et seulement les changements.
 - **Je valide chaque travail** (À valider) : chaque nouvelle IA, chef compris, démarre dans une copie à valider, même si les copies sont désactivées. Relance les IA déjà ouvertes directement dans le projet. Si la copie échoue, le lancement est bloqué.
 - **Plan commun** : chaque IA note dans le plan l'étape qu'elle prend : « en cours », puis « prête », puis cochée quand son
   travail est dans le projet. Une autre IA ne peut pas prendre la même étape, et Brique la prévient si elle touche aux
@@ -55,6 +56,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   toi.
 - **Mémoire commune** (Projet › Mémoire) : la même pour toutes les IA, en direct.
   - **Tes règles** : ce que tes IA doivent toujours faire, ou jamais. Écris-les là, ou dis-le à une IA : elle la note.
+    Si tu dis « toujours », « jamais » ou « arrête de… », Brique te propose d'en faire une règle. Rien n'est gardé sans toi.
   - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger.
   - **Déjà fait** : Brique note tout seul chaque demande finie, son résultat et les fichiers changés.
   - À chaque demande, Brique rappelle à l'IA les 2 ou 3 notes qui parlent du sujet, une seule fois : ça use peu de

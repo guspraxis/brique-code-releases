@@ -184,13 +184,45 @@ function oublierRegle(project, text) {
   return true;
 }
 
+// What the person asks for or corrects in a way that sounds like a rule: Brique offers to keep it. No AI is used.
+const LIKE_RULE = /^(?:toujours|jamais)\b|\b(?:toujours|jamais) (?:d|de|des|du|un|une|le|la|les|en|sur|avec|sans|tout|que)\b|\bne \S+(?: \S+)? (?:jamais|plus)\b|\bplus jamais\b|\barrete[sz]? (?:de|d)\b|\bevite[sz]? (?:de|d|les?|la|l)\b|\ba partir de maintenant\b|\bdorenavant\b|\ba chaque fois que tu\b|\bje (?:te )?l' ?ai deja dit\b|\bje t' ?ai (?:deja )?dit\b/;
+const NOT_RULE = /\?\s*$|toujours (?:pas|rien|les? memes?|la meme|un (?:bug|probl)|une erreur|en (?:panne|erreur))|\b(?:marche|fonctionne|s'affiche|s'ouvre|demarre|se lance)\w* (?:jamais|plus)\b/;
+const plain = (v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'").toLowerCase();
+const IGNORED = 'regles-ignorees.json';
+const ignored = (dir) => { try { const list = JSON.parse(readText(path.join(dir, '.brique', IGNORED))); return Array.isArray(list) ? list : []; } catch { return []; } };
+
+function ideas(project, entries = souvenirs.tasks(project.dir).slice(0, 60)) {
+  if (project.importedAt) return [];
+  const known = [...souvenirs.rules(project.dir), ...ignored(project.dir)].map((r) => new Set(souvenirs.words(r)));
+  const out = [];
+  for (const e of entries) {
+    if (/^(?:Brique\b|Tu es une aide)/.test(e.request)) continue;
+    for (const part of String(e.request).split(/(?<=[.!?])\s+|\n+/)) {
+      const text = souvenirs.clean(part, LINE_MAX + 1).replace(/^(?:non|et|mais|stp|ok)[ ,]+/i, '').replace(/[ .!]+$/, '');
+      const its = [...new Set(souvenirs.words(text))];
+      if (its.length < 2 || text.length > 200 || !LIKE_RULE.test(plain(text)) || NOT_RULE.test(plain(text))) continue;
+      if (known.some((k) => its.filter((w) => k.has(w)).length / its.length >= 0.6)) continue;
+      known.push(new Set(its));
+      out.push(`${text[0].toUpperCase()}${text.slice(1)}`);
+    }
+  }
+  return out.slice(0, 5);
+}
+
+function ignorer(project, text) {
+  const file = path.join(project.dir, '.brique', IGNORED);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify([...ignored(project.dir), souvenirs.clean(text, LINE_MAX)].slice(-100)));
+}
+
 // The « Mémoire » page.
 function page(project) {
   return {
     regles: souvenirs.rules(project.dir),
+    idees: ideas(project),
     fiches: notes(project.dir).filter((n) => n.name !== souvenirs.RULES).sort((a, b) => b.at - a.at).map(({ name, title, said, long }) => ({ name, title, said, long })),
     faites: souvenirs.tasks(project.dir).slice(0, 30).map((e) => ({ at: e.at, agent: e.agent, request: e.request, fait: e.fait || '', fichiers: e.fichiers || [] })),
   };
 }
 
-module.exports = { DIR, PLAN, DECISIONS, retenir, oublierRegle, page, refresh, graph, notes, parse, moveOld, planLine };
+module.exports = { DIR, PLAN, DECISIONS, retenir, oublierRegle, ideas, ignorer, page, refresh, graph, notes, parse, moveOld, planLine };

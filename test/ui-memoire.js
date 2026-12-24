@@ -31,6 +31,16 @@
   check(await until(() => text().includes('Range les vis dans le tiroir')), `done, noted alone: ${text()}`);
   const index = async () => (await window.brique.files.read(pid, 'memoire-ia/index.md')).text || '';
   check(await until(async () => /boutons verts[\s\S]*Range les vis/.test(await index())), `index: ${await index()}`);
+  press('.tab', 'Essaim');
+  await window.brique.term.send(agents()[0].id, 'Arrête de mettre des tableaux dans les pages');
+  check(await until(() => document.querySelector('.idea-toast')?.textContent.includes('Arrête de mettre des tableaux')), 'rule offered');
+  await open();
+  check(await until(() => document.querySelector('.memory-idea')), 'rule offered in the page');
+  check(document.querySelectorAll('.memory-rule').length === 1, 'nothing kept without a click');
+  document.querySelector('.memory-idea .btn').click();
+  check(await until(() => document.querySelectorAll('.memory-rule').length === 2 && !document.querySelector('.memory-idea')), 'offer kept');
+  document.querySelector('.memory-rule .icon-btn').click();
+  await until(() => document.querySelectorAll('.memory-rule').length === 1);
   document.querySelector('.memory-rule .icon-btn').click();
   check(await until(() => text().includes('Aucune règle')), 'rule removed');
   return { ok: errors.length === 0, errors };

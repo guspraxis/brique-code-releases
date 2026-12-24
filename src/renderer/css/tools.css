@@ -55,6 +55,8 @@
 .memory-add { flex: 1; }
 .memory-rule, .memory-item { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .memory-rules { margin-bottom: 10px; }
+.memory-ideas { margin-top: 14px; }
+.memory-idea { padding: 6px 0; }
 .memory-text { flex: 1; min-width: 0; }
 .memory-item, .memory-text { overflow-wrap: anywhere; }
 .memory-item p { margin: 4px 0; }
