@@ -13,6 +13,7 @@ import { renderAccounts, refreshCatalog, helpers } from './accounts.js';
 import { initVoice } from './voice-ui.js';
 import { renderSetup } from './setup.js';
 import { initAsks } from './asks-ui.js';
+import { renderServices } from './services-ui.js';
 import { initDeleteGame } from './delete-game.js';
 import { initFreshConversation } from './fresh-conversation.js';
 import { initIdeas } from './memory.js';
@@ -41,6 +42,7 @@ function route() {
 function page() {
   if (state.view === 'workspace' && state.project) return renderWorkspace(app, { top, share: shareGame });
   if (state.view === 'accounts') return renderAccounts(app);
+  if (state.view === 'services' && !window.brique.web) return renderServices(app);
   if (state.view === 'setup') return renderSetup(app, { done: () => update({ view: state.project ? 'workspace' : 'home' }) });
   return renderHome(app, { openProject });
 }

@@ -126,3 +126,41 @@
 .change-card.todo { padding-left: 14px; border-left: 3px solid var(--yellow); }
 .change-card .row { flex-wrap: wrap; }
 .test-output { max-height: 240px; margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-2); font: 12px/1.5 var(--mono); overflow: auto; white-space: pre-wrap; }
+
+/* « Comparer deux IA » */
+.compare-line { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: none; color: var(--text); font-size: 13px; text-align: left; }
+.compare-line[hidden] { display: none; }
+.compare-line:hover { background: var(--panel); }
+.compare-picks { display: grid; gap: 10px; margin: 16px 0; }
+.compare { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.compare-top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; }
+.compare-top:empty { display: none; }
+.compare-top p { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.compare-columns { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: 1px solid var(--border); }
+.compare-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.compare-column + .compare-column { border-left: 1px solid var(--border); }
+.compare-column header, .compare-column footer { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 6px 10px 6px 16px; }
+.compare-column header b { font-weight: 600; }
+.compare-column footer { padding-left: 8px; border-top: 1px solid var(--border); }
+.compare-column iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.compare-column > .test-output { flex: 1; max-height: none; border-radius: 0; }
+.compare-said { flex: 1; min-height: 0; padding: 8px 16px 20px; overflow-y: auto; line-height: 1.6; user-select: text; }
+.compare-files { margin: 18px 0 0; padding: 0; list-style: none; font: 12.5px/1.9 var(--mono); }
+.compare-files li { display: flex; gap: 10px; }
+.compare-files li > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-files .plus { color: var(--green); }
+.compare-files .minus { color: var(--red); }
+@media (max-width: 800px) { .compare-columns { grid-auto-flow: row; grid-auto-columns: auto; overflow-y: auto; } .compare-column + .compare-column { border-left: 0; border-top: 1px solid var(--border); } }
+.compare-columns .compare-none { place-self: center; }
+
+/* « Montrer » and the saved requests */
+.draw-on { display: flex; justify-content: center; }
+.draw-canvas { max-width: 100%; max-height: calc(100vh - 230px); border: 1px solid var(--border-2); border-radius: var(--radius-sm); cursor: crosshair; touch-action: none; }
+.modal-foot > .input { flex: 1; min-width: 0; }
+.saved-menu { width: min(460px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; }
+.saved-row { display: flex; align-items: center; }
+.saved-row .saved-send { flex: 1; min-width: 0; font-weight: 400; }
+.saved-send span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-row .icon-btn { flex: none; width: 28px; padding: 0; justify-content: center; }
+.saved-menu .saved-add { margin-top: 4px; }
+.saved-menu p { margin: 4px 10px; font-size: 12.5px; }

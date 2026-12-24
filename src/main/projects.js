@@ -181,7 +181,7 @@ function importClaudeMemory(dir, home = os.homedir()) {
 }
 
 const BRIQUE_TOOL_TIMEOUT_MS = 600000;
-const BRIQUE_TOOLS = ['etat', 'equipe', 'presenter', 'apercu', 'github', 'aide'];
+const BRIQUE_TOOLS = ['etat', 'equipe', 'memoire', 'presenter', 'apercu', 'github', 'outils', 'aide'];
 const BRIQUE_LOOK_TOOLS = BRIQUE_TOOLS; // none of them acts on the project's files
 
 // The program that runs Brique's small scripts for the agents (hooks, status line, MCP servers): the PC's own Node.js

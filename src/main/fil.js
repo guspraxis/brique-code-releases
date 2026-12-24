@@ -276,6 +276,7 @@ function tool(name, x) {
     const steps = (Array.isArray(x.etapes) ? x.etapes : []).map((s) => [STEPS[s?.action] || s?.action, s?.quoi && `« ${s.quoi} »`].filter(Boolean).join(' '));
     return { kind: 'apercu', what: cut(steps.join(', '), 160), detail: '' };
   }
+  if (/^brique$/i.test(server) && own === 'outils') return { kind: 'outil', what: [x.service || 'un service', x.outil && String(x.outil).replace(/[_-]/g, ' ')].filter(Boolean).join(' · '), detail };
   if (/^brique$/i.test(server) && own === 'memoire') return { kind: 'memoire', what: x.action || '', detail };
   return { kind: 'outil', what: server ? `${own.replace(/_/g, ' ')} (${server})` : own.replace(/_/g, ' '), detail };
 }

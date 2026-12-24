@@ -33,11 +33,11 @@ const PC_ONLY = [
   /^projects:(reveal|export|exportAll|import|openFolder)$/, /^agents:locate$/, /^whisper:install$/,
   // Deleting a game stops its agents and fills the PC's Recycle Bin, clearing its history too: decided in front of the
   // PC (only its Recycle Bin gives them back).
-  /^projects:remove$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai):/, /^history:clear$/,
+  /^projects:remove$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai|services):/, /^history:clear$/,
   // Restarting Brique on a new version closes the PC's window and its agents: decided in front of the PC.
   /^update:install$/,
   // Installing programs on the PC (Node.js, Git, the agents) is decided in front of it.
-  /^term:startHelper$/,
+  /^term:startHelper$/, /^comparer:(essayer|fermer)$/,
   // Windows dictation listens to the PC's own microphone: never switched on from another device.
   /^voice:/,
   // Opens Brique's log folder in the PC's Explorer (the log's text can be copied from anywhere: app:log).

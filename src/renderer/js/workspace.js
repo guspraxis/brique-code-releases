@@ -13,6 +13,7 @@ import { renderPreview } from './preview.js';
 import { renderSwarm } from './swarm.js';
 import { renderGame } from './game-view.js';
 import { renderChanges, loadCopies, toDecide } from './changes.js';
+import { renderCompare } from './compare.js';
 import { renderHistory } from './history.js';
 import { gitBox } from './git-ui.js';
 import { sharedNotice } from './shared-game.js';
@@ -28,6 +29,7 @@ const PARENTS = [
 // Every page: state.tab is always one of these ids.
 export const PAGES = [
   { id: 'swarm', label: 'Conversation', icon: 'chat', render: renderSwarm },
+  { id: 'compare', in: 'swarm', label: 'Comparaison', icon: 'swarm', render: renderCompare },
   { id: 'game', label: 'Plan', icon: 'plan', render: (root) => renderPlan(root) },
   { id: 'tasks', in: 'game', label: 'Tâches', icon: 'grid', render: (root) => renderPlan(root, true) },
   { id: 'files', label: 'Fichiers', icon: 'folder', render: renderFiles, pc: true },
@@ -88,7 +90,7 @@ export function renderWorkspace(root, { top, share }) {
   const page = () => PAGES.find((p) => p.id === state.tab) || PAGES[0];
   const parentOf = (p) => p.in || p.id;
   function openParent(id) {
-    if (parentOf(page()) === id && state.tab !== 'tasks') return;
+    if (parentOf(page()) === id && !['tasks', 'compare'].includes(state.tab)) return;
     if (id !== 'historique') { update({ tab: id }); return; }
     update({ tab: waiting() ? 'changes' : lastPages.get(state.project.id) || 'history' });
   }

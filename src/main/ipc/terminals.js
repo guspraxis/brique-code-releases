@@ -134,17 +134,17 @@ function startAgent(ctx, opts) {
   const known = opts.slot && opts.resume ? list.find((r) => r.slot === opts.slot && r.agentId === opts.agentId) : null;
   const chief = !opts.team && !ctx.agentSessions(project.id).some((s) => s.meta.role === 'main');
   const wanted = opts.copy || known?.espace || null;
-  if (!wanted && !assemblage.manual() && (known || chief)) return startAgentFor(ctx, opts);
+  if (!wanted && !opts.seul && !assemblage.manual() && (known || chief)) return startAgentFor(ctx, opts);
   if (wanted && assemblage.running(project.id, wanted)) {
     if (opts.slot && ctx.agentSessions(project.id).some((s) => s.meta.slot === opts.slot && s.meta.espace === wanted)) return startAgentFor(ctx, opts);
     throw new Error('Une IA travaille déjà dans cette copie.');
   }
   projects.writeAgentFiles(project);
-  return assemblage.place(project, { wanted, used: list.map((r) => r.espace).filter(Boolean) })
+  return assemblage.place(project, { wanted, alone: opts.seul, used: list.map((r) => r.espace).filter(Boolean) })
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 
-function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, conversation = null, prete = false, cols, rows }) {
+function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, conversation = null, prete = false, seul = false, cols, rows }) {
   // « Supprimer ce projet » is stopping its agents (ipc/delete-game.js): a new one would hold the folder.
   if (ctx.removing?.has(String(projectId))) throw new Error('Ce projet est en train d’être supprimé.');
   const project = projects.get(projectId);
@@ -194,7 +194,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   if (espace) meta.espace = espace;
   // BRIQUE_SLOT: the game hook notes there which conversation this agent is in (agent-hook.js noteSession).
   // BRIQUE_TAG: the hook gives it to the agent, which signs its requests with it (agent-hook.js noteTerminal).
-  command.env = { ...(command.env || {}), BRIQUE_SLOT: record.slot, BRIQUE_TAG: meta.tag, ...(agentId === 'claude' ? { BRIQUE_JETON: ctx.mcpBridge?.token || '' } : {}) };
+  command.env = { ...(command.env || {}), BRIQUE_SLOT: record.slot, BRIQUE_TAG: meta.tag, ...(seul ? { BRIQUE_SEUL: '1' } : {}), ...(agentId === 'claude' ? { BRIQUE_JETON: ctx.mcpBridge?.token || '' } : {}) };
   // Codex gives its MCP servers only the variables of their config: the tag goes in Brique's server env too (its MCP
   // copy sends it, Brique shows « Codex #1 » in the queue).
   if (Array.isArray(command.args) && /^[\w-]+$/.test(meta.tag)) {
@@ -264,6 +264,7 @@ function closeAgent(ctx, id) {
   ctx.awaitingReport.delete(id);
   ctx.limites?.clear(id);
   ctx.taches?.gone(id);
+  ctx.comparer?.gone(id);
   ctx.direct?.forget(id);
   ctx.pretes?.delete(id);
   const killed = ctx.terminals.kill(id);
@@ -566,6 +567,7 @@ function register(ctx) {
     ctx.delivery.move(id, started.id);
     if (waiting) ctx.awaitingReport.set(started.id, waiting);
     ctx.taches?.moved(id, started.id, started.meta);
+    ctx.comparer?.moved(id, started.id, started.meta);
     send('term:closed', { id, replacedBy: started.id });
     return { ...started, pending: ctx.delivery.pending(started.id) };
   }

@@ -11,6 +11,8 @@ const domains = [
   require('./versions'),
   require('./espaces'),
   require('./taches'),
+  require('./comparer'),
+  require('./services'),
   require('./outils'),
   require('./graphe'),
   require('./fil'),

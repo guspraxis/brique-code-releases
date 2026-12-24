@@ -51,6 +51,23 @@ function register(ctx) {
     return shell.openExternal(url);
   });
 
+  // « Demandes enregistrées »: the person's usual requests, the same in every project.
+  const requests = () => (Array.isArray(prefs.get('demandes')) ? prefs.get('demandes') : [
+    'Lance le projet, teste-le comme une personne et corrige les bugs que tu trouves.',
+    'Rends l’interface plus belle et plus claire, sans changer ce qu’elle fait.',
+    'Regarde le site en taille téléphone et corrige ce qui dépasse ou se lit mal.',
+    'Explique-moi simplement où en est le projet et ce que tu ferais ensuite.',
+  ]).filter((t) => typeof t === 'string');
+  handle('demandes:list', () => requests());
+  handle('demandes:add', (text) => {
+    const t = String(text || '').trim();
+    if (!t || t.length > 4000) throw new Error(t ? 'Trop long à enregistrer (4 000 lettres au plus).' : 'Écris d’abord une demande.');
+    if (requests().length >= 20 && !requests().includes(t)) throw new Error('20 demandes au plus : retires-en une.');
+    prefs.set('demandes', [t, ...requests().filter((x) => x !== t)]);
+    return requests();
+  });
+  handle('demandes:remove', (text) => { prefs.set('demandes', requests().filter((t) => t !== text)); return requests(); });
+
   // « Équipes » (préréglages, like VibeStarter's): a team of agents saved once, started again in one click on any game.
   // A team: { id, nom, agents: [{ agentId, equipe, mode }] } — the first is the chief, the others helpers named by equipe.
   const teamList = () => (Array.isArray(prefs.get('equipes')) ? prefs.get('equipes') : []).filter((t) => t && typeof t.id === 'string' && Array.isArray(t.agents));

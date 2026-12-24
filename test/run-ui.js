@@ -170,6 +170,28 @@ function gitHubSent(root) {
   return errors;
 }
 
+// « Outils » test: a small service, and an AI that asks to delete something there once the person has connected it.
+const SERVICE_PORT = 47750 + (process.pid % 200);
+let service = null;
+function serviceFake(root) {
+  service?.kill();
+  service = spawn(process.execPath, [path.join(__dirname, 'fake-service.js'), String(SERVICE_PORT)], { stdio: 'ignore' });
+  const ai = async (bridge, out) => {
+    const read = () => { try { return JSON.parse(require('fs').readFileSync(bridge, 'utf8')); } catch { return null; } };
+    for (let i = 0; i < 300 && !read()?.services?.includes('Notes'); i += 1) await new Promise((r) => setTimeout(r, 200));
+    const { port, token } = read();
+    const res = await fetch(`http://127.0.0.1:${port}/outil/outils`, { method: 'POST', headers: { 'x-brique-pont': token }, body: JSON.stringify({ jeu: 'mon-site', args: { service: 'Notes', outil: 'delete_note', args: { text: 'courses' } } }) });
+    require('fs').writeFileSync(out, await res.text());
+  };
+  spawn(process.execPath, ['-e', `(${ai})(...process.argv.slice(1)).catch(() => {})`, path.join(root, 'user-data', 'pont-mcp.json'), path.join(root, 'reponse.txt')], { stdio: 'ignore' });
+  return {};
+}
+function serviceUsed(root) {
+  service?.kill();
+  const said = fs.readFileSync(path.join(root, 'reponse.txt'), 'utf8');
+  return said.includes('delete_note') && said.includes('courses') ? [] : [`the AI got: ${said}`];
+}
+
 const tests = [
   { name: 'terminals', script: 'ui-terminals.js' },
   { name: 'tabs', script: 'ui-onglets.js' },
@@ -182,6 +204,8 @@ const tests = [
   { name: 'modes', script: 'ui-modes.js' },
   { name: 'undo', script: 'ui-annuler.js' },
   { name: 'tasks', script: 'ui-taches.js' },
+  { name: 'compare', script: 'ui-comparer.js' },
+  { name: 'services', script: 'ui-services.js', envFor: serviceFake, after: serviceUsed, data: { SERVICE: `http://127.0.0.1:${SERVICE_PORT}/mcp` } },
   { name: 'graph', script: 'ui-graphe.js' },
   { name: 'memory', script: 'ui-memoire.js' },
   { name: 'tools', script: 'ui-outils.js' },

@@ -62,7 +62,7 @@ const inMemory = (file) => /(^|[\\/])memoire-ia[\\/]/.test(file);
 
 function sharedEditNote(file, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
   const tag = /^[a-z]+-\d+$/.test(String(env.BRIQUE_TAG || '')) ? env.BRIQUE_TAG : '';
-  if (!tag || inMemory(file)) return null;
+  if (!tag || env.BRIQUE_SEUL || inMemory(file)) return null;
   const rel = path.relative(dir, path.resolve(dir, file)).split(path.sep).join('/');
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
   const store = path.join(dir, '.brique', 'hooks', 'modifs.json');
@@ -686,7 +686,7 @@ function collisionOutput(input, { env = process.env, dir = gameDir(), now = Date
   if (!['Edit', 'Write', 'MultiEdit'].includes(tool)) return null;
   const tag = /^[a-z]+-\d+$/.test(String(env.BRIQUE_TAG || '')) ? env.BRIQUE_TAG : '';
   const file = String((input.tool_input && input.tool_input.file_path) || '');
-  if (!tag || !file || inMemory(file)) return null;
+  if (!tag || !file || env.BRIQUE_SEUL || inMemory(file)) return null;
   let equipe;
   try { equipe = require(path.join(__dirname, 'equipe.js')); } catch { return null; }
   const full = path.resolve(input.cwd || dir, file);

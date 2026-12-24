@@ -53,6 +53,20 @@ function register(ctx) {
     return true;
   });
 
+  // « Montrer »: a picture of the preview, and the page it shows.
+  handle('apercu:montrer', async (id, zone = {}) => {
+    const { url } = ctx.apercu.state(id);
+    const frame = url && frameOf(ctx.win, url);
+    if (!frame) throw new Error('La page n’est pas encore affichée.');
+    const zoom = ctx.win.webContents.getZoomFactor();
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Math.round(Number(zone[k]) * zoom));
+    if (!(width > 0 && height > 0)) throw new Error('La page n’est pas encore affichée.');
+    const image = await ctx.win.webContents.capturePage({ x, y, width, height });
+    if (image.isEmpty()) throw new Error('La photo n’a pas pu être prise.');
+    const at = new URL(frame.url);
+    return { image: image.toDataURL(), page: `${at.pathname}${at.search}${at.hash}`.slice(0, 300) };
+  });
+
   // One Git job at a time in a repository.
   const jobs = new Map();
   const queue = (id, job) => {

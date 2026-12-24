@@ -201,6 +201,7 @@ contextBridge.exposeInMainWorld('brique', {
     browser: (projectId) => call('apercu:browser', projectId),
     pick: (projectId) => call('apercu:viser', projectId),
     stopPick: (projectId) => call('apercu:viserFin', projectId),
+    show: (projectId, zone) => call('apercu:montrer', projectId, zone),
     onChanged: (fn) => on('apercu:changed', fn),
     photo: (name) => call('apercu:photo', name),
     everywhere: (yes) => call('apercu:partout', yes),
@@ -245,6 +246,14 @@ contextBridge.exposeInMainWorld('brique', {
     onDone: (fn) => on('depot:done', fn),
     onAsks: (fn) => on('depot:asks', fn),
   },
+  // « Outils »: the services connected for every AI (main: services.js).
+  services: {
+    list: () => call('services:list'),
+    connect: (spec) => call('services:connect', spec),
+    cancel: () => call('services:cancel'),
+    remove: (id) => call('services:remove', id),
+    onChange: (fn) => on('services:change', fn),
+  },
   // « Mettre en ligne » (main: site.js).
   site: {
     state: (projectId) => call('site:state', projectId),
@@ -261,6 +270,18 @@ contextBridge.exposeInMainWorld('brique', {
     launch: (projectId, id) => call('taches:launch', projectId, id),
     auto: (projectId, on) => call('taches:auto', projectId, on),
     onChanged: (fn) => on('taches:changed', fn),
+  },
+  // « Comparer » (ipc/comparer.js).
+  comparer: {
+    state: (projectId) => call('comparer:etat', projectId),
+    ready: (projectId) => call('comparer:pretes', projectId),
+    launch: (projectId, text, agentIds) => call('comparer:lancer', projectId, text, agentIds),
+    keep: (projectId, n) => call('comparer:garder', projectId, n),
+    repair: (projectId, n) => call('comparer:reparer', projectId, n),
+    drop: (projectId) => call('comparer:laisser', projectId),
+    show: (projectId, n) => call('comparer:essayer', projectId, n),
+    hide: (projectId, n) => call('comparer:fermer', projectId, n),
+    onChanged: (fn) => on('comparer:changed', fn),
   },
   // A long Claude conversation Brique started again by itself (fresh-conversation.js): { projectId, sessionId,
   // name, number, answer } with the agent's last answer, cleared from its screen.
@@ -297,9 +318,15 @@ contextBridge.exposeInMainWorld('brique', {
     read: () => call('clipboard:read'),
     write: (text) => call('clipboard:write', text),
   },
+  demandes: {
+    list: () => call('demandes:list'),
+    add: (text) => call('demandes:add', text),
+    remove: (text) => call('demandes:remove', text),
+  },
   // Pasted images and imported documents, saved in the game folder for the agents.
   attach: {
     save: (projectId, name, data) => call('attach:save', projectId, name, data),
+    image: (projectId, file) => call('attach:image', projectId, file),
     fromClipboard: (projectId) => call('attach:fromClipboard', projectId),
   },
   whisper: {

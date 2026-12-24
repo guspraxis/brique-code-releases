@@ -20,6 +20,8 @@ const { Espaces, placeOf } = require('./espaces');
 const { Assemblage } = require('./assemblage');
 const { Limites } = require('./limites');
 const { Taches } = require('./taches');
+const { Comparer } = require('./comparer');
+const { Services } = require('./services');
 const { Apercu } = require('./apercu');
 const { Yeux } = require('./yeux');
 const { Direct } = require('./direct');
@@ -339,6 +341,7 @@ app.whenReady().then(() => {
   ctx.limites.start();
   ctx.taches = new Taches(ctx);
   ctx.taches.start();
+  ctx.comparer = new Comparer(ctx);
   ctx.apercu = new Apercu({ send });
   ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
   ctx.direct = new Direct({
@@ -464,7 +467,8 @@ app.whenReady().then(() => {
   // moment after an agent starts or ends a task, takes or gives back its part, or takes a file.
   equipe = new Equipe({
     projects,
-    team: (projectId) => agentSessions(projectId).map((s) => ({
+    // The ones being compared work alone: neither told of the others, nor shown to them.
+    team: (projectId) => agentSessions(projectId).filter((s) => !ctx.comparer.of(s.id)).map((s) => ({
       tag: tagOf(s.meta), agent: `${s.meta.name} #${s.meta.number}`, status: s.status, since: s.busySince || null, espace: s.meta.espace || null,
       request: taskLog.running.get(s.id)?.entry?.request || '',
     })),
@@ -497,7 +501,7 @@ app.whenReady().then(() => {
   terminals.on('status', (payload) => {
     send('term:status', payload);
     ctx.limites.onStatus(payload.id, payload.status);
-    if (payload.status === 'exited') ctx.taches.gone(payload.id);
+    if (payload.status === 'exited') { ctx.taches.gone(payload.id); ctx.comparer.gone(payload.id); }
     taskLog.onStatus(payload.id, payload.status, terminals.snapshot(payload.id, { buffer: false })?.meta);
     const statusMeta = terminals.snapshot(payload.id, { buffer: false })?.meta;
     if (statusMeta?.kind === 'agent') boardLater(statusMeta.projectId);
@@ -546,8 +550,16 @@ app.whenReady().then(() => {
   ctx.asks = new Asks({ projects });
   ctx.asks.on('update', ({ projectId }) => send('asks:update', { projectId }));
   registerAll(ctx);
+  ctx.services = new Services({
+    prefs, secrets, send, open: (url) => shell.openExternal(url), onList: () => mcpBridge?.write(),
+    ask: (asked) => {
+      const yes = ctx.github.accords.ask(asked);
+      notifyDesktop(`${asked.agent || 'Une IA'} attend ton accord.`);
+      return yes;
+    },
+  });
   mcpBridge = new McpBridge({
-    projects, equipe, log, yeux: ctx.yeux, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
+    projects, equipe, log, services: ctx.services, yeux: ctx.yeux, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
     agentName: (projectId, tag) => {
       const s = terminals.list((m) => m.kind === 'agent' && m.projectId === projectId).find((x) => tagOf(x.meta) === tag);
       return s ? `${s.meta.name} #${s.meta.number}` : null;
@@ -559,6 +571,7 @@ app.whenReady().then(() => {
     },
     agentDir: (project, tag) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); return s?.meta.espace ? placeOf(project, s.meta) : null; },
     terminalOf: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id,
+    refuses: (projectId, tag, tool, args) => ctx.comparer.refuses(agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id, tool, args),
     said: (project, tag, text) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); if (s) taskLog.said(s.id, text); },
     onMemory: (project) => boardLater(project.id),
     notifyGithub: (texte) => notifyDesktop(texte),
@@ -638,6 +651,7 @@ async function shutdownSteps() {
   ctx.yeux?.closeAll();
   ctx.apercu?.stopAll();
   mcpBridge?.stop();
+  ctx.services?.stop();
 }
 
 app.on('window-all-closed', async () => {

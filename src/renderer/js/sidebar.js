@@ -15,12 +15,13 @@ export function initSidebar(el, { openProject }) {
   const plus = h('button', { class: 'side-item side-new', onclick: () => { if (state.project) picks.hidden = !picks.hidden; else update({ view: 'home' }); } });
   const item = (id, name, label, run, cls = '') => h('button', { class: `side-item ${cls}`, id, onclick: run }, icon(name), h('span', {}, label));
   const accounts = item('open-accounts', 'user', 'Comptes IA', () => update({ view: 'accounts' }));
+  const services = window.brique.web ? null : item('open-services', 'box', 'Outils', () => update({ view: 'services' }));
   el.append(
     h('button', { class: 'brand', id: 'go-home', title: 'Accueil', onclick: () => update({ view: 'home' }) }, h('span', { class: 'brand-mark' }), 'Brique Code'),
     plus, picks,
     h('button', { class: 'side-item side-find', onclick: openPalette }, icon('search'), h('span', {}, 'Rechercher'), h('kbd', {}, 'Ctrl K')),
     h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau projet', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
-    h('div', { class: 'side-foot' }, accounts, item('open-help', 'help', 'Aide', showHelp)));
+    h('div', { class: 'side-foot' }, services, accounts, item('open-help', 'help', 'Aide', showHelp)));
   // A narrow window: the column opens over the page, and leaves once something is picked in it.
   el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .agent-add, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
   document.addEventListener('pointerdown', (e) => { if (!el.contains(e.target)) el.classList.remove('open'); });
@@ -114,6 +115,7 @@ export function initSidebar(el, { openProject }) {
   function drawPlace() {
     plus.replaceChildren(icon('plus'), h('span', {}, state.project ? 'Nouvelle conversation' : 'Nouveau projet'));
     accounts.classList.toggle('on', state.view === 'accounts');
+    services?.classList.toggle('on', state.view === 'services');
     if (!state.project) picks.hidden = true;
   }
 

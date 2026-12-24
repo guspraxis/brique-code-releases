@@ -115,11 +115,27 @@ const TOOLS = [
     },
   },
   {
+    name: 'outils',
+    description: 'Les services que la personne a branchés dans Brique : {services}. Avec "service" seul : ce qu’on peut y faire. Avec "outil" : ce qu’il attend. Avec "args" : le fait. Ce qui efface ou envoie attend son accord.',
+    inputSchema: {
+      type: 'object',
+      properties: { service: { type: 'string' }, outil: { type: 'string' }, args: { type: 'object', additionalProperties: true } },
+      required: ['service'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'aide',
     description: 'Le mode d’emploi de Brique, pour répondre à la personne sur l’application elle-même.',
     inputSchema: { type: 'object', properties: { question: { type: 'string' } }, additionalProperties: false },
   },
 ];
+
+// « outils » only when a service is connected.
+function toolsNow() {
+  const services = readPont()?.services || [];
+  return TOOLS.filter((t) => t.name !== 'outils' || services.length).map((t) => (t.name === 'outils' ? { ...t, description: t.description.replace('{services}', services.join(', ')) } : t));
+}
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -176,7 +192,7 @@ async function handle(msg) {
         instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. memoire "chercher" et "retenir" : ce que les IA savent déjà du projet. apercu : ouvrir, regarder et tester le site ou l’appli. presenter pose une question à la personne.',
       } });
     } else if (method === 'tools/list') {
-      send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+      send({ jsonrpc: '2.0', id, result: { tools: toolsNow() } });
     } else if (method === 'tools/call') {
       const name = params?.name;
       if (!TOOLS.some((t) => t.name === name)) send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Outil inconnu : ${name}` } });

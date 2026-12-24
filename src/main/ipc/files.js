@@ -34,6 +34,13 @@ function register(ctx) {
   const { handle } = ctx;
 
   handle('attach:save', (projectId, name, data) => attachments.save(projectDir(projectId), name, bytes(data)));
+  // A joined image, to draw on it.
+  handle('attach:image', (projectId, file) => {
+    const full = path.join(projectDir(projectId), attachments.FOLDER, path.basename(String(file)));
+    const image = preview(full, 1920);
+    if (!image) throw new Error('Image illisible.');
+    return image;
+  });
   // Ctrl+V: an image, or files copied in the Explorer. A file is weighed before it is read.
   handle('attach:fromClipboard', async (projectId) => {
     const dir = projectDir(projectId);

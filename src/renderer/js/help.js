@@ -95,6 +95,7 @@ export async function openPalette() {
     ...games.map((g) => ({ label: g.name, hint: 'Ouvrir ce projet', icon: 'folder', run: () => window.__brique.openProject(g) })),
     { label: 'Accueil', hint: 'Tes projets', icon: 'home', run: go({ view: 'home' }) },
     { label: 'Comptes IA', hint: 'Tes IA, la tablette, le journal', icon: 'key', run: go({ view: 'accounts' }) },
+    ...(window.brique.web ? [] : [{ label: 'Outils', hint: 'Supabase, Notion, Figma… pour toutes tes IA', icon: 'box', run: go({ view: 'services' }) }]),
     { label: 'Bien démarrer', hint: 'Vérifier l’installation', icon: 'check', run: go({ view: 'setup' }) },
     { label: 'Aide', hint: 'Glossaire, signaler un problème', icon: 'help', run: showHelp },
   ];

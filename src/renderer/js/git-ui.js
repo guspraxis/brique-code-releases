@@ -199,7 +199,7 @@ function showAsks(list) {
     if (shown.has(a.id)) continue;
     let yes = false;
     const m = modal({
-      title: 'Ton accord pour GitHub',
+      title: a.titre,
       body: [h('p', { style: { margin: 0 } }, `${a.agent || 'Une IA'} te demande, pour le projet « ${a.project} » :`), h('p', { style: { margin: 0 } }, h('b', {}, a.texte)), a.detail ? h('pre', { class: 'test-output' }, a.detail) : null].filter(Boolean),
       footer: [h('button', { class: 'btn', onclick: () => m.close() }, 'Non'), h('div', { class: 'spacer' }),
         h('button', { class: 'btn primary git-yes', onclick: () => { yes = true; m.close(); } }, icon('check'), 'Oui')],

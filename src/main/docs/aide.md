@@ -11,7 +11,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste sans rien supprimer.
 - **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » demande avec quelle
-  IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Comptes IA » et « Aide ».
+  IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Outils », « Comptes IA » et « Aide ».
 - **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
   l'app, « GitHub » envoie son code.
 - **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
@@ -24,6 +24,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   erreurs. Un clic agrandit la photo.
   Sous la réponse, clique la durée pour voir où le temps est passé. Dans « … » : « Faire relire par une autre IA »
   cherche les erreurs du dernier travail, sans rien changer.
+- **Demandes enregistrées** (l'éclair sous ta demande) : tes demandes habituelles, dans tous tes projets. Un clic en envoie
+  une. « Enregistrer ce que j'ai écrit » ajoute la tienne.
 - **Plan** : la description que chaque IA lit en premier, et les étapes. « Faire le plan par l'IA » l'écrit, « Faire
   l'étape suivante » lance la prochaine. Dessous, les **tâches** : une par ligne, « Tout lancer » les donne aux IA, 3 en
   même temps, chacune dans sa copie. Brique prend l'IA à qui il reste le plus d'abonnement, ou celle que tu choisis. À la
@@ -34,8 +36,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   message part tout de suite. Si tu ne lui dis rien, elle s'arrête quand tu changes de projet. Ça n'use pas l'abonnement.
   À éteindre dans « Comptes IA ».
 - **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. « Modifier en
-  cliquant » : clique une chose de la page, écris « plus gros, en bleu », et l'IA sait de laquelle tu parles. Si le site
-  plante, un bouton donne l'erreur à une IA.
+  cliquant » : clique une chose de la page, écris « plus gros, en bleu », et l'IA sait de laquelle tu parles.
+  « Montrer » : une photo de la page, tu entoures ce qui ne va pas, tu écris un mot, et l'IA reçoit la photo. Le crayon d'une
+  image jointe à ta demande fait pareil. Si le site plante, un bouton donne l'erreur à une IA.
   Les IA s'en servent aussi : elles ouvrent ton site, cliquent, écrivent, changent la taille et lisent les erreurs, dans une
   fenêtre cachée à elles. Une app Electron se teste pareil. Un autre programme : elles voient sa fenêtre (sous Windows) et ce
   qu'il dit, sans cliquer.
@@ -47,6 +50,10 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   - **Carte** : les fiches de la mémoire, les fichiers et leurs liens, avec chaque IA en couleur sur ce qu'elle touche. Un
     fichier touché par deux IA devient rouge. Molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
+- **Outils** : branche un service une fois (Supabase, Notion, Figma…), et toutes tes IA s'en servent. « Brancher » ouvre la
+  page du service dans ton navigateur : accepte, c'est tout. Brique garde la connexion, chiffrée sur ce PC : les IA ne la voient
+  pas. Elles te demandent avant d'effacer, d'envoyer ou de payer. « Autre service » prend l'adresse ou la commande MCP que donne le
+  service. Une IA déjà ouverte voit un nouveau service après « Relancer ». Pas pour un projet reçu de quelqu'un.
 - **Comptes IA** : installer et connecter chaque IA, la dictée, la tablette, le journal. « Tester mes IA » essaie chaque
   IA et GitHub pour de vrai, et donne l'erreur exacte si l'une ne marche pas. « Se connecter » ouvre la page
   d'autorisation dans ton navigateur : accepte, et Brique le voit tout seul.
@@ -75,6 +82,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   qui n'a pas suivi la conversation : une autre marque si elle est prête, sinon la même dans une conversation neuve. Elle
   cherche les bugs, les tests affaiblis et le code en trop. Une seule fois, et seulement les changements.
 - **Je valide chaque travail** (À valider) : chaque nouvelle IA, chef compris, démarre dans une copie à valider, même si les copies sont désactivées. Relance les IA déjà ouvertes directement dans le projet. Si la copie échoue, le lancement est bloqué.
+- **Comparer deux IA** : écris ta demande, puis choisis « Comparer deux IA » dans le menu sous ta demande. Chacune la fait dans sa
+  copie. Tu vois les réponses, les changements et les deux sites côte à côte, et tu gardes le meilleur en un clic : l'autre
+  disparaît. Ça utilise l'abonnement des deux.
 - **Plan commun** : chaque IA note dans le plan l'étape qu'elle prend : « en cours », puis « prête », puis cochée quand son
   travail est dans le projet. Une autre IA ne peut pas prendre la même étape, et Brique la prévient si elle touche aux
   mêmes fichiers. Si une IA s'arrête, son étape redevient libre. Ce que tu demandes hors du plan va dans « Demandes en

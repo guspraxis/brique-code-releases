@@ -9,6 +9,9 @@ import { modeMenu } from './modes.js';
 import { paneMenu, showTokens } from './pane-menu.js';
 import { chatView, READABLE } from './chat.js';
 import { regardView } from './regard.js';
+import { askCompare, compareLine } from './compare.js';
+import { savedRequests } from './saved-requests.js';
+import { drawOn } from './draw-on.js';
 import { ACCEPT, mention, saveFiles, fromClipboard, acceptDrops } from './attach.js';
 
 const STATUS_TEXT = {
@@ -25,6 +28,7 @@ const ASKING_TEXT = ['yellow pulse', 'Attend ta réponse'];
 const drafts = new Map(); // project id -> { text, attached }
 
 const ALL = '__tous';
+const COMPARE = '__comparer';
 
 export function renderSwarm(root) {
   const projectId = state.project?.id;
@@ -32,7 +36,7 @@ export function renderSwarm(root) {
   const emptyBox = h('div', { class: 'swarm-empty' });
   const target = h('select', { title: 'Agent qui reçoit la demande' });
   const input = h('textarea', { rows: 1, placeholder: 'Écris ta demande' });
-  const sendBtn = h('button', { class: 'btn primary send-btn', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: submit }, icon('up'));
+  const sendBtn = h('button', { class: 'btn primary send-btn', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: () => submit() }, icon('up'));
   // Images and documents for the request: pasted (Ctrl+V), dropped, or picked with the paperclip.
   let attached = [];
   const keepDraft = () => {
@@ -41,6 +45,7 @@ export function renderSwarm(root) {
   };
   // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
   target.addEventListener('change', () => {
+    if (target.value === COMPARE) { input.focus(); return; }
     if (spare()) { startFirstAgent(target.value); return; }
     if (target.value !== ALL && state.sessions.has(target.value) && target.value !== state.focusedId) update({ focusedId: target.value });
   });
@@ -48,18 +53,24 @@ export function renderSwarm(root) {
   const picker = h('input', { type: 'file', multiple: true, accept: ACCEPT, style: { display: 'none' } });
   const clipBtn = h('button', { class: 'icon-btn', title: 'Joindre une image ou un document (ou colle-le / glisse-le ici)', onclick: () => picker.click() }, icon('clip'));
   picker.addEventListener('change', async () => { add(await saveFiles(picker.files)); picker.value = ''; });
+  const saved = savedRequests({
+    text: () => input.value,
+    onSend: (text) => submit(text),
+    onEdit: (text) => { input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; keepDraft(); autosize(); input.focus(); },
+  });
   // The mode, beside the AI it is for: the one whose conversation is open, or the next one when none is.
   const nextMode = modeMenu({ title: 'Éco : rapide et économe. Normal : le réglage conseillé. À fond : pour les problèmes durs, bien plus cher.', onPick: (value) => window.brique.agents.nextMode(value).catch((err) => toast(err.message, 'error')) });
   window.brique.agents.nextMode().then((value) => { nextMode.value = value; }, () => {});
   const modeSlot = h('span', { class: 'mode-slot' }, nextMode);
-  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, target, modeSlot, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
+  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modeSlot, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
     onTerminal: () => setVue('terminal'),
     onAgain: (text) => { input.value = text; keepDraft(); input.focus(); autosize(); },
     onFix: () => { if (!input.value.trim()) input.value = 'À corriger : '; input.focus(); autosize(); },
   });
+  const compared = compareLine();
   const chatHead = h('div', { class: 'chat-head', style: { display: 'none' } });
-  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, chips, sendBar));
+  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, chips, sendBar));
   acceptDrops(sendBar, add);
   acceptDrops(emptyBox, add);
 
@@ -74,7 +85,13 @@ export function renderSwarm(root) {
     chips.style.display = attached.length ? '' : 'none';
     chips.replaceChildren(...attached.map((f, i) => h('span', { class: 'attach-chip', title: f.file },
       icon(f.kind === 'image' ? 'image' : 'plan'), h('span', {}, f.name),
+      f.kind === 'image' ? h('button', { class: 'icon-btn chip-draw', title: 'Entourer quelque chose dessus', onclick: () => drawChip(f) }, icon('pencil')) : null,
       h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { attached.splice(i, 1); drawChips(); keepDraft(); } }, icon('x')))));
+  }
+  async function drawChip(f) {
+    try {
+      drawOn(await window.brique.attach.image(projectId, f.file), { action: 'C’est bon', onDone: (file) => { attached = attached.map((x) => (x === f ? file : x)); drawChips(); keepDraft(); } });
+    } catch (err) { toast(err.message, 'error'); }
   }
   const autosize = () => {
     input.style.height = 'auto';
@@ -109,7 +126,8 @@ export function renderSwarm(root) {
 
   // One request per Enter: typing it into the agent takes a moment, a second Enter meanwhile would send it twice.
   let sending = false;
-  async function submit() {
+  // ready: a saved request, sent as it is; what is written in the box stays there.
+  async function submit(ready = null) {
     if (sending) return;
     sending = true;
     sendBtn.disabled = true;
@@ -118,19 +136,19 @@ export function renderSwarm(root) {
     let sent = attached;
     try {
       // A dictation still writing in the box: its end lands first, then the whole request goes (it was cut before).
-      await settleDictation(input);
-      text = input.value.trim();
+      if (!ready) await settleDictation(input);
+      text = ready || input.value.trim();
       sent = attached;
       if (!text && !attached.length) return;
       const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
-      ok = target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value });
+      ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value });
     } finally {
       sending = false;
       sendBtn.disabled = false;
     }
     if (!ok) return;
     // What was typed after Enter (while it was being sent) stays in the box.
-    if (input.value.trim() === text) { input.value = ''; input.style.height = ''; drafts.delete(projectId); }
+    if (!ready && input.value.trim() === text) { input.value = ''; input.style.height = ''; drafts.delete(projectId); }
     // The files sent leave the box and the saved draft (one added meanwhile stays): else they would go again with the
     // next request.
     const left = attached.filter((f) => !sent.includes(f));
@@ -224,7 +242,7 @@ export function renderSwarm(root) {
     const roleEl = h('span', { class: 'role' }, 'IA générale');
     // Helper started by the chief for a team request: its team name ("interface", "map"...).
     const teamEl = h('span', { class: 'team', title: 'Aide lancée par l’IA générale' });
-    const copyEl = h('button', { class: 'copy', style: { display: 'none' }, onclick: () => update({ tab: 'changes' }) });
+    const copyEl = h('button', { class: 'copy', style: { display: 'none' }, onclick: () => seeCopy(session) });
     const modeEl = modeMenu({
       title: session.meta.agentId === 'gemini' ? 'Son mode se choisit au lancement' : 'Éco : rapide et économe. À fond : plus fort, plus cher. Il garde sa conversation.',
       disabled: session.meta.agentId === 'gemini', hidden: session.meta.agentId === 'opencode', onPick: (mode) => changeMode(session.id, mode),
@@ -351,7 +369,7 @@ export function renderSwarm(root) {
       const info = agentInfo(s.meta.agentId);
       const menu = paneMenu(s, { newConversation, restart: restartAgent });
       head = {
-        id: s.id, dot: h('span'), says: h('span', { class: 'muted' }), tokens: h('span', { class: 'tokens faint', style: { display: 'none' } }), copy: h('button', { class: 'copy', onclick: () => update({ tab: 'changes' }) }), limit: h('div', { class: 'limit-bar chat-limit', style: { display: 'none' } }),
+        id: s.id, dot: h('span'), says: h('span', { class: 'muted' }), tokens: h('span', { class: 'tokens faint', style: { display: 'none' } }), copy: h('button', { class: 'copy', onclick: () => seeCopy(s) }), limit: h('div', { class: 'limit-bar chat-limit', style: { display: 'none' } }),
         mode: modeMenu({ title: 'Éco : rapide et économe. À fond : plus fort, plus cher. Il garde sa conversation.', onPick: (mode) => changeMode(s.id, mode) }),
         again: h('button', { class: 'btn small', onclick: () => restartAgent(s.id) }, icon('restart'), 'Relancer'),
       };
@@ -375,7 +393,10 @@ export function renderSwarm(root) {
     return [dot, waiting ? `${label} · ${waiting} en attente` : label];
   }
 
+  const inCompare = (s) => s.meta.teamName === 'comparaison';
+  const seeCopy = (s) => update({ tab: inCompare(s) ? 'compare' : 'changes' });
   function showCopy(el, s) {
+    if (inCompare(s)) { el.style.display = ''; el.textContent = 'Comparaison'; el.title = 'Voir les résultats côte à côte'; return; }
     const copy = state.copies.find((c) => c.id === s.id);
     el.style.display = s.meta.espace ? '' : 'none';
     el.textContent = copy?.status === 'assemble' ? 'Assemble…' : copy && toDecide(copy) ? 'À voir' : 'Sa copie';
@@ -397,6 +418,7 @@ export function renderSwarm(root) {
     const options = live.length && !fresh ? live.map((s) => [s.id, live.length > 1 ? `${s.meta.name} #${s.meta.number}` : s.meta.name]) : state.catalog.filter((a) => a.installed).map((a) => [a.id, a.name]);
     // « Envoyer à tous »: the same request to every agent of the game (a rule for all, « arrêtez », « relisez le plan »).
     if (live.length > 1) options.push([ALL, `Tous les agents (${live.length})`]);
+    if (state.catalog.filter((a) => a.installed).length > 1) options.push([COMPARE, 'Comparer deux IA…']);
     const key = JSON.stringify(options);
     // Rebuilt only when the agents change: an open list must not close under the finger at each status change.
     if (key !== targetsKey) {
@@ -405,6 +427,7 @@ export function renderSwarm(root) {
       target.replaceChildren(...options.map(([value, label]) => h('option', { value }, label)));
       target.value = previous;
     }
+    if (target.value === COMPARE) return;
     if (fresh) { target.value = fresh.meta.agentId; return; }
     if (!live.length) { if (!target.value) target.value = preferredAgent() || ''; return; }
     const wanted = target.value === ALL && live.length > 1 ? ALL : live.some((s) => s.id === state.focusedId) ? state.focusedId : target.value;
@@ -421,7 +444,7 @@ export function renderSwarm(root) {
   window.addEventListener('resize', onResize);
   const offSizes = onSizesChange(renderSizes);
   return () => {
-    off(); offSizes(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    off(); offSizes(); compared.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
     for (const entry of paneEls.values()) entry.offTrust();
   };
 }

@@ -46,8 +46,8 @@ class Assemblage {
   changed(projectId) { this.ctx.send('espaces:changed', { projectId }); }
 
   // The number of a copy ready for a new agent (or the one it had), null when it works in the project itself.
-  async place(project, { wanted = null, used = [] } = {}) {
-    if (!wanted && !this.manual() && !this.on()) return null;
+  async place(project, { wanted = null, used = [], alone = false } = {}) {
+    if (!wanted && !alone && !this.manual() && !this.on()) return null;
     if (process.env.BRIQUE_NO_VERSIONS) throw new Error('Impossible de créer une copie sans les versions.');
     const no = new Set([...used, ...this.espaces.numbers(project)]);
     for (let tries = 1; ; tries += 1) {
@@ -84,6 +84,7 @@ class Assemblage {
   async finish(id, { project, entry }) {
     const meta = this.meta(id);
     if (!meta?.espace || !project) return false;
+    if (this.ctx.comparer?.of(id)) return this.ctx.comparer.finish(id, { project, entry });
     if (entry.status !== 'done') {
       this.asks.delete(id);
       this.tell(id, 'Il s’est arrêté : son travail est resté dans sa copie.');
@@ -215,7 +216,8 @@ class Assemblage {
   // For « Changements »: the copies of running agents and the ones that hold work.
   async list(project) {
     const out = [];
-    for (const n of this.espaces.numbers(project)) {
+    const compared = this.ctx.comparer?.copies(project.id) || [];
+    for (const n of this.espaces.numbers(project).filter((x) => !compared.includes(x))) {
       const s = this.running(project.id, n);
       const info = await this.espaces.pending(project, n);
       if (!s && !info.touched) continue;

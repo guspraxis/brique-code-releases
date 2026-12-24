@@ -22,8 +22,8 @@ class McpBridge {
   // file: where the port and token are written. notify(ask, project): the desktop notification.
   // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
   // agentIn(project, folder): the tag of the AI that works alone in that folder.
-  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, yeux = null, direct = null, said = null, onMemory = null, file, log = null }) {
-    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, yeux, direct, said, onMemory, file, log });
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, yeux = null, direct = null, said = null, onMemory = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, yeux, direct, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
     this.afterWork = new Map(); // `${project id}/${tag}` -> what to send once that agent's copy is in the project
     this.githubWait = 150 * 1000;
@@ -40,13 +40,19 @@ class McpBridge {
         this.server = server;
         this.port = server.address().port;
         process.env.BRIQUE_PONT_PORT = String(this.port); // projects.js liveHooks
-        try {
-          fs.mkdirSync(path.dirname(this.file), { recursive: true });
-          fs.writeFileSync(this.file, JSON.stringify({ port: this.port, token: this.token, pid: process.pid }));
-        } catch (err) { this.log?.warn('mcp-brique', { message: `pont-mcp.json : ${err.message}` }); }
+        this.write();
         resolve(this.port);
       });
     });
+  }
+
+  // services: the names of the connected ones, so that an AI without any does not get the tool « outils » (brique-mcp.js).
+  write() {
+    if (!this.port) return;
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify({ port: this.port, token: this.token, pid: process.pid, services: this.services?.names() || [] }));
+    } catch (err) { this.log?.warn('mcp-brique', { message: `pont-mcp.json : ${err.message}` }); }
   }
 
   stop() {
@@ -114,6 +120,8 @@ class McpBridge {
     if (!project) throw new Error('Brique ne trouve pas ce projet : lance l’agent depuis Brique, dans le dossier du projet.');
     tag = tag ? String(tag).slice(0, 40) : null;
     const agent = this.nameOf(project.id, tag);
+    const no = this.refuses?.(project.id, tag, tool, args);
+    if (no) return text(no);
     if (tool === 'etat') return text(`Projet « ${project.name} » (${project.dir}).\n\n${this.equipe ? this.equipe.boardText(project.id) : ''}`.trim());
     if (tool === 'equipe') {
       const res = await this.equipeTool(project, args, tag, agent);
@@ -129,6 +137,10 @@ class McpBridge {
       return text(res.text, !res.ok);
     }
     if (tool === 'apercu') return this.apercuTool(project, args, tag);
+    if (tool === 'outils') {
+      if (this.projects.untrustedImport?.(project)) throw new Error('Ce projet vient d’une autre personne : pas de service avant qu’elle ait cliqué « J’ai regardé ce projet ».');
+      return this.services.tool(project, args, { tag, agent, alone: Boolean(this.refuses?.(project.id, tag, 'equipe')) });
+    }
     if (tool === 'aide') return text(aide.aideText(args.question));
     throw new Error(`Outil inconnu : ${tool}`);
   }
