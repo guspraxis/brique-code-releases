@@ -33,8 +33,8 @@ test('names, addresses and codes', () => {
   assert.strictEqual(codeIn('! First copy your one-time code: 1A2B-3C4D\n'), '1A2B-3C4D');
 });
 
-test('sign in with a code, sign out', async () => {
-  online();
+for (const old of [false, true]) test(`sign in with a code, sign out${old ? ' (older gh)' : ''}`, async () => {
+  online({ old });
   const gh = new GitHub();
   assert.deepStrictEqual(await gh.state(), { installed: true, login: null, connexion: null });
   const codes = [];
@@ -203,9 +203,27 @@ test('the GitHub program is fetched by itself, then the code comes', async () =>
   assert.match(broken.connexion.message, /trop lente/);
 });
 
-test('the real program is fetched on Windows', { skip: process.platform !== 'win32' }, async () => {
+test('no code: said, not waited for', async () => {
+  online({ silent: true });
+  const gh = new GitHub();
+  gh.codeWait = 300;
+  gh.signIn();
+  assert.ok(await until(() => gh.connexion?.etat === 'erreur'));
+  assert.match(gh.connexion.message, /pas donné de code/);
+});
+
+test('the real program is fetched on Windows, and gives a code', { skip: process.platform !== 'win32' || !process.env.CI }, async () => {
   process.env.BRIQUE_OUTILS = path.join(tmpDir('brique-outils-'), 'un dossier');
-  try { assert.match(execFileSync(await outil.get(), ['--version'], { encoding: 'utf8' }), new RegExp(outil.VERSION)); } finally { delete process.env.BRIQUE_OUTILS; }
+  try {
+    const file = await outil.get();
+    assert.match(execFileSync(file, ['--version'], { encoding: 'utf8' }), new RegExp(outil.VERSION));
+    const gh = new GitHub({ command: () => ({ file, args: [] }) });
+    gh.signIn();
+    for (let i = 0; i < 400 && gh.connexion?.etat === 'ouverture'; i += 1) await new Promise((r) => setTimeout(r, 100));
+    const { etat, message } = gh.connexion || {};
+    gh.cancel();
+    assert.strictEqual(etat, 'code', message);
+  } finally { delete process.env.BRIQUE_OUTILS; }
 });
 
 test('what an AI may ask of the account', () => {

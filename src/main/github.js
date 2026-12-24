@@ -30,7 +30,8 @@ function cleanEnv() {
   return env;
 }
 
-const codeIn = (output) => (/one-time code: *([A-Z0-9]{4}-[A-Z0-9]{4})\b/.exec(output) || [])[1] || null;
+// « First copy your one-time code: AB12-CD34 », or « One-time code (AB12-CD34) copied to clipboard » since gh copies it.
+const codeIn = (output) => (/one-time code\W{1,20}([A-Z0-9]{4}-[A-Z0-9]{4})\b/i.exec(output) || [])[1] || null;
 
 // « Mon Café ! » -> « mon-cafe »
 function repoName(name) {
@@ -64,6 +65,7 @@ class GitHub extends EventEmitter {
     this.user = null; // { login, id, name, at }
     this.connexion = null; // { etat: 'outil' | 'ouverture' | 'code' | 'erreur', code, message, part }
     this.child = null;
+    this.codeWait = 45000;
     process.once('exit', () => this.child?.kill());
   }
 
@@ -142,11 +144,14 @@ class GitHub extends EventEmitter {
     this.child = child;
     this.set({ etat: 'ouverture', code: null });
     let output = '';
+    let silent = false;
     const timer = setTimeout(() => child.kill(), TOO_LONG);
+    const quiet = setTimeout(() => { silent = true; child.kill(); }, this.codeWait);
     const read = (data) => {
       output = (output + data).slice(-8000);
       const code = codeIn(output);
       if (this.child !== child || !code || this.connexion.code) return;
+      clearTimeout(quiet);
       this.set({ etat: 'code', code });
       this.emit('code', code, PAGE);
     };
@@ -154,6 +159,7 @@ class GitHub extends EventEmitter {
     child.stderr.on('data', read);
     const end = async (ok) => {
       clearTimeout(timer);
+      clearTimeout(quiet);
       if (this.child !== child) return;
       this.child = null;
       this.user = null;
@@ -161,7 +167,7 @@ class GitHub extends EventEmitter {
       if (this.child) return;
       if (!ok) log.warn('github', { etape: 'connexion', message: output.trim().split('\n').slice(-2).join(' ').slice(0, 400) });
       const late = /expired|timeout/i.test(output);
-      this.set(ok ? null : { etat: 'erreur', message: late ? 'Le code a expiré : réessaie.' : /denied/i.test(output) ? 'Tu as refusé la connexion sur GitHub.' : /dial tcp|no such host|error connecting/i.test(output) ? 'Pas de connexion à GitHub : vérifie internet.' : `La connexion s’est arrêtée avant la fin : réessaie. GitHub dit : ${output.trim().split('\n').pop().slice(0, 200) || 'rien'}` });
+      this.set(ok ? null : { etat: 'erreur', message: silent ? `GitHub n’a pas donné de code. Vérifie internet et ton antivirus, puis réessaie.${output.trim() ? ` GitHub dit : ${output.trim().split('\n').pop().slice(0, 200)}` : ''}` : late ? 'Le code a expiré : réessaie.' : /denied/i.test(output) ? 'Tu as refusé la connexion sur GitHub.' : /dial tcp|no such host|error connecting/i.test(output) ? 'Pas de connexion à GitHub : vérifie internet.' : `La connexion s’est arrêtée avant la fin : réessaie. GitHub dit : ${output.trim().split('\n').pop().slice(0, 200) || 'rien'}` });
     };
     child.once('error', (err) => { output += err.message; end(false); });
     child.once('close', (code) => end(code === 0));

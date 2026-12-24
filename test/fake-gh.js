@@ -30,7 +30,8 @@ if (require.main === module) {
 
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) fail(1, 'a token of the environment was used');
   if (what === 'auth' && sub === 'login') {
-    process.stderr.write('! First copy your one-time code: AB12-CD34\nOpen this URL to continue in your web browser: https://github.com/login/device\n');
+    if (st.silent) { setTimeout(() => {}, 60000); return; }
+    process.stderr.write(`${st.old ? '! First copy your one-time code: AB12-CD34' : '! One-time code (AB12-CD34) copied to clipboard'}\nOpen this URL to continue in your web browser: https://github.com/login/device\n`);
     setTimeout(() => {
       if (st.refuse) fail(1, 'failed to authenticate via web browser: access_denied');
       st.login = 'moi';
