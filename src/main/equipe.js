@@ -77,7 +77,7 @@ function putNews(dir, tag, data, now = Date.now()) {
   let waiting = [];
   try { waiting = fs.readdirSync(box).filter((f) => f.endsWith('.json')).sort(); } catch { /* first one */ }
   for (const f of waiting.slice(0, Math.max(0, waiting.length - BOX_MAX + 1))) fs.rmSync(path.join(box, f), { force: true });
-  return writeJson(path.join(box, `${now}-${String(process.hrtime.bigint()).slice(-9)}.json`), { ...data, at: now });
+  return writeJson(path.join(box, `${now}-${String(process.hrtime.bigint()).padStart(20, '0')}.json`), { ...data, at: now });
 }
 
 // What waits for that AI, as lines to show it. Whoever removes the file gives it: the hook and the app never both.
