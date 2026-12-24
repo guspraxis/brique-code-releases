@@ -20,7 +20,10 @@
 .preview-page { flex: 1; min-height: 0; display: flex; justify-content: center; }
 .preview-page iframe { height: 100%; max-width: 100%; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
 .preview-page .empty-state { align-self: center; }
-.git-box .row { flex-wrap: wrap; }
+.git-box .row, .git-account .row { flex-wrap: wrap; }
+.git-account { display: grid; gap: 10px; }
+.git-repos { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.git-repo { width: 100%; text-align: left; }
 .git-box .input { flex: 1; min-width: 200px; }
 .git-files { max-height: 200px; overflow: auto; font: 12px/1.6 var(--mono); }
 .adders { min-width: 0; overflow-x: auto; scrollbar-width: none; }

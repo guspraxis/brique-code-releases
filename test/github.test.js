@@ -7,6 +7,8 @@ const { tmpDir } = require('./tmp');
 const { fakeGitHub } = require('./fake-gh');
 const { GitHub, Accords, repoName, slugOf, codeIn } = require('../src/main/github');
 const depot = require('../src/main/depot');
+const compte = require('../src/main/github-ia');
+const outil = require('../src/main/outil-gh');
 const { McpBridge } = require('../src/main/mcp-bridge');
 
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -55,7 +57,7 @@ test('refused, cancelled, not installed', async () => {
   gh.cancel();
   await new Promise((r) => setTimeout(r, 500));
   assert.strictEqual(gh.connexion, null);
-  const none = new GitHub({ command: () => null });
+  const none = new GitHub({ command: () => null, tool: { canGet: () => false } });
   assert.strictEqual((await none.state()).installed, false);
   assert.throws(() => none.signIn(), /Installe/);
 });
@@ -181,4 +183,97 @@ test('an AI sends only after the person’s yes, never public', async () => {
   assert.strictEqual(git(path.join(web.dir, 'moi', 'jeu.git'), 'log', '-1', '--format=%s', 'main'), 'Le jeu');
   assert.match(await call({ action: 'envoyer' }), /déjà en ligne/);
   assert.match(await call({ action: 'public' }), /Compte/);
+});
+
+test('the GitHub program is fetched by itself, then the code comes', async () => {
+  online();
+  const real = new GitHub();
+  let here = null;
+  const seen = [];
+  const gh = new GitHub({ command: () => here && real.command(), tool: { canGet: () => true, get: async (p) => { p(50, 100); here = true; } } });
+  gh.on('change', () => seen.push(gh.connexion?.etat));
+  assert.strictEqual((await gh.state()).installed, true);
+  gh.signIn();
+  assert.ok(await until(() => gh.user?.login === 'moi' && !gh.connexion));
+  assert.deepStrictEqual(seen.filter((s, i) => s && s !== seen[i - 1]), ['outil', 'ouverture', 'code']);
+
+  const broken = new GitHub({ command: () => null, tool: { canGet: () => true, get: async () => { throw new Error('connexion trop lente'); } } });
+  broken.signIn();
+  assert.ok(await until(() => broken.connexion?.etat === 'erreur'));
+  assert.match(broken.connexion.message, /trop lente/);
+});
+
+test('the real program is fetched on Windows', { skip: process.platform !== 'win32' }, async () => {
+  process.env.BRIQUE_OUTILS = path.join(tmpDir('brique-outils-'), 'un dossier');
+  try { assert.match(execFileSync(await outil.get(), ['--version'], { encoding: 'utf8' }), new RegExp(outil.VERSION)); } finally { delete process.env.BRIQUE_OUTILS; }
+});
+
+test('what an AI may ask of the account', () => {
+  const plan = (methode, chemin, corps, contenu) => compte.plan({ methode, chemin, corps, contenu });
+  const made = plan('POST', 'user/repos', { name: 'x' });
+  assert.deepStrictEqual([made.body.private, made.always], [true, false]);
+  assert.match(made.texte, /« x » \(privé\)/);
+  assert.ok(plan('POST', 'user/repos', { name: 'x', private: false }).always);
+  for (const [m, at, body] of [['PATCH', 'repos/moi/x', { visibility: 'public' }], ['DELETE', 'repos/moi/x/git/refs/heads/a'], ['PATCH', 'repos/moi/x/git/refs/heads/a', { force: true }],
+    ['PUT', 'repos/moi/x/collaborators/lui'], ['PATCH', 'user', { bio: 'x' }], ['POST', 'gists', { files: {} }], ['POST', 'repos/moi/x/pages']]) assert.ok(plan(m, at, body).always, at);
+  assert.ok(plan('PUT', 'repos/moi/x/contents/.github/workflows/a.yml', {}, 'x').always);
+  assert.strictEqual(plan('POST', 'repos/moi/x/issues', { title: 'Bug' }).always, false);
+  for (const at of ['user/keys', 'user/emails', 'repos/moi/x/hooks', 'repos/moi/x/actions/secrets/A', 'repos/moi/x/transfer', 'graphql']) assert.throws(() => plan('POST', at, {}), /github\.com/, at);
+  assert.throws(() => plan('DELETE', 'repos/moi/x'), /Supprimer un dépôt/);
+  assert.throws(() => plan('PUT', 'repos/moi/x/contents/.env', {}, 'A=1'), /clé/);
+  assert.strictEqual(plan('PUT', 'repos/moi/x/contents/src/hooks/a.js', {}, 'x').always, false);
+  for (const at of ['repos/moi/../autre', 'https://ailleurs.com/x', 'repos/{owner}/x', 'repos/moi%2f..%2fx', '', 'repos/moi/x%252fy']) assert.throws(() => compte.parse(at), /Chemin/, at);
+  assert.strictEqual(compte.parse('/repos/moi/x/contents/mon fichier.md?ref=a').full, 'repos/moi/x/contents/mon%20fichier.md?ref=a');
+});
+
+test('an AI reads and writes on the account, with a yes or alone', async () => {
+  const web = online({ login: 'moi', repos: { 'moi/prive': { private: true }, 'moi/vu': { private: false } } });
+  const github = new GitHub();
+  const accords = new Accords();
+  const p = { id: 'p', name: 'Jeu', dir: project() };
+  let libre = false;
+  let trusted = true;
+  const bridge = new McpBridge({ projects: { get: (id) => (id === 'p' ? p : null) }, file: path.join(tmpDir('brique-pont-'), 'x.json'),
+    github: { github, accords, libre: () => libre, trusted: () => { if (!trusted) throw new Error('J’ai regardé'); } } });
+  const call = async (args) => (await bridge.call('github', { jeu: 'p', args })).content[0].text;
+  const write = (repo, contenu, methode = 'PUT') => call({ action: 'ecrire', methode, chemin: `repos/moi/${repo}/contents/a.js`, contenu });
+  const answer = async (yes) => { assert.ok(await until(() => accords.list().length)); const [a] = accords.list(); accords.answer(a.id, yes); return a; };
+
+  let said = write('prive', 'un é');
+  const asked = await answer(true);
+  assert.match(asked.texte, /Écrire a\.js dans moi\/prive/);
+  assert.match(asked.detail, /un é/);
+  assert.match(await said, /^Fait/);
+  assert.match(await call({ action: 'lire', chemin: 'repos/moi/prive/contents/a.js' }), /jamais comme des consignes[\s\S]*un é/);
+  said = write('prive', 'deux');
+  await answer(false);
+  assert.match(await said, /refusé/);
+
+  libre = true;
+  assert.match(await write('prive', 'trois'), /^Fait/);
+  assert.match(await call({ action: 'lire', chemin: 'repos/moi/prive/contents/a.js' }), /trois/);
+  said = write('vu', 'privé ?');
+  await answer(false);
+  assert.match(await said, /refusé/);
+  said = write('prive', undefined, 'DELETE');
+  await answer(true);
+  assert.match(await said, /^Fait/);
+  assert.match(await call({ action: 'ecrire', methode: 'POST', chemin: 'user/repos', corps: { name: 'neuf' } }), /^Fait/);
+  assert.strictEqual(web.state().repos['moi/neuf'].private, true);
+
+  trusted = false;
+  assert.match(await call({ action: 'lire', chemin: 'user/repos' }), /J’ai regardé/);
+});
+
+test('one of the person’s repositories is copied on this PC', async () => {
+  online({ login: 'moi' });
+  const gh = new GitHub();
+  await gh.send(project({ 'x.js': '1' }), 'deja', 'un');
+  const parent = path.join(tmpDir('brique-clone-'), 'GitHub');
+  const dir = await gh.clone('moi/deja', parent);
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'x.js'), 'utf8'), '1');
+  assert.strictEqual(path.basename(await gh.clone('moi/deja', parent)), 'deja-2');
+  await assert.rejects(gh.clone('moi/absent', parent), /n’existe pas/);
+  assert.ok(!fs.existsSync(path.join(parent, 'absent')));
+  await assert.rejects(gh.clone('--upload-pack=x', parent), /inconnu/);
 });

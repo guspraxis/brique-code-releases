@@ -208,6 +208,8 @@ contextBridge.exposeInMainWorld('brique', {
     cancelSignIn: () => call('depot:cancelSignIn'),
     signOut: () => call('depot:signOut'),
     repos: () => call('depot:repos'),
+    clone: (name) => call('depot:clone', name),
+    setFree: (yes) => call('depot:libre', yes),
     onAccount: (fn) => on('depot:account', fn),
     // What an AI asks to do on GitHub.
     asks: () => call('depot:asks'),

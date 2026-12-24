@@ -99,7 +99,11 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 - **Dictée** : F8 pour parler au lieu d'écrire. Avec Whisper (Comptes IA), tout reste sur le PC.
 - **Fichiers joints** : colle ou dépose une image ou un document dans la barre du bas.
-- **GitHub** (Historique) : « Se connecter à GitHub » copie un code et ouvre la page de GitHub : colle-le et accepte.
+- **GitHub** (Comptes IA, ou Historique) : « Se connecter à GitHub » copie un code et ouvre la page de GitHub : colle-le et
+  accepte. Rien à installer. « Ouvrir depuis GitHub », sur l'accueil, copie un de tes dépôts sur ce PC.
+  Une fois connecté, tes IA peuvent lire tous tes dépôts, et y écrire avec ton accord : fichiers, nouveaux dépôts, tickets,
+  demandes de fusion. « Laisser les IA écrire sans me demander » (Comptes IA) enlève cette question, sauf pour supprimer,
+  donner un accès ou écrire là où tout le monde peut lire. Supprimer un dépôt et changer tes clés se fait seulement sur github.com.
   « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. Rien ne part sans ton clic. Tu
   peux aussi le demander à une IA : Brique te demande ton accord avant. « Rendre public » laisse tout le monde lire ton
   code. Un fichier qui ressemble à une clé reste sur le PC.

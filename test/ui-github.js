@@ -53,5 +53,24 @@
   check((await window.brique.depot.info(pid)).files.some((f) => f.file === 'ia.html'), 'nothing leaves before the yes');
   document.querySelector('.git-yes').click();
   check(await until(async () => { const g = await window.brique.depot.info(pid); return !g.ahead && !g.files.some((f) => f.file === 'ia.html'); }), 'sent after the yes');
+
+  // « Comptes IA » and the home page.
+  b.update({ view: 'accounts' });
+  const account = () => document.querySelector('.git-account');
+  check(await until(() => account()?.querySelector('.badge')?.textContent === 'moi'), 'the account is shown');
+  account().querySelector('input').click();
+  check(await until(async () => (await window.brique.depot.account()).libre === true), 'the AIs may write alone');
+  button('Se déconnecter', account()).click();
+  check(await until(() => button('Se connecter à GitHub', account())), 'signed out');
+  button('Se connecter à GitHub', account()).click();
+  check(await until(() => button('Se déconnecter', account())), 'signed in from there');
+  b.update({ view: 'home' });
+  check(await until(() => document.querySelector('.open-github')), 'open from GitHub');
+  document.querySelector('.open-github').click();
+  check(await until(() => document.querySelector('.git-repo')), 'the repositories are listed');
+  document.querySelector('.git-repo').click();
+  check(await until(() => b.state.view === 'workspace' && b.state.project?.id !== pid), 'copied and opened');
+  const files = JSON.stringify(await window.brique.files.list(b.state.project.id, ''));
+  check(files.includes('page.html'), `its files are here: ${files.slice(0, 200)}`);
   return { ok: errors.length === 0, errors };
 })()

@@ -5,6 +5,7 @@ import { copyHere } from './xterms.js';
 import { diagnosticBox } from './diagnostic-ui.js';
 import { updateBox } from './update-ui.js';
 import { localBox } from './local-ui.js';
+import { accountBox } from './git-ui.js';
 import { helpers, helperWindow } from './helper-window.js';
 import { connect } from './connect.js';
 
@@ -285,6 +286,7 @@ export function renderAccounts(root, { back }) {
     h('label', { class: 'relay-toggle', style: { marginTop: '14px' } }, relay,
       h('span', {}, h('b', {}, 'Passer la suite à une autre IA'),
         h('span', { class: 'faint' }, 'Quand une IA atteint la limite de son abonnement, une autre IA connectée continue son travail avec un court résumé. Sinon, elle attend et reprend toute seule.'))),
+    window.brique.web ? null : accountBox(),
     window.brique.web ? null : localBox({ installed: () => state.catalog.find((a) => a.id === 'opencode')?.installed, onChange: () => checkLogins() }),
     remoteBox,
     diagnosticBox(),

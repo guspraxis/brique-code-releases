@@ -74,6 +74,7 @@ if (!app.requestSingleInstanceLock()) {
 log.init(path.join(app.getPath('userData'), 'logs'));
 // « MCP Brique » (mcp-bridge.js): where every agent's MCP server finds Brique (written in the agents' MCP configs).
 process.env.BRIQUE_ESPACES = path.join(app.getPath('userData'), 'espaces');
+process.env.BRIQUE_OUTILS = path.join(app.getPath('userData'), 'outils');
 process.env.BRIQUE_PONT_FILE = path.join(app.getPath('userData'), 'pont-mcp.json');
 process.on('uncaughtExceptionMonitor', (err) => log.error('exception', { error: err }));
 process.on('unhandledRejection', (err) => log.error('promesse', { error: err instanceof Error ? err : String(err) }));

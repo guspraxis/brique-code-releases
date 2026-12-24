@@ -381,4 +381,4 @@ function cleanText(text, previous = '') {
   return kept.join(' ');
 }
 
-module.exports = { Whisper, MODELS, BINARY, VOCABULARY, MAX_CONTEXT, cleanText, defaultModel, audioContext, previousText, postInference };
+module.exports = { Whisper, download, MODELS, BINARY, VOCABULARY, MAX_CONTEXT, cleanText, defaultModel, audioContext, previousText, postInference };

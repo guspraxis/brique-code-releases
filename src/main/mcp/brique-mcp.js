@@ -74,10 +74,17 @@ const TOOLS = [
   },
   {
     name: 'github',
-    description: 'Le GitHub du projet. "envoyer" (crée le dépôt privé s’il manque) et "creer" : seulement si la personne vient de te le demander ; elle confirme à l’écran.',
+    description: 'Le compte GitHub de la personne, déjà connecté : passe par ici, pas par gh. Ce projet : "etat", "creer" (dépôt privé), "envoyer". Tout le compte : "lire" et "ecrire" avec un chemin de l’API GitHub (repos, fichiers, tickets, demandes de fusion). Écris seulement si la personne vient de te le demander ; elle confirme souvent à l’écran.',
     inputSchema: {
       type: 'object',
-      properties: { action: { type: 'string', enum: ['etat', 'creer', 'envoyer'] }, message: { type: 'string', description: 'Avec envoyer : ce qui a changé, court.' } },
+      properties: {
+        action: { type: 'string', enum: ['etat', 'creer', 'envoyer', 'lire', 'ecrire'] },
+        message: { type: 'string', description: 'Avec envoyer : ce qui a changé, court.' },
+        chemin: { type: 'string', description: 'Exemples : user/repos?per_page=30&sort=pushed ; repos/moi/x/contents/a.js ; repos/moi/x/issues' },
+        methode: { type: 'string', enum: ['POST', 'PUT', 'PATCH', 'DELETE'], description: 'Avec ecrire. PUT sur contents : crée ou remplace un fichier ; POST sur user/repos : crée un dépôt, privé sauf private:false.' },
+        corps: { type: 'object', description: 'Avec ecrire : les champs de l’API, par exemple {"name":"x"} ou {"message":"…","branch":"main"}.', additionalProperties: true },
+        contenu: { type: 'string', description: 'Le texte entier du fichier écrit dans contents (ni base64 ni sha à donner).' },
+      },
       additionalProperties: false,
     },
   },

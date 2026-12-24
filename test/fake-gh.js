@@ -42,7 +42,21 @@ if (require.main === module) {
     if (st.offline) fail(1, 'error connecting to api.github.com');
     if (!st.login) fail(4, 'To get started with GitHub CLI, please run:  gh auth login');
     const at = args.find((a) => /^(user|repos)\b/.test(a));
-    const field = (k) => args.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1);
+    const body = args.includes('--input') ? JSON.parse(fs.readFileSync(0, 'utf8')) : {};
+    const field = (k) => (k in body ? String(body[k]) : args.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1));
+    const file = /^repos\/([^/]+\/[^/]+)\/contents\/([^?]+)/.exec(at);
+    if (file) {
+      const files = (st.files ||= {});
+      const key = `${file[1]}/${file[2]}`;
+      if (args.includes('PUT') || args.includes('DELETE')) {
+        if (files[key] && body.sha !== files[key].sha) fail(1, 'gh: sha does not match (HTTP 409)', '{"message":"sha does not match"}');
+        if (args.includes('DELETE')) delete files[key]; else files[key] = { content: body.content, sha: `s${st.calls.length}` };
+        save();
+        say({ commit: { sha: 'abc', message: body.message, url: 'x' } });
+      } else if (files[key]) say({ path: file[2], encoding: 'base64', ...files[key] });
+      else fail(1, 'gh: Not Found (HTTP 404)', '{"message":"Not Found"}');
+      process.exit(0);
+    }
     const name = at.replace(/^repos\//, '');
     if (at === 'user') say({ login: 'moi', id: 42, name: 'Moi Même' });
     else if (at.startsWith('user/repos?')) say(Object.keys(st.repos).map(seen));

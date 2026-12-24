@@ -4,8 +4,11 @@ const { EventEmitter } = require('events');
 const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const depot = require('./depot');
-const { findOnPath, resolveCommand, withFreshPath } = require('./paths');
+const log = require('./log');
+const outil = require('./outil-gh');
+const { resolveCommand, withFreshPath } = require('./paths');
 
 const PAGE = 'https://github.com/login/device';
 const TOO_LONG = 15 * 60 * 1000;
@@ -16,7 +19,7 @@ function find() {
   const fake = process.env.BRIQUE_FAKE_GH;
   if (fake) return fs.existsSync(fake) ? resolveCommand('node', [fake]) : null;
   if (process.env.BRIQUE_FAKE_AGENT || process.env.BRIQUE_FAKE_SETUP) return null;
-  const file = findOnPath('gh');
+  const file = outil.find();
   return file && { file, args: [] };
 }
 
@@ -47,22 +50,31 @@ function explain({ code, out, err }) {
   return err.trim().split('\n').pop().slice(0, 300) || 'GitHub n’a pas répondu.';
 }
 
+// Git signs in with gh for one command.
+function credentials(c) {
+  const quoted = [c.file, ...c.args].map((a) => `'${a.replace(/\\/g, '/').replace(/'/g, '\'\\\'\'')}'`).join(' ');
+  return { args: ['-c', 'credential.helper=', '-c', `credential.helper=!${quoted} auth git-credential`], env: cleanEnv() };
+}
+
 class GitHub extends EventEmitter {
-  constructor({ command = find } = {}) {
+  constructor({ command = find, tool = outil } = {}) {
     super();
     this.command = command;
+    this.tool = tool;
     this.user = null; // { login, id, name, at }
-    this.connexion = null; // { etat: 'ouverture' | 'code' | 'erreur', code, message }
+    this.connexion = null; // { etat: 'outil' | 'ouverture' | 'code' | 'erreur', code, message, part }
     this.child = null;
     process.once('exit', () => this.child?.kill());
   }
 
-  gh(args, timeout = 30000) {
+  gh(args, { timeout = 30000, input = null } = {}) {
     const c = this.command();
     if (!c) return Promise.resolve({ code: -1, out: '', err: 'Installe d’abord l’outil de GitHub.' });
     return new Promise((resolve) => {
-      execFile(c.file, [...c.args, ...args], { windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024, env: cleanEnv() },
+      const child = execFile(c.file, [...c.args, ...args], { windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024, env: cleanEnv() },
         (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(stdout || ''), err: String(stderr || (err?.killed ? 'timeout' : err?.message) || '') }));
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(input ?? undefined);
     });
   }
 
@@ -70,6 +82,14 @@ class GitHub extends EventEmitter {
     const r = await this.gh(['api', '--hostname', 'github.com', ...args]);
     if (r.code !== 0) throw Object.assign(new Error(explain(r)), r);
     return r.out.trim() ? JSON.parse(r.out) : null;
+  }
+
+  // One request to GitHub, as text (github-ia.js).
+  async call(method, full, body = null) {
+    const r = await this.gh(['api', '--hostname', 'github.com', '-X', method, full, ...(body ? ['--input', '-'] : [])], { timeout: 60000, input: body && JSON.stringify(body) });
+    if (r.code === 0) return r.out;
+    const said = (() => { try { const j = JSON.parse(r.out); return [j.message, ...(j.errors || []).map((e) => e.message || e.code)].filter(Boolean).join(' : ').slice(0, 300); } catch { return ''; } })();
+    throw Object.assign(new Error(`${explain(r)}${said ? ` (${said})` : ''}`), r);
   }
 
   // The account, or null when signed out. Without internet: the last one known.
@@ -86,7 +106,7 @@ class GitHub extends EventEmitter {
   async state() {
     const installed = Boolean(this.command());
     const user = installed ? await this.account() : null;
-    return { installed, login: user?.login || null, connexion: this.connexion };
+    return { installed: installed || this.tool.canGet(), login: user?.login || null, connexion: this.connexion };
   }
 
   set(connexion) {
@@ -97,9 +117,26 @@ class GitHub extends EventEmitter {
   // GitHub's own sign-in: a code to paste on its page. Without a terminal, gh asks nothing and changes no Git setting.
   // scope workflow: else GitHub refuses a project that has .github/workflows.
   signIn() {
-    if (this.child) return;
+    if (this.child || this.fetching) return;
+    if (this.command()) { this.askCode(); return; }
+    if (!this.tool.canGet()) throw new Error('Installe d’abord l’outil de GitHub.');
+    const mine = this.fetching = {};
+    let last = 0;
+    this.set({ etat: 'outil', part: 0 });
+    this.tool.get((done, size) => {
+      const part = size ? Math.floor((done / size) * 100) : 0;
+      if (this.fetching === mine && part >= last + 5) { last = part; this.set({ etat: 'outil', part }); }
+    }).then(() => { if (this.fetching === mine) { this.fetching = null; this.askCode(); } }).catch((err) => {
+      log.warn('github', { etape: 'outil', message: err.message });
+      if (this.fetching !== mine) return;
+      this.fetching = null;
+      this.set({ etat: 'erreur', message: `L’outil de GitHub n’a pas pu être téléchargé (${err.message}).` });
+    });
+  }
+
+  askCode() {
     const c = this.command();
-    if (!c) throw new Error('Installe d’abord l’outil de GitHub.');
+    if (!c) { this.set({ etat: 'erreur', message: 'L’outil de GitHub a disparu : ton antivirus l’a peut-être bloqué.' }); return; }
     const child = spawn(c.file, [...c.args, 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--scopes', 'workflow'],
       { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: cleanEnv() });
     this.child = child;
@@ -122,16 +159,18 @@ class GitHub extends EventEmitter {
       this.user = null;
       if (ok) await this.account().catch(() => null);
       if (this.child) return;
+      if (!ok) log.warn('github', { etape: 'connexion', message: output.trim().split('\n').slice(-2).join(' ').slice(0, 400) });
       const late = /expired|timeout/i.test(output);
-      this.set(ok ? null : { etat: 'erreur', message: late ? 'Le code a expiré : réessaie.' : /denied/i.test(output) ? 'Tu as refusé la connexion sur GitHub.' : /dial tcp|no such host|error connecting/i.test(output) ? 'Pas de connexion à GitHub : vérifie internet.' : 'La connexion s’est arrêtée avant la fin : réessaie.' });
+      this.set(ok ? null : { etat: 'erreur', message: late ? 'Le code a expiré : réessaie.' : /denied/i.test(output) ? 'Tu as refusé la connexion sur GitHub.' : /dial tcp|no such host|error connecting/i.test(output) ? 'Pas de connexion à GitHub : vérifie internet.' : `La connexion s’est arrêtée avant la fin : réessaie. GitHub dit : ${output.trim().split('\n').pop().slice(0, 200) || 'rien'}` });
     };
-    child.once('error', () => end(false));
+    child.once('error', (err) => { output += err.message; end(false); });
     child.once('close', (code) => end(code === 0));
   }
 
   cancel() {
     const { child } = this;
     this.child = null;
+    this.fetching = null;
     child?.kill();
     this.set(null);
   }
@@ -150,9 +189,7 @@ class GitHub extends EventEmitter {
   async auth(dir) {
     const { page } = await depot.info(dir);
     if (!slugOf(page) || !(await this.account())) return null;
-    const c = this.command();
-    const quoted = [c.file, ...c.args].map((a) => `'${a.replace(/\\/g, '/').replace(/'/g, '\'\\\'\'')}'`).join(' ');
-    return { args: ['-c', 'credential.helper=', '-c', `credential.helper=!${quoted} auth git-credential`], env: cleanEnv() };
+    return credentials(this.command());
   }
 
   async push(dir) { await depot.push(dir, await this.auth(dir)); }
@@ -200,6 +237,20 @@ class GitHub extends EventEmitter {
     return list.filter((r) => r.permissions?.push).map((r) => ({ name: r.full_name, url: r.clone_url, private: r.private }));
   }
 
+  // One of the person's repositories, copied on this PC. Returns its folder.
+  async clone(name, parent) {
+    const slug = slugOf(`https://github.com/${String(name || '')}`);
+    if (!slug) throw new Error('Dépôt inconnu.');
+    if (!(await this.account())) throw new Error('Connecte-toi d’abord à GitHub.');
+    const base = slug.split('/')[1];
+    let dir = path.join(parent, base);
+    for (let n = 2; fs.existsSync(dir); n += 1) dir = path.join(parent, `${base}-${n}`);
+    fs.mkdirSync(parent, { recursive: true });
+    const c = this.command();
+    await depot.clone(`https://github.com/${slug}.git`, dir, credentials(c));
+    return dir;
+  }
+
   // The project's repository as GitHub sees it, or null.
   async online(dir) {
     const slug = slugOf((await depot.info(dir)).page);
@@ -225,14 +276,14 @@ class GitHub extends EventEmitter {
 class Accords extends EventEmitter {
   constructor() { super(); this.waiting = new Map(); }
 
-  list() { return [...this.waiting.values()].map(({ id, projectId, project, agent, texte }) => ({ id, projectId, project, agent, texte })); }
+  list() { return [...this.waiting.values()].map(({ id, projectId, project, agent, texte, detail }) => ({ id, projectId, project, agent, texte, detail })); }
 
   // Resolves true or false once answered.
-  ask({ projectId, project, agent, texte }) {
+  ask({ projectId, project, agent, texte, detail = '' }) {
     if ([...this.waiting.values()].some((a) => a.projectId === projectId)) throw new Error('Une demande GitHub attend déjà la réponse de la personne.');
     return new Promise((resolve) => {
       const id = crypto.randomBytes(6).toString('hex');
-      this.waiting.set(id, { id, projectId, project, agent, texte, resolve });
+      this.waiting.set(id, { id, projectId, project, agent, texte, detail, resolve });
       this.emit('change', this.list());
     });
   }

@@ -24,7 +24,7 @@ function explain({ err, late }) {
   if (/GH001|exceeds GitHub's file size limit/i.test(err)) return 'Un fichier dépasse 100 Mo : GitHub n’en veut pas. Demande à une IA de le sortir du dépôt.';
   if (/GH013|push protection/i.test(err)) return 'GitHub a refusé l’envoi : il a vu une clé dans un fichier, ou une règle du dépôt l’interdit.';
   if (/GH007/.test(err)) return 'GitHub a refusé l’envoi : il montrerait ton adresse e-mail privée. Change ce réglage sur github.com/settings/emails.';
-  if (/not found|does not exist|n'existe pas/i.test(err) && /repositor/i.test(err)) return 'Ce dépôt n’existe pas, ou ton compte n’y a pas accès.';
+  if (/not found|does not exist|correct access rights/i.test(err) && /repositor/i.test(err)) return 'Ce dépôt n’existe pas, ou ton compte n’y a pas accès.';
   if (/could not read Username|Authentication failed|403|Permission denied|terminal prompts disabled/i.test(err)) return 'GitHub refuse la connexion : connecte-toi à GitHub, et vérifie que ton compte a le droit d’écrire dans ce dépôt.';
   if (/Could not resolve host|unable to access|Connection/i.test(err)) return 'Pas de connexion à GitHub : vérifie internet.';
   if (/fetch first|non-fast-forward|rejected/i.test(err)) return 'Le dépôt en ligne a des nouveautés : clique « Récupérer » d’abord.';
@@ -95,6 +95,10 @@ async function commit(dir, message, { name, email } = {}) {
 
 async function push(dir, auth) { await must(dir, ['push', '-q', '-u', 'origin', 'HEAD'], { timeout: 600000, auth }); }
 
+async function clone(url, dir, auth) {
+  try { await must(path.dirname(dir), ['clone', '-q', '--', url, dir], { timeout: 900000, auth }); } catch (err) { fs.rmSync(dir, { recursive: true, force: true }); throw err; }
+}
+
 async function pull(dir, auth) {
   // Just linked to a repository that already exists: no branch followed yet.
   const follows = (await git(dir, ['rev-parse', '-q', '--verify', '@{u}'])).ok;
@@ -148,4 +152,4 @@ async function suggest(dir, versions = []) {
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
 
-module.exports = { info, start, commit, push, pull, connect, identity, ownRepository, keysOnline, suggest, webPage, explain, SECRET };
+module.exports = { info, start, commit, push, clone, pull, connect, identity, ownRepository, keysOnline, suggest, webPage, explain, SECRET };

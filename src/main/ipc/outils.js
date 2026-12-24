@@ -4,6 +4,7 @@ const projects = require('../projects');
 const fichiers = require('../fichiers');
 const depot = require('../depot');
 const prereqs = require('../prereqs');
+const { projectsRoot } = require('../paths');
 const { GitHub, Accords, PAGE } = require('../github');
 const { mask } = require('../log');
 
@@ -68,16 +69,18 @@ function register(ctx) {
   handle('depot:suggest', (id) => queue(id, suggest));
   handle('depot:send', (id, message, who) => queue(id, (p) => send(p, message, who)));
 
-  handle('depot:account', async () => ({ ...await github.state(), page: PAGE, git: prereqs.has('git'), winget: prereqs.status().winget }));
+  handle('depot:account', async () => ({ ...await github.state(), page: PAGE, git: prereqs.has('git'), winget: prereqs.status().winget, libre: ctx.prefs.get('githubLibre') === true }));
   handle('depot:signIn', () => github.signIn());
   handle('depot:cancelSignIn', () => github.cancel());
   handle('depot:signOut', () => github.signOut());
   handle('depot:repos', () => github.repos());
+  handle('depot:libre', (oui) => { ctx.prefs.set('githubLibre', oui === true); return oui === true; });
+  handle('depot:clone', async (name) => projects.openFolder(await github.clone(name, `${projectsRoot()} - GitHub`)));
   handle('depot:asks', () => accords.list());
   handle('depot:answer', (id, yes) => accords.answer(id, yes));
 
   // The AIs' tool « github » (mcp-bridge.js).
-  ctx.github = { queue, github, accords, suggest, send };
+  ctx.github = { queue, github, accords, suggest, send, trusted, libre: () => ctx.prefs.get('githubLibre') === true };
 }
 
 module.exports = { register };

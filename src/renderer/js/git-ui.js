@@ -6,38 +6,101 @@ import { helperWindow } from './helper-window.js';
 const api = window.brique.depot;
 const s = (n) => (n > 1 ? 's' : '');
 
+const open = (url) => window.brique.openExternal(url).catch((err) => toast(err.message, 'error'));
+const row = (...c) => h('div', { class: 'row' }, ...c);
+const button = (draw) => (label, name, job, done, cls = 'subtle') => {
+  const b = h('button', { class: `btn small ${cls}`, onclick: async () => {
+    b.disabled = true;
+    try { const said = await job(); if (done) toast(done(said), 'ok', 9000); } catch (err) { toast(err.message, 'error', 12000); }
+    draw();
+  } }, icon(name), label);
+  return b;
+};
+
+// Signing in: a code to paste on GitHub's page.
+function signIn(a, act, cls = 'primary') {
+  const c = a.connexion;
+  if (c?.etat === 'outil') return [row(h('span', { class: 'muted' }, `Brique prépare la connexion (une seule fois)… ${c.part || 0} %`), act('Annuler', 'x', api.cancelSignIn))];
+  if (c?.etat === 'ouverture') return [row(h('span', { class: 'muted' }, 'GitHub prépare ton code…'), act('Annuler', 'x', api.cancelSignIn))];
+  if (c?.etat === 'code') {
+    return [h('span', {}, 'La page de GitHub s’ouvre. Colle ce code (déjà copié), puis accepte. Brique le verra tout seul.'),
+      h('b', { class: 'connect-code' }, c.code),
+      row(h('button', { class: 'btn small primary', onclick: async () => { await copyHere(c.code); open(a.page); } }, icon('external'), 'Copier et rouvrir la page'), act('Annuler', 'x', api.cancelSignIn))];
+  }
+  return [c?.message ? h('span', { class: 'git-bad' }, c.message) : null,
+    row(act('Se connecter à GitHub', 'key', api.signIn, null, cls), h('span', { class: 'faint' }, 'Ton navigateur s’ouvre. Brique ne voit jamais ton mot de passe.'))];
+}
+
+// Drawn again when the account changes, until the page is left.
+function follow(box, draw) {
+  let seen = false;
+  const off = api.onAccount(() => {
+    if (box.isConnected) seen = true;
+    else if (seen) { off?.(); return; }
+    draw();
+  });
+  draw();
+}
+
+// « Comptes IA » › GitHub: the account, and what the AIs may do with it.
+export function accountBox() {
+  const box = h('div', { class: 'form-card git-account', style: { marginTop: '14px' } }, h('b', {}, 'GitHub'));
+  let drawn = 0;
+  const act = button(draw);
+  async function draw() {
+    const turn = drawn += 1;
+    const a = await api.account().catch((err) => ({ connexion: { message: err.message } }));
+    if (turn !== drawn) return;
+    const free = h('input', { type: 'checkbox', checked: a.libre });
+    free.addEventListener('change', () => api.setFree(free.checked).catch((err) => { free.checked = !free.checked; toast(err.message, 'error'); }));
+    box.replaceChildren(...[
+      row(h('b', {}, 'GitHub'), h('span', { class: 'spacer' }), a.login ? h('span', { class: 'badge ok' }, icon('check'), a.login) : null),
+      ...(a.login ? [
+        h('label', { class: 'relay-toggle' }, free, h('span', {}, h('b', {}, 'Laisser les IA écrire sans me demander'),
+          h('span', { class: 'faint' }, 'Elles peuvent toujours lire tes dépôts. Brique te demande quand même avant de supprimer, de donner un accès, ou d’écrire là où tout le monde peut lire.'))),
+        row(act('Se déconnecter', 'x', api.signOut, () => 'Déconnecté de GitHub sur ce PC.')),
+      ] : a.installed === false ? [row(h('button', { class: 'btn small primary', onclick: () => open('https://cli.github.com') }, icon('external'), 'Installer l’outil de GitHub'))] : signIn(a, act)),
+    ].filter(Boolean));
+  }
+  follow(box, draw);
+  return box;
+}
+
+// Home › « Ouvrir depuis GitHub »: one of the person's repositories, copied on this PC.
+export async function openFromGitHub(openProject, toAccounts) {
+  const a = await api.account();
+  if (!a.login) { toast('Connecte-toi d’abord à GitHub : case « GitHub », en bas de cette page.', 'info', 7000); toAccounts(); return; }
+  const list = h('div', { class: 'git-repos' }, h('span', { class: 'muted' }, 'Lecture de tes dépôts…'));
+  const search = h('input', { class: 'input', placeholder: 'Chercher un dépôt' });
+  const m = modal({ title: 'Ouvrir depuis GitHub', body: [search, list] });
+  let busy = false;
+  const pick = async (r) => {
+    if (busy) return;
+    busy = true;
+    list.replaceChildren(h('span', { class: 'muted' }, `Copie de ${r.name} sur ce PC…`));
+    try { const p = await api.clone(r.name); m.close(); await openProject(p); } catch (err) { busy = false; toast(err.message, 'error', 9000); show(); }
+  };
+  let repos = [];
+  const show = () => {
+    if (busy) return;
+    const found = repos.filter((r) => r.name.toLowerCase().includes(search.value.trim().toLowerCase()));
+    list.replaceChildren(...(found.length ? found.map((r) => h('button', { class: 'btn subtle git-repo', onclick: () => pick(r) }, r.name, h('span', { class: 'spacer' }), h('span', { class: 'faint' }, r.private ? 'Privé' : 'Public')))
+      : [h('span', { class: 'muted' }, 'Aucun dépôt.')]));
+  };
+  search.addEventListener('input', show);
+  try { repos = await api.repos(); show(); } catch (err) { list.replaceChildren(h('span', { class: 'git-bad' }, err.message)); }
+}
+
 export function gitBox(pid) {
   const box = h('div', { class: 'form-card git-box' }, h('b', {}, 'GitHub'));
   let typed = null; // the message being written, kept when the box is drawn again
   let drawn = 0;
 
-  const act = (label, name, job, done, cls = 'subtle') => {
-    const b = h('button', { class: `btn small ${cls}`, onclick: async () => {
-      b.disabled = true;
-      try { const said = await job(); if (done) toast(done(said), 'ok', 9000); } catch (err) { toast(err.message, 'error', 12000); }
-      draw();
-    } }, icon(name), label);
-    return b;
-  };
-  const row = (...c) => h('div', { class: 'row' }, ...c);
-  const open = (url) => window.brique.openExternal(url).catch((err) => toast(err.message, 'error'));
+  const act = button(draw);
 
   function install(id, name, url, winget) {
     if (!winget) return h('button', { class: 'btn small primary', onclick: () => open(url) }, icon('external'), `Télécharger ${name}`);
     return act(`Installer ${name}`, 'download', () => helperWindow({ kind: 'prereq', id, title: `Installer ${name}`, hint: 'Brique installe le programme officiel. Si Windows demande l’autorisation, clique sur « Oui ».' }), null, 'primary');
-  }
-
-  // Signing in: a code to paste on GitHub's page.
-  function signIn(a, cls = 'primary') {
-    const c = a.connexion;
-    if (c?.etat === 'ouverture') return [row(h('span', { class: 'muted' }, 'GitHub prépare ton code…'), act('Annuler', 'x', api.cancelSignIn))];
-    if (c?.etat === 'code') {
-      return [h('span', {}, 'La page de GitHub s’ouvre. Colle ce code (déjà copié), puis accepte. Brique le verra tout seul.'),
-        h('b', { class: 'connect-code' }, c.code),
-        row(h('button', { class: 'btn small primary', onclick: async () => { await copyHere(c.code); open(a.page); } }, icon('external'), 'Copier et rouvrir la page'), act('Annuler', 'x', api.cancelSignIn))];
-    }
-    return [c?.message ? h('span', { class: 'git-bad' }, c.message) : null,
-      row(act('Se connecter à GitHub', 'key', api.signIn, null, cls), h('span', { class: 'faint' }, 'Ton navigateur s’ouvre. Brique ne voit jamais ton mot de passe.'))];
   }
 
   function link(a) {
@@ -95,7 +158,7 @@ export function gitBox(pid) {
     if (!a.git) body.push(row(install('git', 'Git', 'https://git-scm.com/download/win', a.winget), h('span', { class: 'faint' }, 'Il faut Git pour envoyer un projet.')));
     else {
       if (!a.installed) body.push(row(install('gh', 'l’outil de GitHub', 'https://cli.github.com', a.winget), h('span', { class: 'faint' }, 'Le programme officiel : il te connecte et crée le dépôt pour toi.')));
-      else if (!a.login) body.push(...signIn(a, g.remote ? 'subtle' : 'primary'));
+      else if (!a.login) body.push(...signIn(a, act, g.remote ? 'subtle' : 'primary'));
       if (g.remote ? waiting : a.login) body.push(...sending(g, a));
       if (!g.remote) body.push(link(a));
       if (a.login) more.append(h('span', { class: 'faint' }, `Connecté : ${a.login}`), act('Se déconnecter', 'x', api.signOut, () => 'Déconnecté de GitHub sur ce PC.'));
@@ -124,13 +187,7 @@ export function gitBox(pid) {
     ];
   }
 
-  let seen = false;
-  const off = api.onAccount(() => {
-    if (box.isConnected) seen = true;
-    else if (seen) { off?.(); return; }
-    draw();
-  });
-  draw();
+  follow(box, draw);
   return box;
 }
 
@@ -143,7 +200,7 @@ function showAsks(list) {
     let yes = false;
     const m = modal({
       title: 'Ton accord pour GitHub',
-      body: [h('p', { style: { margin: 0 } }, `${a.agent || 'Une IA'} te demande, pour le projet « ${a.project} » :`), h('p', { style: { margin: 0 } }, h('b', {}, a.texte))],
+      body: [h('p', { style: { margin: 0 } }, `${a.agent || 'Une IA'} te demande, pour le projet « ${a.project} » :`), h('p', { style: { margin: 0 } }, h('b', {}, a.texte)), a.detail ? h('pre', { class: 'test-output' }, a.detail) : null].filter(Boolean),
       footer: [h('button', { class: 'btn', onclick: () => m.close() }, 'Non'), h('div', { class: 'spacer' }),
         h('button', { class: 'btn primary git-yes', onclick: () => { yes = true; m.close(); } }, icon('check'), 'Oui')],
       onClose: () => { shown.delete(a.id); api.answer(a.id, yes).catch(() => {}); },

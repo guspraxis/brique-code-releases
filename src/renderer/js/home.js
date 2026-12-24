@@ -3,6 +3,7 @@ import { h, icon, toast, timeAgo, gradientFor, clear } from './ui.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { gameMenu } from './delete-game.js';
 import { trustButton } from './shared-game.js';
+import { openFromGitHub } from './git-ui.js';
 
 export function renderHome(root, { openProject }) {
   const describe = h('textarea', {
@@ -52,6 +53,7 @@ export function renderHome(root, { openProject }) {
       h('div', { class: 'row' },
         h('button', { class: 'btn subtle small', onclick: () => window.__brique.update({ view: 'setup' }) }, icon('check'), 'Vérifier mon installation'),
         window.brique.web ? null : h('button', { class: 'btn subtle small open-folder', onclick: (e) => openFolder(openProject, e.currentTarget), title: 'Un projet que tu as déjà sur ce PC : il reste à sa place et tes fichiers ne changent pas' }, icon('folder'), 'Ouvrir un dossier'),
+        window.brique.web ? null : h('button', { class: 'btn subtle small open-github', onclick: () => openFromGitHub(openProject, () => window.__brique.update({ view: 'accounts' })).catch((err) => toast(err.message, 'error')) }, icon('download'), 'Ouvrir depuis GitHub'),
         h('button', { class: 'btn subtle small', onclick: (e) => importShared(openProject, e.currentTarget) }, icon('download'), 'Ouvrir un projet partagé'),
         window.brique.web ? null : h('button', { class: 'btn subtle small export-all', onclick: (e) => exportAll(e.currentTarget), title: 'Pour changer d’ordinateur : un fichier par projet, à ouvrir sur l’autre PC avec « Ouvrir un projet partagé »' }, icon('send'), 'Exporter tous mes projets'),
         h('button', { class: 'btn subtle small', onclick: () => describe.focus() }, icon('plus'), 'Nouveau projet'))),

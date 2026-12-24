@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { answerText } = require('./asks');
 const aide = require('./aide');
 const depot = require('./depot');
+const compte = require('./github-ia');
 const { lineOf } = require('./equipe');
 const memoire = require('./memoire');
 const souvenirs = require('./souvenirs');
@@ -163,15 +164,17 @@ class McpBridge {
     }
   }
 
-  // --- github: the project's repository. Making it and sending wait for the person's yes on the PC; never public. ---
+  // --- github: the person's account. Reading is free; writing waits for their yes on the PC, unless they turned that off. ---
   async githubTool(project, args = {}, tag = null, agent = null) {
     if (!this.github) return { ok: false, text: 'GitHub n’est pas prêt dans Brique.' };
     const { queue, github, accords, suggest, send } = this.github;
     try {
+      if (args.action === 'lire' || args.action === 'ecrire') return await this.githubCompte(project, args, agent);
       const { g, online, login, message } = await queue(project.id, async (p) => {
         const info = await depot.info(p.dir);
         return { g: info, login: (await github.account())?.login, online: info.remote ? await github.online(p.dir) : null, message: args.action === 'envoyer' ? String(args.message || '').trim().slice(0, 200) || await suggest(p) : null };
       });
+      const { libre } = this.github;
       const where = online ? `${online.name} (${online.private ? 'privé' : 'PUBLIC'})` : g.page || (g.remote ? 'son dépôt' : null);
       if (!['creer', 'envoyer'].includes(args.action)) {
         const last = this.githubDone.get(project.id);
@@ -185,9 +188,10 @@ class McpBridge {
       if (!make && g.git && !g.total && g.remote && !g.ahead) return { ok: true, text: 'Tout est déjà en ligne.' };
       const texte = make ? 'Créer un dépôt privé sur GitHub pour ce projet, sans rien envoyer.'
         : `${where ? `Envoyer le projet dans ${where}` : 'Créer un dépôt privé et y envoyer le projet'}${g.total ? `, avec le message « ${message} »` : ''}.`;
-      const yes = accords.ask({ projectId: project.id, project: project.name, agent, texte });
+      // Without asking when the person chose so (Comptes IA › GitHub), never into a repository everybody reads.
+      const alone = libre?.() && !(where && online?.private !== true);
+      const yes = alone ? Promise.resolve(true) : this.githubAsk({ projectId: project.id, project: project.name, agent, texte });
       this.githubDone.delete(project.id);
-      try { this.notifyGithub?.(`${agent || 'Une IA'} attend ton accord pour GitHub.`); } catch { /* the window shows it */ }
       const job = yes.then(async (ok) => {
         if (!ok) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };
         return queue(project.id, async (p) => {
@@ -198,10 +202,36 @@ class McpBridge {
         });
       }).catch((err) => ({ ok: false, text: `ERREUR : ${err.message}` }))
         .then((res) => { this.githubDone.set(project.id, res.text); return res; });
-      let timer;
-      const late = new Promise((resolve) => { timer = setTimeout(resolve, this.githubWait, { ok: true, text: 'Pas encore fini : la personne n’a pas répondu, ou l’envoi est en cours. Continue le reste, et regarde plus tard avec "etat".' }); });
-      return await Promise.race([job, late]).finally(() => clearTimeout(timer));
+      return await this.githubLate(job);
     } catch (err) { return { ok: false, text: `ERREUR : ${err.message}` }; }
+  }
+
+  githubAsk(asked) {
+    const yes = this.github.accords.ask(asked);
+    try { this.notifyGithub?.(`${asked.agent || 'Une IA'} attend ton accord pour GitHub.`); } catch { /* the window shows it */ }
+    return yes;
+  }
+
+  // Anything else on the account: any repository, tickets, merge requests… (github-ia.js).
+  async githubCompte(project, args, agent) {
+    const { github, trusted, libre } = this.github;
+    trusted(project.id);
+    if (!(await github.account())) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui d’aller dans Comptes IA › GitHub › Se connecter, puis réessaie.' };
+    if (args.action === 'lire') return { ok: true, text: await compte.lire(github, args.chemin) };
+    const plan = compte.plan(args);
+    const yes = libre?.() && await compte.alone(github, plan) ? Promise.resolve(true)
+      : this.githubAsk({ projectId: project.id, project: project.name, agent, texte: plan.texte, detail: compte.detail(plan) });
+    this.githubDone.delete(project.id);
+    const job = yes.then(async (ok) => (ok ? { ok: true, text: `Fait. ${plan.texte}\n${await compte.ecrire(github, plan)}` } : { ok: true, text: 'La personne a refusé. Ne redemande pas.' }))
+      .catch((err) => ({ ok: false, text: `ERREUR : ${err.message}` }))
+      .then((res) => { this.githubDone.set(project.id, res.text.slice(0, 1000)); return res; });
+    return this.githubLate(job);
+  }
+
+  async githubLate(job) {
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, this.githubWait, { ok: true, text: 'Pas encore fini : la personne n’a pas répondu, ou l’envoi est en cours. Continue le reste, et regarde plus tard avec "etat".' }); });
+    return Promise.race([job, late]).finally(() => clearTimeout(timer));
   }
 
   // --- presenter: show the person what was made, wait for Accepter / Refaire / Choisir (asks.js) ---
