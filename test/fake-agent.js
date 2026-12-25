@@ -70,6 +70,12 @@ function actLike(text) {
     fs.mkdirSync(path.dirname(path.resolve(file[1])), { recursive: true });
     fs.writeFileSync(path.resolve(file[1]), file[2]);
   }
+  // One of the requests of « Avec ou sans Brique ».
+  if (/salon de coiffure/.test(text)) {
+    fs.writeFileSync('index.html', `<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><title>Chez Lila</title><h1>Chez Lila</h1><p>Mardi 9h à 19h. Coupe 25 €.</p>
+<form><label>Nom <input name="nom" required></label><label>Téléphone <input type="tel" name="tel" required></label><label>Jour <input type="date" name="jour" required></label><button>Réserver</button></form><p id="ok"></p>
+<script>document.querySelector('form').onsubmit = (e) => { e.preventDefault(); document.querySelector('#ok').textContent = 'Merci ' + e.target.nom.value; };</script></html>`);
+  }
   const tool = /^(EQUIPE|APERCU) (\{.*\})/.exec(text);
   if (tool) {
     const input = JSON.parse(tool[2]);

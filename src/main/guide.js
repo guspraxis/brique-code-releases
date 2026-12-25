@@ -51,8 +51,9 @@ ${lieuText(project)}
   privé s'il manque et envoie tout. Ne demande pas la permission : Brique s'en occupe. Donne le lien, ou l'erreur exacte.
 - Une clé API : outil \`cles\`. Jamais de clé dans le chat ni le code.
 - Fichiers donnés par la personne : \`pieces-jointes/\`. Ne modifie pas \`.brique/\`.
-- Skills à lire au bon moment : un bug qui résiste \`brique-deboguer\`, une grosse idée encore floue \`brique-cadrer\`, un projet que tu ne connais pas \`brique-decouvrir\`, du code à nettoyer \`brique-ranger\`,
-  c'est lent \`brique-vitesse\`, connexion, paiement ou mise en ligne \`brique-securite\`.
+- Skills à lire à temps : bug qui résiste \`brique-deboguer\`, grosse idée floue \`brique-cadrer\`, projet inconnu
+  \`brique-decouvrir\`, code à nettoyer \`brique-ranger\`, lenteur \`brique-vitesse\`, long travail \`brique-econome\`,
+  connexion, paiement, mise en ligne \`brique-securite\`.
 - « Fais-en un skill » : écris \`~/.agents/skills/<nom>/SKILL.md\`, en-tête \`name\` et \`description\` (quand s'en servir).
 
 ## Mémoire commune : \`memoire-ia/\`

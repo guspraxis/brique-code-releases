@@ -79,7 +79,7 @@ async function adoptNow(s) {
 // focus: show its pane right away. slot + resume + role + team: an agent of the game's records brought back in its
 // own conversation with its saved role and team name (« Reprendre »). Without a role, the main process decides: the
 // first agent of a game is its chief.
-export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, mode = null, conversation = null, focus = true } = {}) {
+export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, reglage = null, conversation = null, focus = true } = {}) {
   const project = state.project;
   if (!project) return null;
   const info = agentInfo(agentId);
@@ -90,7 +90,7 @@ export async function startAgent(agentId, { resume = false, slot = null, role = 
   // Not signed in: « Connecte ton IA » first (once per agent while Brique runs), or « Lancer quand même ».
   if (!(await readyToStart(agentId))) return null;
   try {
-    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, mode, conversation, cols: 100, rows: 30 });
+    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, reglage, conversation, cols: 100, rows: 30 });
     // reused: that record's agent already runs (« Reprendre » on the other screen): shown as it is, never reset to
     // « starting ».
     if (session.reused && !state.sessions.has(session.id)) { await adopt(session); update({ sessions: state.sessions }); }
@@ -136,17 +136,16 @@ export async function goBack(id, i, files) {
   return text;
 }
 
-// Éco / Normal / À fond for an agent that runs: the same agent, in its own conversation.
-export async function changeMode(id, mode) {
+// Its model and its effort (modele-ui.js): for that conversation, and for the next ones of that AI.
+export async function chooseModel(agentId, reglage, id = null) {
   try {
-    const next = await window.brique.agents.changeMode(id, mode, { cols: 100, rows: 30 });
+    const next = await window.brique.agents.choose(agentId, reglage, { id, cols: 100, rows: 30 });
+    if (next?.plusTard) { toast('Ce sera pour ta prochaine conversation avec cette IA.', 'ok'); return; }
+    if (!next) return;
     addSession(next, { quiet: true });
     forgetSession(id, { replacedBy: next.id });
     update({ focusedId: next.id });
-  } catch (err) {
-    toast(err.message, 'error');
-    update({ sessions: state.sessions });
-  }
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 // « Pause »: every agent of the game keeps its conversation and stops; « Reprendre » brings them all back, even after

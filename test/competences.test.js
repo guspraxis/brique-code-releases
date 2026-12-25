@@ -48,6 +48,35 @@ test('written once, given to Claude Code with each project, taken back', async (
   assert.deepStrictEqual(fs.readdirSync(there).sort(), Object.keys(require('../src/main/guide').SKILLS).sort());
 });
 
+test('Antigravity gets a copy in its own folder, and keeps what is the person’s', () => {
+  const to = competences.agySkills();
+  assert.ok(to.startsWith(agents), 'never this PC’s own in a test');
+  const id = competences.save({ name: 'pour agy', description: 'x', text: 'Un.' });
+  put(path.join(to, 'a-moi', 'SKILL.md'), skill('a-moi'));
+  competences.forAgy({ installed: false });
+  assert.ok(!fs.existsSync(path.join(to, id)));
+  competences.forAgy({ installed: true });
+  competences.save({ id, name: 'x', description: 'x', text: 'Deux.' });
+  competences.forAgy({ installed: true });
+  assert.match(fs.readFileSync(path.join(to, id, 'SKILL.md'), 'utf8'), /Deux/);
+  fs.rmSync(path.join(agents, 'skills', id), { recursive: true });
+  put(path.join(agents, 'skills', 'a-moi', 'SKILL.md'), skill('a-moi', 'Autre'));
+  competences.forAgy({ installed: true });
+  assert.deepStrictEqual(fs.readdirSync(to), ['a-moi']);
+  assert.match(fs.readFileSync(path.join(to, 'a-moi', 'SKILL.md'), 'utf8'), /Quand il faut/);
+  fs.rmSync(path.join(agents, 'skills', 'a-moi'), { recursive: true });
+});
+
+test('what each AI says it sees', async () => {
+  const { check } = require('../src/main/skills-vus');
+  const id = competences.save({ name: 'dossier', description: 'x', text: 'Un.' });
+  put(path.join(agents, 'skills', id, 'SKILL.md'), skill('Son Nom'));
+  const sees = { claude: async (_dir, wanted) => wanted.filter((n) => n !== id), codex: async () => ['brique-ranger'], agy: async () => { throw new Error('cassé'); } };
+  const got = await check('.', { sees, installed: ['claude', 'codex', 'agy', 'gemini'].map((x) => ({ id: x, name: x })) });
+  assert.deepStrictEqual(got.map((a) => [a.id, a.manque.includes(id), a.manque.length > 3, a.erreur]), [['claude', false, false, undefined], ['codex', true, true, undefined], ['agy', false, false, 'cassé']]);
+  fs.rmSync(path.join(agents, 'skills', id), { recursive: true });
+});
+
 test('one that a single AI had is shared; a folder with several', () => {
   put(path.join(agents, 'claude', 'skills', 'mien', 'SKILL.md'), skill('mien'));
   put(path.join(agents, 'claude', 'skills', 'mien', 'scripts', 'a.py'), 'print(1)');

@@ -31,6 +31,13 @@ contextBridge.exposeInMainWorld('brique', {
     stop: () => call('essai:arreter'),
     onChanged: (fn) => on('essai:changed', fn),
   },
+  // « Avec ou sans Brique » (banc.js).
+  banc: {
+    state: () => call('banc:etat'),
+    start: (agentId) => call('banc:lancer', agentId),
+    stop: () => call('banc:arreter'),
+    onChanged: (fn) => on('banc:changed', fn),
+  },
   update: {
     state: () => call('update:state'),
     check: () => call('update:check'),
@@ -81,9 +88,10 @@ contextBridge.exposeInMainWorld('brique', {
     claudeSettings: (changes) => call('claude:settings', changes),
     costs: () => call('costs:summary'),
     limits: () => call('limites:info'),
-    // Éco / Normal / À fond (modes.js): of the next agents, or of one that runs.
-    nextMode: (mode) => call('modes:next', mode),
-    changeMode: (id, mode, opts) => call('modes:change', id, mode, opts),
+    // Its model and its effort (modeles.js): the list, then the choice, for the next conversations and for one that is open.
+    modeles: (agentId) => call('modeles:list', agentId),
+    choose: (agentId, reglage, opts) => call('modeles:choose', agentId, reglage, opts),
+    onModeles: (fn) => on('modeles:changed', fn),
     // Demander / Plan / Auto / Bypass (droits.js), the same way.
     nextDroits: (droits) => call('droits:next', droits),
     changeDroits: (id, droits) => call('droits:change', id, droits),
@@ -257,6 +265,7 @@ contextBridge.exposeInMainWorld('brique', {
   // « Skills »: written once for every AI and project (main: competences.js).
   skills: {
     page: () => call('skills:page'),
+    vus: () => call('skills:vus'),
     read: (id) => call('skills:read', id),
     save: (skill) => call('skills:save', skill),
     look: (address) => call('skills:look', address),

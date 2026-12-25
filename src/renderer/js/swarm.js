@@ -2,10 +2,11 @@
 import { h, icon, clear, toast, timeAgo, modal, whenIs } from './ui.js';
 import { state, subscribe, liveSessions, spare, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
 import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
-import { startFirstAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, preferredAgent, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
+import { startFirstAgent, stopAgent, restartAgent, askAgent, askAll, preferredAgent, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { copyText, toDecide } from './changes.js';
-import { modeMenu, droitsMenu } from './modes.js';
+import { droitsMenu } from './droits-ui.js';
+import { modeleMenu } from './modele-ui.js';
 import { paneMenu, showTokens } from './pane-menu.js';
 import { chatView, readable } from './chat.js';
 import { regardView } from './regard.js';
@@ -52,6 +53,7 @@ export function renderSwarm(root) {
   };
   // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
   target.addEventListener('change', () => {
+    modele.refresh();
     if (target.value === COMPARE) { input.focus(); return; }
     if (state.nouvelle) { input.focus(); return; }
     if (spare()) { startFirstAgent(target.value); return; }
@@ -66,10 +68,8 @@ export function renderSwarm(root) {
     onSend: (text) => submit(text),
     onEdit: (text) => { input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; saveDraft(); autosize(); input.focus(); },
   });
-  // The mode, beside the AI it is for: the one whose conversation is open, or the next one when none is.
-  const nextMode = modeMenu({ title: 'Éco : rapide et économe. Normal : le réglage conseillé. À fond : pour les problèmes durs, bien plus cher.', onPick: (value) => window.brique.agents.nextMode(value).catch((err) => toast(err.message, 'error')) });
-  window.brique.agents.nextMode().then((value) => { nextMode.value = value; }, () => {});
-  const modeSlot = h('span', { class: 'mode-slot' }, nextMode);
+  // The model and the effort, beside the AI they are for: the one that gets the request.
+  const modele = modeleMenu({ of: () => (state.sessions.has(target.value) ? { session: state.sessions.get(target.value) } : { agentId: [ALL, COMPARE].includes(target.value) ? null : target.value }) });
   // What it may do alone: at once for the conversation being read, else for the next one.
   let droitsOf = null;
   const droits = droitsMenu({ onPick: (value) => setDroits(droitsOf, value) });
@@ -80,7 +80,7 @@ export function renderSwarm(root) {
       if (id) await window.brique.agents.changeDroits(id, value); else { nextDroits = await window.brique.agents.nextDroits(value); droits.show(value); }
     } catch (err) { toast(err.message, 'error'); }
   }
-  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modeSlot, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
+  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
     onPlan: async () => { const s = state.sessions.get(droitsOf); if (!s) return; await setDroits(s.id, 'auto'); await askAgent('Fais ce plan.', { sessionId: s.id }); },
     onTerminal: () => setVue('terminal'),
@@ -263,10 +263,6 @@ export function renderSwarm(root) {
     // Helper started by the chief for a team request: its team name ("interface", "map"...).
     const teamEl = h('span', { class: 'team', title: 'Aide lancée par l’IA générale' });
     const copyEl = h('button', { class: 'copy', style: { display: 'none' }, onclick: () => seeCopy(session) });
-    const modeEl = modeMenu({
-      title: session.meta.agentId === 'gemini' ? 'Son mode se choisit au lancement' : 'Éco : rapide et économe. À fond : plus fort, plus cher. Il garde sa conversation.',
-      disabled: session.meta.agentId === 'gemini', hidden: session.meta.agentId === 'opencode', onPick: (mode) => changeMode(session.id, mode),
-    });
     const tokensEl = h('span', { class: 'tokens', style: { display: 'none' } });
     const menu = paneMenu(session, { newConversation, restart: restartAgent });
     const body = h('div', { class: 'pane-body' });
@@ -304,7 +300,6 @@ export function renderSwarm(root) {
         teamEl,
         copyEl,
         tokensEl,
-        modeEl,
         stateEl,
         otherSizeBtn,
         dots,
@@ -317,7 +312,7 @@ export function renderSwarm(root) {
     const offTrust = onTrustChange(session.id, (on) => { trustBar.style.display = on ? 'flex' : 'none'; });
     trustBar.style.display = hasTrustPrompt(session.id) ? 'flex' : 'none';
     touchable(el, session.id);
-    entry = { el, stateEl, roleEl, teamEl, copyEl, modeEl, tokensEl, body, exitBar, limitBar, mounted: false, offTrust, sizeBtn, prevBtn, nextBtn, dots, otherSizeBtn };
+    entry = { el, stateEl, roleEl, teamEl, copyEl, tokensEl, body, exitBar, limitBar, mounted: false, offTrust, sizeBtn, prevBtn, nextBtn, dots, otherSizeBtn };
     paneEls.set(session.id, entry);
     return entry;
   }
@@ -340,8 +335,6 @@ export function renderSwarm(root) {
     const reading = talking && readable(talking);
     chat.el.style.display = chatHead.style.display = reading ? '' : 'none';
     if (reading) renderHead(talking);
-    const mode = reading ? head.mode : n ? null : nextMode;
-    if (modeSlot.firstChild !== mode) modeSlot.replaceChildren(...(mode ? [mode] : []));
     // Terminals side by side: the one in use.
     const mine = n ? talking || sessions.find((s) => s.id === state.focusedId) || sessions[0] : null;
     droitsOf = mine && !mine.meta.prete ? mine.id : null;
@@ -365,7 +358,6 @@ export function renderSwarm(root) {
       entry.el.classList.toggle('focused', state.focusedId === s.id && n > 1);
       entry.exitBar.style.display = s.status === 'exited' ? 'flex' : 'none';
       renderLimit(s, entry.limitBar);
-      entry.modeEl.value = s.meta.mode || 'normal';
       entry.roleEl.style.display = s.meta.role === 'main' ? '' : 'none';
       entry.teamEl.textContent = s.meta.teamName ? `aide · ${s.meta.teamName}` : '';
       entry.teamEl.style.display = s.meta.teamName && s.meta.role !== 'main' ? '' : 'none';
@@ -387,7 +379,7 @@ export function renderSwarm(root) {
     renderTargets();
   }
 
-  // Above a conversation: which AI, its state, its mode, and what can be done with it.
+  // Above a conversation: which AI, its state, and what can be done with it.
   let head = null;
   function renderHead(s) {
     if (head?.id !== s.id) {
@@ -395,7 +387,6 @@ export function renderSwarm(root) {
       const menu = paneMenu(s, { newConversation, restart: restartAgent });
       head = {
         id: s.id, dot: h('span'), says: h('span', { class: 'muted' }), tokens: h('span', { class: 'tokens faint', style: { display: 'none' } }), copy: h('button', { class: 'copy', onclick: () => seeCopy(s) }), limit: h('div', { class: 'limit-bar chat-limit', style: { display: 'none' } }),
-        mode: modeMenu({ title: 'Éco : rapide et économe. À fond : plus fort, plus cher. Il garde sa conversation.', onPick: (mode) => changeMode(s.id, mode) }),
         again: h('button', { class: 'btn small', onclick: () => restartAgent(s.id) }, icon('restart'), 'Relancer'),
       };
       chatHead.style.setProperty('--agent', info.color);
@@ -405,7 +396,6 @@ export function renderSwarm(root) {
     const [dot, says] = statusOf(s);
     head.dot.className = `dot ${dot}`;
     head.says.textContent = says;
-    head.mode.value = s.meta.mode || 'normal';
     head.again.style.display = s.status === 'exited' ? '' : 'none';
     showTokens(head.tokens, s.meta.tokens);
     showCopy(head.copy, s);
@@ -449,6 +439,10 @@ export function renderSwarm(root) {
       target.replaceChildren(...options.map(([value, label]) => h('option', { value }, label)));
       target.value = previous;
     }
+    pickTarget(live, fresh);
+    modele.refresh();
+  }
+  function pickTarget(live, fresh) {
     if (target.value === COMPARE) return;
     if (fresh) { target.value = fresh.meta.agentId; return; }
     if (!live.length) { if (!target.value) target.value = preferredAgent() || ''; return; }
@@ -467,7 +461,7 @@ export function renderSwarm(root) {
   window.addEventListener('resize', onResize);
   const offSizes = onSizesChange(renderSizes);
   return () => {
-    off(); offSizes(); compared.dispose(); asked.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    off(); offSizes(); modele.dispose(); compared.dispose(); asked.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
     for (const entry of paneEls.values()) entry.offTrust();
   };
 }

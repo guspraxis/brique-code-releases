@@ -1,5 +1,6 @@
 // Codex by « codex app-server », the channel OpenAI gives to the programs that use Codex (its VS Code extension is one).
 const { Canal, dim, cut } = require('./canal');
+const { fromCodex } = require('./modeles');
 
 const NEW = { sandbox: 'workspace-write' };
 const text = (t) => [{ type: 'text', text: t, text_elements: [] }];
@@ -21,10 +22,9 @@ class CanalCodex extends Canal {
     this.send({ method: 'initialized' });
     const { account, requiresOpenaiAuth } = await this.call('account/read', {});
     if (!account && requiresOpenaiAuth) this.fail('Codex n’est pas connecté (not signed in). Va dans « Connexions ».');
-    const { resume, id, effort } = this.options;
+    const { resume, id } = this.options;
     let thread = resume ? id : null;
     if (resume && !id) thread = (await this.call('thread/list', { cwd: this.cwd, limit: 1 }).catch(() => null))?.data?.[0]?.id;
-    this.effort = effort;
     if (thread) {
       try {
         const got = await this.openThread('thread/resume', { threadId: thread, excludeTurns: true });
@@ -38,13 +38,39 @@ class CanalCodex extends Canal {
 
   // Every command comes to Brique, which says yes alone inside the project (accord.js); the sandbox stays on.
   settings() { return { ...NEW, cwd: this.cwd, approvalPolicy: 'untrusted' }; }
-  begin({ thread, model }) {
+  // The account's own choice is asked once: needed to come back to it.
+  account() {
+    this.compte ||= Promise.all([this.call('model/list', {}), this.call('config/read', { includeLayers: false }).catch(() => null)]).then(([models, read]) => {
+      const got = fromCodex(models.data, read?.config);
+      this.say('modeles', got);
+      const usual = got.modeles.find((m) => m.defaut) || got.modeles[0];
+      return { list: got.modeles, modele: got.compte.modele || usual?.id, effort: got.compte.effort };
+    }).catch(() => { this.compte = null; return null; });
+    return this.compte;
+  }
+
+  regle() { this.setting = this.setAsks(); return this.setting; }
+  async setAsks() {
+    const { modele, effort } = this.options.reglage || {};
+    const mine = await this.account();
+    if (!mine) { this.asks = { ...(modele && { model: modele }), ...(effort && { effort }) }; return; }
+    const model = modele || mine.modele;
+    this.asks = { model, effort: effort || mine.effort || mine.list.find((m) => m.id === model)?.effort || undefined };
+    this.say('modele', { modele: model, effort: this.asks.effort || null });
+  }
+
+  begin({ thread, model, reasoningEffort = null }) {
     this.thread = thread.id;
     this.turn = null;
     this.changes = new Map();
     this.say('conversation', thread.id);
     if (!this.model && model) this.print(dim(`Codex, ${model}\n`));
     this.model = model;
+    this.asks = {};
+    this.say('modele', { modele: model || null, effort: reasoningEffort });
+    // A conversation goes on with the last choice made in it, unless told.
+    const { modele, effort } = this.options.reglage || {};
+    this.setting = modele || effort || this.options.resume ? this.regle() : this.account();
   }
 
   // Codex only shows the names of the skills: Brique gives what they are for too, when its version can.
@@ -67,7 +93,8 @@ class CanalCodex extends Canal {
     if (/^\/\w+$/.test(said)) { this.print(dim(`${HELP}\n`)); this.prompt(); return; }
     if (await this.glisse(said)) return;
     this.working(true);
-    await this.call('turn/start', { threadId: this.thread, input: text(said), ...(this.effort ? { effort: this.effort } : {}) });
+    await this.setting;
+    await this.call('turn/start', { threadId: this.thread, input: text(said), ...this.asks });
   }
 
   // Told while it works, never as a new request. False: it has just ended.

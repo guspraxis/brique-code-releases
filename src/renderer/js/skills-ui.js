@@ -9,6 +9,16 @@ const REPOS = [
   ['Matt Pocock', 'https://github.com/mattpocock/skills', 'Bien coder, étape par étape'],
   ['Superpowers', 'https://github.com/obra/superpowers', 'Une méthode très complète, plutôt lourde'],
 ];
+// One click each: { id of the skill once added, name, what for, its address }.
+const IDEAS = [
+  { id: 'docx', name: 'Word', description: 'Lire, écrire et corriger des documents Word.', url: 'https://github.com/anthropics/skills/tree/main/skills/docx' },
+  { id: 'xlsx', name: 'Excel', description: 'Lire des tableaux, en créer avec leurs formules.', url: 'https://github.com/anthropics/skills/tree/main/skills/xlsx' },
+  { id: 'pdf', name: 'PDF', description: 'Lire, remplir, découper et créer des PDF.', url: 'https://github.com/anthropics/skills/tree/main/skills/pdf' },
+  { id: 'pptx', name: 'PowerPoint', description: 'Créer et modifier des présentations.', url: 'https://github.com/anthropics/skills/tree/main/skills/pptx' },
+  { id: 'vercel-react-best-practices', name: 'React rapide', description: 'Les bonnes pratiques de Vercel pour un site React ou Next.js.', url: 'https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices' },
+  { id: 'vercel-react-native-skills', name: 'Appli de téléphone', description: 'Les bonnes pratiques de Vercel pour React Native et Expo.', url: 'https://github.com/vercel-labs/agent-skills/tree/main/skills/react-native-skills' },
+  { id: 'tdd', name: 'Tests d’abord', description: 'Écrire le test avant le code, par Matt Pocock.', url: 'https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd' },
+];
 const LATER = 'Les IA déjà ouvertes le verront après « Relancer ».';
 
 export function renderSkills(root) {
@@ -16,6 +26,9 @@ export function renderSkills(root) {
   const given = h('div', { class: 'accounts skills-given' });
   const others = h('div', { class: 'accounts skills-others' });
   const othersHead = h('div', { class: 'view-head', style: { marginTop: '28px' } }, h('div', {}, h('h2', {}, 'Une seule IA les a'), h('p', {}, 'Déjà sur ton PC. Partage-les pour que toutes tes IA s’en servent.')));
+  const ideas = h('div', { class: 'accounts skills-ideas' });
+  const seen = h('div', { class: 'skills-seen' });
+  const verify = h('button', { class: 'btn skill-verify', onclick: seeAll }, icon('check'), 'Vérifier sur mes IA');
   const rules = h('div', { class: 'memory-rules' });
   const add = h('input', { class: 'input memory-add', maxlength: '300', placeholder: 'Exemple : réponds court, jamais de tableau' });
 
@@ -23,6 +36,8 @@ export function renderSkills(root) {
     mine.replaceChildren(...(page.skills.length ? page.skills.map((s) => row(s, h('button', { class: 'btn small', onclick: () => edit(s.id) }, 'Ouvrir'), h('button', { class: 'icon-btn', title: 'Enlever', onclick: () => remove(s) }, icon('trash'))))
       : [h('p', { class: 'muted' }, 'Aucun skill à toi pour l’instant.')]));
     given.replaceChildren(...page.brique.map((s) => row(s, h('button', { class: 'btn small', onclick: () => modal({ title: s.name, body: h('pre', { class: 'skill-read' }, s.text) }) }, 'Lire'))));
+    const has = new Set(page.skills.map((s) => s.id));
+    ideas.replaceChildren(...IDEAS.filter((s) => !has.has(s.id)).map((s) => row(s, h('button', { class: 'btn small', onclick: (e) => addIdea(s, e.currentTarget) }, 'Ajouter'))));
     others.replaceChildren(...page.ailleurs.map((s) => row({ ...s, name: `${s.name} (${s.from})` }, h('button', { class: 'btn small', onclick: () => run(api.share(s.id), `« ${s.name} » est pour toutes tes IA. ${LATER}`) }, 'Partager'))));
     others.hidden = othersHead.hidden = !page.ailleurs.length;
     rules.replaceChildren(...(page.regles.length ? page.regles.map((r) => h('div', { class: 'row memory-rule' }, h('span', { class: 'memory-text' }, r), h('button', { class: 'icon-btn', title: 'Enlever cette règle', onclick: () => run(api.unrule(r)) }, '×')))
@@ -30,6 +45,26 @@ export function renderSkills(root) {
   }
   const row = (s, ...acts) => h('div', { class: 'account', 'data-id': s.id }, h('div', { class: 'meta' }, h('b', {}, s.name), h('span', { class: 'skill-about', title: s.description }, s.description)), h('div', { class: 'spacer' }), ...acts);
   const run = (promise, said = null) => promise.then((page) => { draw(page); if (said) toast(said, 'ok', 6000); return page; }, (err) => { toast(err.message, 'error', 8000); return null; });
+
+  async function addIdea(s, button) {
+    button.disabled = true;
+    button.textContent = 'Ajoute…';
+    try {
+      const [found] = await api.look(s.url);
+      await run(api.take(s.url, [found.at]), `« ${s.name} » est pour toutes tes IA. ${LATER}`);
+    } catch (err) { toast(err.message, 'error', 8000); } finally { button.disabled = false; button.textContent = 'Ajouter'; }
+  }
+
+  // Asked to each program itself: does it see them all?
+  async function seeAll() {
+    verify.disabled = true;
+    seen.replaceChildren(h('p', { class: 'faint' }, 'Demande à chaque IA ce qu’elle voit…'));
+    try {
+      const all = await api.vus();
+      seen.replaceChildren(...(all.length ? all.map((a) => h('div', { class: 'skill-seen', 'data-id': a.id }, h('span', { class: `dot ${a.manque.length ? 'red' : a.erreur || a.fichiers ? '' : 'green'}` }), h('b', {}, a.name), h('span', {},
+        a.erreur ? `N’a pas répondu (${a.erreur}).` : a.manque.length ? `Ne voit pas : ${a.manque.join(', ')}.` : a.fichiers ? `Les ${a.vus.length} skills sont dans son dossier (elle n’a pas de commande pour le confirmer).` : `Voit les ${a.vus.length} skills.`))) : [h('p', { class: 'faint' }, 'Aucune IA installée.')]));
+    } catch (err) { seen.replaceChildren(); toast(err.message, 'error'); } finally { verify.disabled = false; }
+  }
 
   function remove(s) {
     const m = modal({
@@ -90,9 +125,10 @@ export function renderSkills(root) {
   clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap', style: { maxWidth: '820px' } },
     h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, 'Skills'), h('p', {}, 'Des façons de faire, écrites une fois. Toutes tes IA les ont, dans tous tes projets, et s’en servent quand il faut.'))),
     h('div', { class: 'row skill-new' }, h('button', { class: 'btn primary skill-write', onclick: () => edit() }, icon('plus'), 'Écrire un skill'), h('button', { class: 'btn skill-github', onclick: github }, icon('download'), 'Prendre sur GitHub'),
-      h('button', { class: 'btn skill-folder', onclick: () => run(api.folder()).then((p) => p?.done?.length && toast(`Ajouté. ${LATER}`, 'ok', 6000)) }, icon('folder'), 'Depuis un dossier')),
-    mine, othersHead, others,
-    h('div', { class: 'view-head', style: { marginTop: '28px' } }, h('div', {}, h('h2', {}, 'Donnés par Brique'), h('p', {}, 'Tes IA les lisent toutes seules, seulement quand il faut. Rien à faire.'))), given,
+      h('button', { class: 'btn skill-folder', onclick: () => run(api.folder()).then((p) => p?.done?.length && toast(`Ajouté. ${LATER}`, 'ok', 6000)) }, icon('folder'), 'Depuis un dossier'), verify), seen,
+    h('div', { class: 'view-head' }, h('div', {}, h('h2', {}, 'À toi'))), mine, othersHead, others,
+    h('div', { class: 'view-head', style: { marginTop: '28px' } }, h('div', {}, h('h2', {}, 'De base'), h('p', {}, 'Tes IA les lisent toutes seules, seulement quand il faut. Rien à faire.'))), given,
+    h('div', { class: 'view-head', style: { marginTop: '28px' } }, h('div', {}, h('h2', {}, 'À ajouter'), h('p', {}, 'Des skills connus, pris sur GitHub chez ceux qui les font. Un clic, et toutes tes IA les ont.'))), ideas,
     h('div', { class: 'view-head', style: { marginTop: '28px' } }, h('div', {}, h('h2', {}, 'Tes règles partout'), h('p', {}, 'Suivies par toutes tes IA, dans tous tes projets. Celles d’un seul projet sont dans sa « Mémoire ».'))),
     rules, h('div', { class: 'row' }, add, h('button', { class: 'btn memory-save', onclick: addRule }, icon('plus'), 'Ajouter')))));
   api.page().then(draw, (err) => toast(err.message, 'error'));

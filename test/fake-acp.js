@@ -5,6 +5,8 @@ const send = (m) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...
 let sessionId = null;
 let n = 0;
 let stop = null;
+const set = { model: 'usuel', effort: 'low' };
+const options = () => [{ id: 'm', category: 'model', currentValue: set.model, options: [{ value: 'usuel', name: 'Usuel' }, { value: 'fort', name: 'Fort' }] }, { id: 'e', category: 'thought_level', currentValue: set.effort, options: [{ value: 'low' }, { value: 'high' }] }];
 const waiting = new Map();
 const tell = (update) => send({ method: 'session/update', params: { sessionId, update } });
 const write = (text) => { const messageId = `m${++n}`; for (const t of text.match(/.{1,5}/gs)) tell({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: t } }); };
@@ -37,6 +39,7 @@ async function work(text) {
   }
   if (/CHOIX/.test(text)) write(`choisi ${await permission({ toolCallId: 'q1', title: 'Quelle couleur ?' }, [{ optionId: 'r', kind: 'allow_once', name: 'Rouge' }, { optionId: 'v', kind: 'allow_once', name: 'Vert' }])}`);
   if (/FORMULAIRE/.test(text)) write(JSON.stringify(await ask('elicitation/create', { mode: 'form', message: 'Combien ?', requestedSchema: { type: 'object', properties: { n: { type: 'integer' } } } })));
+  if (/MODELE/.test(text)) write(`${set.model}/${set.effort} `);
   write(`Reçu : ${text}`);
   return 'end_turn';
 }
@@ -47,7 +50,8 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const reply = (r) => send({ id, result: r });
   const no = (code, message) => send({ id, error: { code, message } });
   if (method === 'initialize') reply({ protocolVersion: 1, agentInfo: { name: 'Essai', version: '1' }, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } });
-  else if (method === 'session/new') { if (process.env.DECONNECTE) no(-32000, 'Authentication required'); else { sessionId = `ses_essai${++n}`; reply({ sessionId, modes: { currentModeId: 'auto', availableModes: [{ id: 'auto' }, { id: 'default' }] } }); } } else if (method === 'session/set_mode') { reply({}); write(`mode ${params.modeId}`); } else if (method === 'session/list') reply({ sessions: [{ sessionId: 'ses_dernier', cwd: params.cwd }] });
+  else if (method === 'session/new') { if (process.env.DECONNECTE) no(-32000, 'Authentication required'); else { sessionId = `ses_essai${++n}`; reply({ sessionId, modes: { currentModeId: 'auto', availableModes: [{ id: 'auto' }, { id: 'default' }] }, configOptions: options() }); } } else if (method === 'session/set_mode') { reply({}); write(`mode ${params.modeId}`); } else if (method === 'session/list') reply({ sessions: [{ sessionId: 'ses_dernier', cwd: params.cwd }] });
+  else if (method === 'session/set_config_option') { set[params.configId === 'm' ? 'model' : 'effort'] = params.value; reply({ configOptions: options() }); }
   else if (method === 'session/load') {
     if (params.sessionId === 'perdu') { no(-32002, 'not found'); return; }
     sessionId = params.sessionId;

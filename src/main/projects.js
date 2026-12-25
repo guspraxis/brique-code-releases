@@ -235,6 +235,7 @@ const costsDir = (project) => (project.linked ? projectsRoot() : path.dirname(pr
 // Writes the files the agents read on start. Safe to call on every open.
 function writeAgentFiles(project, home = os.homedir()) {
   const dir = project.dir;
+  if (project.nu) { writeBareFiles(dir, home); return; }
   // A shared project not looked at yet: the guide asks the agent to say first what it is about to do.
   const askFirst = untrustedImport(project);
   const guide = agentGuide({ ...project, askFirst, commands: projectCommands(dir) });
@@ -247,7 +248,9 @@ function writeAgentFiles(project, home = os.homedir()) {
     writeOwnFiles(dir, made);
     ownFilesWritten.add(dir);
   }
-  require('./competences').forClaude(dir);
+  const competences = require('./competences');
+  competences.forClaude(dir);
+  competences.forAgy();
   // The chief drops its team requests here (team.js).
   for (const folder of ['demandes', 'rapports']) fs.mkdirSync(path.join(dir, 'equipe', folder), { recursive: true });
   memoire.moveOld(dir, project.linked ? made : null);
@@ -284,6 +287,9 @@ function writeAgentFiles(project, home = os.homedir()) {
     enableArtifact: false,
     disableBundledSkills: true,
     autoMemoryEnabled: false,
+    // Each is one more request with the whole conversation, for a text Brique does not show.
+    promptSuggestionEnabled: false,
+    awaySummaryEnabled: false,
     hooks: hooks(hookFile),
     statusLine: { type: 'command', command: hookCommand(hookFile, 'status'), padding: 0 },
     // Every action re-sends the whole conversation: it is summarized early, and long outputs are cut.
@@ -311,6 +317,14 @@ function writeAgentFiles(project, home = os.homedir()) {
     instructions: [linked.RULES],
     mcp: { Brique: { type: 'local', command: [brique.command, ...brique.args], enabled: true, environment: brique.env } },
   }, null, 2));
+}
+
+// The AI alone (banc.js): only what tells its state and asks the person, and the sign-in of Gemini.
+function writeBareFiles(dir, home) {
+  const claude = { permissions: { allow: ['Bash', 'PowerShell', 'WebFetch', 'WebSearch'] }, claudeMdExcludes: claudeMdExcludes(dir, home), hooks: liveHooks() };
+  delete claude.hooks.PostToolUse;
+  writeIfChanged(path.join(dir, ...CLAUDE_FLAGS_FILE.split('/')), JSON.stringify(claude, null, 2));
+  writeIfChanged(path.join(dir, '.brique', 'gemini.json'), JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }));
 }
 
 // Forward slashes and quotes work in both shells Claude Code may use on Windows (Git Bash, cmd).
@@ -354,7 +368,7 @@ function taken(root, id) {
   return fs.existsSync(path.join(root, id)) || Boolean(linked.folderOf(root, id)) || require('./delete-game').removedIds(root).includes(id);
 }
 
-function create({ name, description = '', essai = false }, root = projectsRoot()) {
+function create({ name, description = '', essai = false, nu = false }, root = projectsRoot()) {
   const clean = String(name || '').trim().slice(0, 60);
   if (!clean) throw new Error('Donne un nom à ton projet.');
   fs.mkdirSync(root, { recursive: true });
@@ -365,7 +379,7 @@ function create({ name, description = '', essai = false }, root = projectsRoot()
   fs.mkdirSync(dir);
   const meta = {
     name: clean, description: String(description).trim(), createdAt: Date.now(), openedAt: Date.now(), agents: [],
-    ...(essai ? { essai: true } : {}),
+    ...(essai ? { essai: true } : {}), ...(nu ? { nu: true } : {}),
   };
   writeMeta(dir, meta);
   // A shared game once here under that name, its folder removed by hand: this new one is the person's own.

@@ -1,5 +1,5 @@
 // « Skills »: ways of doing something, written once for every AI and every project. They are in ~/.agents/skills, which
-// Codex, Antigravity, Gemini and OpenCode read by themselves; Claude Code gets a copy with the project (forClaude).
+// Codex, Gemini and OpenCode read by themselves; Claude Code gets a copy with the project, Antigravity one in its own folder.
 // Also the person's rules for all their projects (souvenirs.js gives them to the AIs).
 const fs = require('fs');
 const os = require('os');
@@ -198,25 +198,32 @@ async function remove(id, trash) {
   await trash(path.join(root(), id));
 }
 
-// Claude Code's copy, in the plugin Brique gives it with the project (projects.js). Only what changed is written.
-function forClaude(dir) {
-  const to = path.join(dir, '.brique', 'claude', 'skills');
+// The copies of the AIs that do not look in ~/.agents/skills. Only what changed is written, and what is not a copy of
+// Brique's stays as it is.
+const MARK = '.brique-copie';
+function copies(to) {
   const wanted = list().map((s) => s.id);
   let there = [];
-  try { there = fs.readdirSync(to).filter((n) => !OURS.test(n)); } catch { /* none yet */ }
+  try { there = fs.readdirSync(to).filter((n) => fs.existsSync(path.join(to, n, MARK))); } catch { /* none yet */ }
   for (const id of there) if (!wanted.includes(id)) fs.rmSync(path.join(to, id), { recursive: true, force: true });
   for (const id of wanted) {
     try {
       const from = path.join(root(), id);
       const mark = JSON.stringify(filesOf(from));
-      const seen = path.join(to, id, '.brique-copie');
-      if (readText(seen) === mark) continue;
+      const seen = path.join(to, id, MARK);
+      if (readText(seen) === mark || (fs.existsSync(path.join(to, id)) && !there.includes(id))) continue;
       fs.rmSync(path.join(to, id), { recursive: true, force: true });
       copy(from, path.join(to, id));
       fs.writeFileSync(seen, mark);
     } catch { /* too big, or being changed: next time */ }
   }
 }
+
+// In the plugin Brique gives it with the project (projects.js).
+const forClaude = (dir) => copies(path.join(dir, '.brique', 'claude', 'skills'));
+// Its folder for every project: https://antigravity.google/docs/customization-discovery/
+const agySkills = () => (process.env.BRIQUE_AGENTS ? path.join(AGENTS(), 'antigravity') : path.join(os.homedir(), '.gemini', 'config', 'skills'));
+function forAgy({ installed = require('./agents').catalog().some((a) => a.id === 'agy' && a.installed) } = {}) { if (installed) copies(agySkills()); }
 
 // ---- Rules for every project ----
 function setRules(rules) {
@@ -233,4 +240,4 @@ const ours = () => Object.entries(require('./guide').SKILLS).map(([id, raw]) => 
 
 const page = () => ({ skills: list(), brique: ours(), ailleurs: elsewhere().map(({ dir, ...s }) => s), regles: personal() });
 
-module.exports = { page, list, elsewhere, read, save, fromFolder, share, look, take, remove, forClaude, addRule, dropRule, parse, place, root };
+module.exports = { page, list, elsewhere, read, save, fromFolder, share, look, take, remove, forClaude, forAgy, agySkills, addRule, dropRule, parse, place, root };

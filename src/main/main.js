@@ -19,6 +19,7 @@ const { Versions } = require('./versions');
 const { Espaces, placeOf } = require('./espaces');
 const { Assemblage } = require('./assemblage');
 const { Limites } = require('./limites');
+const { Modeles } = require('./modeles');
 const { Taches } = require('./taches');
 const { Comparer } = require('./comparer');
 const { Services } = require('./services');
@@ -342,6 +343,7 @@ app.whenReady().then(() => {
   terminals = new Terminals();
   terminals.away = () => !process.env.BRIQUE_SCREENSHOT && !remote?.streams.size && (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized());
   ctx.lastRequest = new Map(); // terminal id -> the last request typed there
+  ctx.modeles = new Modeles({ file: path.join(app.getPath('userData'), 'modeles.json'), changed: (agentId) => send('modeles:changed', agentId), env: (agentId) => require('./ipc/terminals').keysFor(ctx, agentId), ...(process.env.BRIQUE_FAKE_AGENT ? { ask: process.env.BRIQUE_FAKE_MODELES ? require(process.env.BRIQUE_FAKE_MODELES) : {} } : {}) });
   ctx.limites = new Limites(ctx, { onLimit: atLimit });
   ctx.limites.start();
   ctx.taches = new Taches(ctx);
@@ -368,6 +370,7 @@ app.whenReady().then(() => {
       const s = terminals.sessions.get(id);
       const project = s && projects.get(s.meta.projectId);
       if (!project) return null;
+      if (project.nu) { const no = mode === 'agent' && freeOutput(body, { env: s.env, dir: project.dir, own: project.dir }); return no ? JSON.parse(no) : null; }
       const said = answer(mode, body, { dir: project.dir, env: { ...s.env, BRIQUE_COUTS: projects.costsDir(project), CLAUDE_PROJECT_DIR: placeOf(project, s.meta) } });
       return said ? JSON.parse(said) : null;
     },
@@ -385,6 +388,8 @@ app.whenReady().then(() => {
   terminals.on('answered', ({ id }) => ctx.direct.drop(id));
   terminals.question = (id, question, done) => ctx.direct.ask(id, question, done);
   terminals.on('terminal', ({ id }) => { const meta = terminals.snapshot(id, { buffer: false })?.meta; if (meta) send('term:meta', { id, meta }); });
+  terminals.on('modele', ({ id, meta }) => send('term:meta', { id, meta }));
+  terminals.on('modeles', ({ meta, liste }) => ctx.modeles.told(meta.agentId, liste));
   terminals.on('conversation', ({ id, conversation }) => {
     const meta = terminals.snapshot(id, { buffer: false })?.meta;
     if (meta?.slot) agentRecords.patch(projects, meta.projectId, meta.slot, { sessionId: conversation });

@@ -84,9 +84,6 @@ kbd { padding: 1px 6px; border: 1px solid var(--border-2); border-radius: 4px; c
 .input::placeholder, textarea::placeholder { color: var(--faint); }
 .textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
 .label { display: block; margin: 0 0 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
-.mode-menu { width: auto; height: 28px; padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: 13px; }
-.mode-menu:hover { background: var(--panel-2); color: var(--text); }
-.mode-menu option { background: var(--panel); color: var(--text); }
 .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .switch input { margin-top: 3px; }
 .switch small { display: block; color: var(--muted); }
@@ -190,6 +187,13 @@ input[type=checkbox] { accent-color: var(--accent); }
 .pick-menu b { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-menu small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.35; white-space: normal; }
 .pick-menu svg { flex: none; }
+.modele-menu .pick-menu { width: 300px; }
+.modele-menu h4 { margin: 6px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.modele-menu .input { margin: 0 5px 5px; width: calc(100% - 10px); height: 30px; }
+.modele-menu p { margin: 6px 10px 5px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.efforts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 4px; }
+.pick-menu .efforts button { width: auto; min-height: 28px; padding: 3px 10px; border: 1px solid var(--border-2); color: var(--muted); font-size: 12.5px; }
+.pick-menu .efforts button.on { border-color: var(--text); background: var(--panel-3); color: var(--text); }
 .pick-menu hr { margin: 5px 0; border: 0; border-top: 1px solid var(--border-2); }
 .pane-menu .tokens-line { margin: 4px 0 0; padding: 8px 10px 5px; border-top: 1px solid var(--border-2); color: var(--muted); font-size: 12px; }
 .term-menu button { justify-content: space-between; }

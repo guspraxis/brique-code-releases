@@ -441,4 +441,4 @@ class TaskLog extends EventEmitter {
   }
 }
 
-module.exports = { TaskLog, claudeUsage, codexUsage, claudeFolder, taskId, sessionNote, forgetSession };
+module.exports = { TaskLog, claudeUsage, codexUsage, firstLine, claudeFolder, taskId, sessionNote, forgetSession };

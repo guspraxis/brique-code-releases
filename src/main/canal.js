@@ -21,7 +21,7 @@ class Canal {
   // command: { file, args, env, canal: { args, … } }. rules(action): { ok }, { refuse: why } or { ask: why } (accord.js).
   constructor({ command, cwd, env, name = 'IA', terminal, rules = () => ({ ask: '' }), start = spawn }) {
     Object.assign(this, { command, cwd, env, name, terminal, rules, start, options: command.canal });
-    this.on = { data: [], exit: [], etat: [], texte: [], conversation: [], demande: [], pas: [], terminal: [] };
+    this.on = { data: [], exit: [], etat: [], texte: [], conversation: [], demande: [], pas: [], terminal: [], modele: [], modeles: [] };
     this.calls = new Map(); // what Brique asked the program: id -> { resolve, reject }
     this.questions = [];
     this.waiting = []; // requests typed before it is ready
@@ -43,6 +43,7 @@ class Canal {
   onExit(cb) { this.on.exit.push(cb); }
   // 'etat': it started or stopped working. 'texte' ({ message_id, delta }): what it writes. 'conversation' (id).
   // 'pas' (files it changed): an action is over, the moment to tell it something (glisse). 'terminal': the real one took over.
+  // 'modele' ({ modele, effort }): what it works with now. 'modeles': those it can take (modeles.js).
   // 'demande' (question, done): a question for the person; gives back what to call if it no longer waits.
   ecoute(what, cb) { this.on[what].push(cb); }
   say(what, ...args) {
@@ -196,6 +197,14 @@ class Canal {
       this.calls.delete(m.id);
       if (m.error) call?.reject(Object.assign(new Error(m.error.message || 'erreur'), { code: m.error.code, data: m.error.data })); else call?.resolve(m.result);
     }
+  }
+
+  // Another model or effort, from the next request on. False: the real terminal has its place, it must start again.
+  regler(reglage) {
+    this.options = { ...this.options, reglage };
+    if (this.inner) return false;
+    if (this.ready) this.regle().catch((err) => log.warn('canal', { ia: this.name, message: `modèle : ${cut(err.message, 200)}` }));
+    return true;
   }
 
   changed() { this.say('etat'); }

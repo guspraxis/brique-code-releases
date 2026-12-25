@@ -8,9 +8,8 @@ const projects = require('./projects');
 const prereqs = require('./prereqs');
 const log = require('./log');
 const { placeOf } = require('./espaces');
-const { claudeConversations } = require('./delete-game');
 const { READS } = require('./ipc/fil');
-const { startAgent, closeAgent } = require('./ipc/terminals');
+const { Pilote } = require('./pilote');
 
 const FILE = 'essai.txt';
 const ASK = `Crée le fichier ${FILE} avec juste le mot BRIQUE dedans, puis réponds FINI. Rien d’autre.`;
@@ -48,6 +47,12 @@ function shape(root, since) {
     try { fields.add(keys(JSON.parse(row), 2)); } catch { /* half a line */ }
   }
   return { file: path.relative(root, full).split(path.sep).map((p) => (/[0-9a-f]{8}-|^\d+$/i.test(p) ? '<id>' : p)).join('/'), fields: [...fields].slice(0, 25) };
+}
+
+// Brique's own small project, never shown with the others.
+function ownProject() {
+  const known = projects.get('essai-de-brique');
+  return known?.essai ? known : projects.create({ name: 'Essai de Brique', description: 'Un essai de Brique : fais seulement ce qui est demandé.', essai: true });
 }
 
 class Essai {
@@ -101,7 +106,7 @@ class Essai {
 
   stop() {
     this.stopped = true;
-    if (this.term) closeAgent(this.ctx, this.term);
+    if (this.pilote) { this.pilote.stopped = true; this.pilote.close(); }
     return true;
   }
 
@@ -122,12 +127,6 @@ class Essai {
     } catch (err) { return this.say(line, 'bad', err.message); }
   }
 
-  // Brique's own small project, never shown with the others.
-  project() {
-    const known = projects.get('essai-de-brique');
-    return known?.essai ? known : projects.create({ name: 'Essai de Brique', description: 'Un essai de Brique : fais seulement ce qui est demandé.', essai: true });
-  }
-
   async agent(a, line) {
     this.say(line, 'cours', 'Vérifie la connexion…');
     const login = await agents.loginInfo(a.id, { fresh: true }).catch(() => null);
@@ -135,56 +134,26 @@ class Essai {
     this.say(line, login?.ok ? 'ok' : 'warn', login?.ok ? `Connecté${login.compte ? ` : ${login.compte}` : ''}.` : 'Connexion pas vérifiable d’avance.');
     if (this.stopped) return;
 
-    const project = this.project();
+    const project = ownProject();
     this.say(line, 'cours', 'Démarre…');
-    let at = Date.now();
-    const { id } = await startAgent(this.ctx, { projectId: project.id, agentId: a.id, mode: 'eco', droits: 'auto' });
-    this.term = id;
-    const file = path.join(placeOf(project, this.ctx.terminals.snapshot(id, { buffer: false }).meta), FILE);
-    fs.rmSync(file, { force: true });
-    const now = () => this.ctx.terminals.list().find((s) => s.id === id);
-    const screen = () => ({ screen: log.mask(this.ctx.terminals.screen(id)).split('\n').map((l) => l.trimEnd()).filter((l) => l.trim()).slice(-14).join('\n') });
-    const until = async (ms, fn) => {
-      for (const end = Date.now() + ms; Date.now() < end && !this.stopped;) {
-        const s = now();
-        if (!s || s.status === 'exited') return 'arret';
-        const done = fn(s);
-        if (done) return done;
-        await sleep(250);
-      }
-      return this.stopped ? 'stop' : 'long';
-    };
+    const pilote = this.pilote = new Pilote(this.ctx, project);
+    const screen = () => ({ screen: pilote.screen() });
     const failed = (how, text) => { if (how !== 'stop') this.say(line, 'bad', how === 'arret' ? 'Son programme s’est arrêté tout seul.' : text, screen()); };
     try {
-      let trusted = false;
-      let how = await until(this.startMs, (s) => {
-        // The folder is Brique's own: its question is answered as « Oui, je fais confiance » does.
-        if (s.trust && !trusted) {
-          trusted = true;
-          const key = { claude: '\x1b[B', agy: '' }[a.id] ?? '1';
-          if (key) this.ctx.terminals.write(id, key);
-          setTimeout(() => this.ctx.terminals.write(id, '\r'), 250);
-        }
-        return s.status === 'ready' && 'ok';
-      });
-      if (how !== 'ok') { failed(how, `Pas prêt après ${seconds(this.startMs)}.`); return; }
-      this.say(line, 'ok', `Démarre en ${seconds(Date.now() - at)}${now()?.canal ? ', par son canal officiel' : ''}.`);
+      const started = await pilote.start(a.id, { reglage: { effort: 'low' }, ms: this.startMs });
+      const { id } = pilote;
+      if (started.how !== 'ok') { failed(started.how, `Pas prêt après ${seconds(this.startMs)}.`); return; }
+      this.say(line, 'ok', `Démarre en ${seconds(started.ms)}${pilote.now()?.canal ? ', par son canal officiel' : ''}.`);
 
       this.say(line, 'cours', 'Écrit un fichier…');
-      at = Date.now();
-      this.ctx.delivery.push(id, ASK);
+      const file = path.join(placeOf(project, pilote.now().meta), FILE);
+      fs.rmSync(file, { force: true });
+      const at = Date.now();
+      const { how, ms } = await pilote.ask(ASK, { ms: this.workMs, quick: true });
       const written = () => { try { return /BRIQUE/i.test(fs.readFileSync(file, 'utf8')); } catch { return false; } };
-      let worked = false;
-      let asking = 0;
-      how = await until(this.workMs, (s) => {
-        worked ||= s.status === 'busy';
-        asking = s.asking ? asking + 1 : 0;
-        if (asking > 12) return 'demande';
-        return worked && s.status === 'ready' && (written() ? 'ok' : 'rien');
-      });
       if (how === 'demande') this.say(line, 'warn', 'Demande une autorisation pour écrire dans le projet.', screen());
-      else if (how !== 'ok') { failed(how, how === 'rien' ? 'A répondu, mais n’a pas écrit le fichier.' : `Pas fini après ${seconds(this.workMs)}.`); return; }
-      else this.say(line, 'ok', `Répond et écrit un fichier en ${seconds(Date.now() - at)}.`);
+      else if (how !== 'ok' || !written()) { failed(how, how === 'ok' ? 'A répondu, mais n’a pas écrit le fichier.' : `Pas fini après ${seconds(this.workMs)}.`); return; }
+      else this.say(line, 'ok', `Répond et écrit un fichier en ${seconds(ms)}.`);
 
       if (READS.includes(a.id)) {
         let seen = false;
@@ -199,13 +168,11 @@ class Essai {
         this.say(line, 'ok', s ? 'Ses conversations sont lisibles : « Copier le résultat » dit comment elles sont rangées, sans leur contenu.' : 'Ses conversations ne sont pas dans un fichier lisible : elle garde son terminal.', s ? { shape: [s.file, ...s.fields].join('\n') } : {});
       }
     } finally {
-      if (now()) await closeAgent(this.ctx, id);
-      // Not one more conversation in the Claude app.
-      const said = a.id === 'claude' && !process.env.BRIQUE_FAKE_AGENT && claudeConversations(project.dir);
-      if (said) try { fs.rmSync(said, { recursive: true, force: true }); } catch { /* next time */ }
-      this.term = null;
+      await pilote.close();
+      await pilote.forget();
+      this.pilote = null;
     }
   }
 }
 
-module.exports = { Essai, shape };
+module.exports = { Essai, shape, ownProject };

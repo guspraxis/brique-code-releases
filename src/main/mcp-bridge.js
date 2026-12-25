@@ -370,6 +370,7 @@ class McpBridge {
   // --- presenter: show the person what was made, wait for Accepter / Refaire / Choisir (asks.js) ---
   async presenter(project, args = {}, agent = null, agentTag = null) {
     if (!this.asks) return { ok: false, text: 'Brique ne peut pas montrer de demande ici.' };
+    if (project.essai) return { ok: true, text: 'Personne n’est là pour répondre : choisis toi-même, et fais-le directement.' };
     const seconds = Math.max(10, Math.min(ASK_MAX_S, Number(args.attendre) || 150));
     let ask;
     if (args.suite) {

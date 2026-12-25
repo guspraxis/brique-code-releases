@@ -57,12 +57,13 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Tokens** : ce qu'une commande affiche pour rien (tests réussis, barres de progression) est raccourci avant d'aller à Claude. Les
   erreurs et les fichiers restent entiers.
 - **Skills** : une façon de faire, écrite une fois, que toutes tes IA ont dans tous tes projets. Écris-la, prends-la sur GitHub ou
-  dans un dossier. Un skill qu'une seule IA avait se partage d'un clic. Brique en donne sept, que tes IA
+  dans un dossier. Un skill qu'une seule IA avait se partage d'un clic. Brique en donne huit, que tes IA
   lisent au bon moment. En bas de la page, tes règles pour tous tes projets. Une IA déjà
   ouverte voit un nouveau skill après « Relancer ». Tu peux aussi dire à une IA « fais-en un skill ».
 - **Connexions** : tout ce qui se branche, sur une page.
   - **IA** : « Connecter » installe ce qu'il faut et ouvre la page de ton compte : accepte, et Brique le voit tout seul. Le reste
     (changer de compte, clé API) est dans « … ». « Tester mes IA » essaie chaque IA et GitHub pour de vrai, et donne l'erreur exacte.
+    « Avec ou sans Brique » donne cinq mêmes demandes à une IA dans Brique et toute seule, puis compare le résultat, le temps et l'usage (ça prend une part de ton abonnement).
   - **GitHub** : ton compte, une fois pour toutes.
   - **Services** : branche un service une fois (Supabase, Notion, Figma, ElevenLabs, Higgsfield, Obsidian…), et toutes tes
     IA s'en servent. Elles te demandent avant d'effacer ou d'envoyer. Un service payé avec tes crédits demande un seul oui.
@@ -80,9 +81,12 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 - **Lancer une IA** : « Nouvelle conversation », à gauche. Tu peux en lancer plusieurs, de marques différentes. Le mieux :
   2 ou 3, chacune sur une partie différente du projet.
-- **Éco, Normal, À fond** : le petit menu sous ta demande choisit la force de l'IA. Éco : économe, pour
-  les petites demandes. Normal : le réglage conseillé. À fond : pour un problème difficile, bien plus cher. Il se
-  change quand l'IA a fini (Gemini : seulement avant de lancer).
+- **Le modèle et l'effort** : le bouton sous ta demande (« Opus · Élevé »). La liste est celle de ton compte. « Comme dans ton
+  compte » garde ton réglage à toi. Un effort plus haut réfléchit plus longtemps et use plus de ton abonnement. Ton choix
+  reste pour les conversations suivantes de cette IA. Il se change en pleine conversation, quand l'IA a fini (Codex et
+  Antigravity : à tout moment, pour la demande suivante ; Gemini : à la conversation suivante).
+- **Testé ou pas** : sous une réponse qui a changé du code, Brique dit ce qui a vraiment été lancé : « Testé : 12 tests
+  réussis », « Vu dans l'aperçu », ou « Rien n'a été testé » avec un bouton « Faire tester ».
 - **Ce qu'elle fait sans te demander** : le menu à côté, le même pour toutes les IA. « Demander » : un oui avant chaque
   changement. « Plan » : elle propose un plan sans rien changer, puis « Faire ce plan ». « Auto » (conseillé) : elle
   travaille seule et ne demande que pour le risqué (sortir du dossier, supprimer beaucoup, publier). « Bypass » : elle ne

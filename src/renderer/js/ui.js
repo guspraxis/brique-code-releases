@@ -111,27 +111,41 @@ export function moreMenu(items, title = 'Plus') {
 // A choice kept in view: the button says what is chosen, the list says what each one does. items(): what it holds when it
 // opens, [{ icon, label, hint, on, cls, run }], null for a line between two.
 export function pickMenu({ title, cls = '', items }) {
+  const p = popover({
+    title, cls,
+    draw: (menu, close) => menu.replaceChildren(...items().map((x) => (x ? h('button', { role: 'menuitem', class: `${x.cls || ''}${x.on ? ' on' : ''}`, onclick: () => { close(); x.run(); } },
+      icon(x.icon), h('span', {}, h('b', {}, x.label), x.hint ? h('small', {}, x.hint) : null), x.on ? icon('check') : null) : h('hr')))),
+  });
+  return { el: p.el, button: p.button, show: (name, text) => p.button.replaceChildren(icon(name), h('span', {}, text), h('i', { class: 'pick-arrow' })) };
+}
+
+// A button and what it opens, above it when there is room. onClose(kept): false after Échap.
+export function popover({ title, cls = '', draw, onClose = () => {} }) {
   const menu = h('div', { class: 'pane-menu pick-menu', role: 'menu', hidden: true });
   const button = h('button', { class: `pick-btn ${cls}`, title, 'aria-haspopup': 'menu', onclick: () => (menu.hidden ? open() : close()) });
   const el = h('span', { class: 'more' }, button, menu);
   const outside = (e) => { if (!el.contains(e.target)) close(); };
-  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); button.focus(); } };
-  function close() {
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(false); button.focus(); } };
+  function close(kept = true) {
+    if (menu.hidden) return;
     menu.hidden = true;
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', key, true);
+    onClose(kept !== false);
   }
-  function open() {
-    menu.replaceChildren(...items().map((x) => (x ? h('button', { role: 'menuitem', class: `${x.cls || ''}${x.on ? ' on' : ''}`, onclick: () => { close(); x.run(); } },
-      icon(x.icon), h('span', {}, h('b', {}, x.label), x.hint ? h('small', {}, x.hint) : null), x.on ? icon('check') : null) : h('hr'))));
-    menu.hidden = false;
+  function place() {
     const r = button.getBoundingClientRect();
     menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
-    menu.style.top = `${r.top - menu.offsetHeight - 6 > 8 ? r.top - menu.offsetHeight - 6 : Math.min(r.bottom + 6, innerHeight - menu.offsetHeight - 8)}px`;
+    menu.style.top = `${r.top - menu.offsetHeight - 6 > 8 ? r.top - menu.offsetHeight - 6 : Math.max(8, Math.min(r.bottom + 6, innerHeight - menu.offsetHeight - 8))}px`;
+  }
+  function redraw() { if (menu.hidden) return; draw(menu, close); place(); }
+  function open() {
+    menu.hidden = false;
+    redraw();
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', key, true);
   }
-  return { el, button, show: (name, text) => button.replaceChildren(icon(name), h('span', {}, text), h('i', { class: 'pick-arrow' })) };
+  return { el, button, menu, open, close, redraw };
 }
 
 export function toast(message, kind = 'info', ms = 4200) {

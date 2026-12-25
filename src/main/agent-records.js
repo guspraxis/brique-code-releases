@@ -4,7 +4,7 @@
 // A record: { slot, agentId, role: 'main' | 'helper', teamName, number, espace, sessionId, pending, startedAt, endedAt, clearedAt }
 //   slot: the record's id (BRIQUE_SLOT in the agent's environment: the game hook notes there which conversation the agent
 //         is in, .brique/sessions/<slot>.json, as /clear changes it);
-//   mode: 'eco' | 'normal' | 'fond' (modes.js);
+//   reglage: { modele, effort } the person chose (modeles.js);
 //   espace: the number of the agent's own copy of the project (espaces.js), where its CLI runs;
 //   pending: a helper given a team task and no report yet; endedAt: the agent stopped by itself (crash, /exit);
 //   clearedAt: Brique typed a new-conversation command (/clear, /new).

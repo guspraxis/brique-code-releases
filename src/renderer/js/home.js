@@ -3,7 +3,8 @@ import { h, icon, toast, timeAgo, clear, moreMenu } from './ui.js';
 import { state, update, subscribe } from './store.js';
 import { askAgent, preferredAgent } from './agents.js';
 import { ACCEPT, mention, saveFiles } from './attach.js';
-import { droitsMenu } from './modes.js';
+import { droitsMenu } from './droits-ui.js';
+import { modeleMenu } from './modele-ui.js';
 import { keepDraft } from './swarm.js';
 import { lieuPicker, lieuIcon, lieuText } from './lieu-ui.js';
 import { micButton, settleDictation } from './voice-ui.js';
@@ -20,7 +21,10 @@ export function renderHome(root, { openProject }) {
     who.style.display = who.options.length ? '' : 'none';
     if (had) who.value = had;
   };
+  const modele = modeleMenu({ of: () => ({ agentId: who.value }) });
+  who.addEventListener('change', modele.refresh);
   drawWho();
+  modele.refresh();
   const droits = droitsMenu({ onPick: (value) => window.brique.agents.nextDroits(value).then(droits.show, (err) => toast(err.message, 'error')) });
   window.brique.agents.nextDroits().then(droits.show, () => {});
   const lieu = lieuPicker({ onPick: () => { input.focus(); loadProjects(list, openProject); } });
@@ -85,7 +89,7 @@ export function renderHome(root, { openProject }) {
       window.brique.web ? null : lieu.el,
       h('div', { class: 'composer' }, input, chips,
         h('div', { class: 'send-tools' },
-          h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), who, droits.el,
+          h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), who, modele.el, droits.el,
           h('span', { class: 'spacer' }), micButton(input), send), picker), missing),
     h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), more.el),
     list));
@@ -103,11 +107,11 @@ export function renderHome(root, { openProject }) {
   clear(root).append(page);
   loadProjects(list, openProject);
   setTimeout(() => input.focus(), 50);
-  const offCatalog = subscribe((_s, changes) => { if ('catalog' in changes) { drawWho(); drawMissing(); } });
+  const offCatalog = subscribe((_s, changes) => { if ('catalog' in changes) { drawWho(); modele.refresh(); drawMissing(); } });
   // A project deleted, here or in another window: its card goes.
   const offRemoved = window.brique.deleteGame.onRemoved(() => loadProjects(list, openProject));
   const offGithub = window.brique.web ? null : window.brique.depot.onAccount(drawMissing);
-  return () => { offCatalog(); offRemoved?.(); offGithub?.(); };
+  return () => { modele.dispose(); offCatalog(); offRemoved?.(); offGithub?.(); };
 }
 
 // A .zip made by « Partager ce projet » on another PC becomes a new game here. Its memory was written by someone else:

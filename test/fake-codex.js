@@ -43,6 +43,8 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const reply = (r) => send({ id, result: r });
   if (method === 'initialize') reply({});
   else if (method === 'account/read') reply({ account: { type: 'chatgpt' }, requiresOpenaiAuth: true });
+  else if (method === 'model/list') reply({ data: [{ id: 'usuel', model: 'usuel', displayName: 'Usuel', isDefault: true, defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }] }, { id: 'fort', model: 'fort', displayName: 'Fort', supportedReasoningEfforts: [] }] });
+  else if (method === 'config/read') reply({ config: { model: null, model_reasoning_effort: null } });
   else if (method === 'thread/start') { threadId = `neuf-${++n}`; reply({ thread: { id: threadId }, model: 'essai' }); } else if (method === 'thread/resume') {
     if (params.threadId === 'perdu') { send({ id, error: { code: -32600, message: 'no rollout found' } }); return; }
     threadId = params.threadId;
@@ -51,7 +53,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     turn = `t${++n}`;
     reply({ turn: { id: turn } });
     tell('turn/started', { turn: { id: turn } });
-    work(params.input[0].text);
+    work(`${params.input[0].text}${/MODELE/.test(params.input[0].text) ? ` ${params.model}/${params.effort}` : ''}`);
   } else if (method === 'turn/steer') {
     if (!turn || params.expectedTurnId !== turn) { send({ id, error: { code: -32600, message: 'no active turn' } }); return; }
     reply({ turnId: turn });

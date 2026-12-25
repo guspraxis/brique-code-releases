@@ -3,6 +3,7 @@
 const path = require('path');
 const { Canal, dim, cut } = require('./canal');
 const { Fil, command, tool, lines } = require('./fil');
+const { fromAcp } = require('./modeles');
 
 const text = (t) => [{ type: 'text', text: t }];
 const HELP = 'Ici : /new (nouvelle conversation). Le reste se règle dans Brique.';
@@ -76,13 +77,46 @@ class CanalAcp extends Canal {
     await this.set(opened);
   }
 
-  // Each change is asked to Brique, which says yes alone inside the project (accord.js). Éco, À fond: its thinking.
-  async set({ modes, configOptions } = {}) {
+  // Each change is asked to Brique, which says yes alone inside the project (accord.js).
+  async set(opened = {}) {
+    const { modes } = opened || {};
     this.say('conversation', this.session);
     if (modes?.currentModeId !== 'default' && modes?.availableModes?.some((m) => m.id === 'default')) await this.call('session/set_mode', { sessionId: this.session, modeId: 'default' }).catch(() => {});
-    const { effort } = this.options;
-    const thinking = (configOptions || []).find((o) => o.category === 'thought_level' && Array.isArray(o.options));
-    if (effort && thinking?.options.some((o) => o.value === effort)) await this.call('session/set_config_option', { sessionId: this.session, configId: thinking.id, value: effort }).catch(() => {});
+    this.has = opened || {};
+    const now = fromAcp(this.has);
+    this.compte = { modele: now?.modele || null, effort: now?.effort || null };
+    this.tellModel();
+    const { modele, effort } = this.options.reglage || {};
+    if (modele || effort) await this.regle();
+  }
+
+  tellModel() {
+    const now = fromAcp(this.has);
+    if (!now) return;
+    this.say('modeles', now);
+    this.say('modele', { modele: now.modele, effort: now.effort });
+  }
+
+  // The model first: the efforts it takes come with it.
+  async regle() {
+    const { modele, effort } = this.options.reglage || {};
+    const put = async (category, value) => {
+      const o = (this.has.configOptions || []).find((x) => x.category === category);
+      const known = (o?.options || []).flatMap((x) => x.options || [x]).some((x) => x.value === value);
+      if (!value || !known || o.currentValue === value) return;
+      const got = await this.call('session/set_config_option', { sessionId: this.session, configId: o.id, value });
+      if (got?.configOptions) this.has = { ...this.has, configOptions: got.configOptions }; else o.currentValue = value;
+    };
+    const model = modele || this.compte.modele;
+    try {
+      if (this.has.configOptions?.some((x) => x.category === 'model')) await put('model', model);
+      else if (model && this.has.models && this.has.models.currentModelId !== model) {
+        await this.call('session/set_model', { sessionId: this.session, modelId: model });
+        this.has.models = { ...this.has.models, currentModelId: model };
+      }
+      await put('thought_level', effort || this.compte.effort);
+    } catch (err) { this.print(dim(`Ce modèle n’a pas été pris : ${err.message}\n`)); }
+    this.tellModel();
   }
 
   async request(said) {
@@ -137,6 +171,7 @@ class CanalAcp extends Canal {
     const kind = u.sessionUpdate;
     if (kind === 'agent_message_chunk') this.writes(u, 'texte');
     else if (kind === 'user_message_chunk') { if (this.replaying) this.writes(u, 'toi'); } else if (kind === 'tool_call' || kind === 'tool_call_update') this.does(u);
+    else if (kind === 'config_option_update') { this.has = { ...this.has, configOptions: u.configOptions }; this.tellModel(); }
     else if (kind === 'plan') this.plans(u.entries || []);
     else if (kind === 'available_commands_update') this.commands = new Set((u.availableCommands || []).map((c) => c.name));
   }

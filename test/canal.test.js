@@ -55,6 +55,37 @@ test('a request, its answer and its state come from the channel, not from a scre
   await until(() => w.events.conversation.length === 2);
 });
 
+test('another model from the next request on, then back to the account’s, on the same program', async (t) => {
+  for (const kind of ['codex', 'acp']) {
+    const w = world(t, { kind });
+    const says = [];
+    w.terminals.on('modele', ({ meta }) => says.push(meta.modele.modele));
+    const lists = [];
+    w.terminals.on('modeles', ({ liste }) => lists.push(liste.modeles.map((m) => m.id)));
+    await w.ready();
+    const { pid } = w.terminals.sessions.get(w.id).pty;
+    const ask = async (text, back) => { await w.terminals.typeLine(w.id, text); await until(() => back.test(w.screen())); await w.ready(); };
+    assert.strictEqual(w.terminals.regler(w.id, { modele: 'fort', effort: 'high' }), true);
+    await until(() => says.at(-1) === 'fort');
+    await ask('MODELE un', /fort\/high/);
+    w.terminals.regler(w.id, { modele: null, effort: null });
+    await until(() => says.at(-1) === 'usuel');
+    await ask('MODELE deux', /usuel\/low/);
+    assert.ok(lists.some((l) => l.join() === 'usuel,fort'), kind);
+    assert.strictEqual(w.terminals.sessions.get(w.id).pty.pid, pid);
+  }
+});
+
+test('a conversation taken up again is told its choice', async (t) => {
+  for (const kind of ['codex', 'acp']) {
+    const w = world(t, { kind, resume: true, id: 'ancienne', reglage: { modele: 'fort', effort: null } });
+    await w.ready();
+    await w.terminals.typeLine(w.id, 'MODELE');
+    // This ACP program says nothing of its models when a conversation is loaded.
+    await until(() => (kind === 'codex' ? /fort\// : /usuel\//).test(w.screen()));
+  }
+});
+
 test('the project’s rules answer alone, else the person does, here or in the terminal', async (t) => {
   const asked = [];
   const rules = (a) => { asked.push(a); return a.command === 'npm test' ? { ok: true } : a.command === 'git push' ? { refuse: 'pas comme ça' } : { ask: 'attention' }; };

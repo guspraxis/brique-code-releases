@@ -34,6 +34,7 @@
   check(await until(() => $('.review-diff .diff-file .plus')), 'the lines of the changes');
   check($('.review-head b').textContent === '1 fichier modifié', `review: ${$('.review')?.textContent}`);
   check(all('.chat-now, .me.sending').length === 0, 'nothing left waiting');
+  check($('.chat-proof.ok')?.textContent === 'Testé : 12 tests réussis', `proof: ${$('.chat-proof')?.textContent}`);
 
   // Where the time went, and another AI's look at it, in « … ».
   $('.chat-times summary').click();

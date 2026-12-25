@@ -10,7 +10,7 @@
 
   $('#open-skills').click();
   check(await until(() => $('.skill-write')), 'the page');
-  check(await until(() => document.querySelectorAll('.skills-given .account').length === 7), 'those of Brique');
+  check(await until(() => document.querySelectorAll('.skills-given .account').length === 8), 'those of Brique');
   $('.skills-given .btn').click();
   check(await until(() => /But : construire/.test($('.skill-read')?.textContent)), 'read');
   $('.modal .icon-btn').click();
@@ -33,6 +33,9 @@
   $('.memory-add').value = 'Jamais de tableau';
   $('.memory-save').click();
   check(await until(() => $('.memory-rule')?.textContent.includes('Jamais de tableau')), 'the rule');
+  check(document.querySelectorAll('.skills-ideas .account').length === 7, 'the ones to add');
+  $('.skill-verify').click();
+  check(await until(() => /dans son dossier/.test($('.skill-seen[data-id="agy"]')?.textContent)), `every AI has them: ${$('.skills-seen')?.textContent}`);
   await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
   await wait(1500);
   $('#open-skills').click();

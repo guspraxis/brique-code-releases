@@ -266,7 +266,7 @@ const tests = [
   { name: 'history', script: 'ui-history.js' },
   { name: 'team', script: 'ui-team.js' },
   { name: 'copies', script: 'ui-espaces.js' },
-  { name: 'modes', script: 'ui-modes.js' },
+  { name: 'modeles', script: 'ui-modeles.js' },
   { name: 'undo', script: 'ui-annuler.js' },
   { name: 'tasks', script: 'ui-taches.js' },
   { name: 'compare', script: 'ui-comparer.js' },
@@ -285,6 +285,7 @@ const tests = [
   { name: 'remote', script: 'ui-remote.js', env: { BRIQUE_REMOTE_LOCAL: '1', BRIQUE_REMOTE_PORT: process.env.BRIQUE_UI_REMOTE_PORT || process.env.BRIQUE_REMOTE_PORT || '47690' } },
   { name: 'diagnostic', script: 'ui-diagnostic.js' },
   { name: 'try the AIs', script: 'ui-essai.js', envFor: gitHubFake },
+  { name: 'with and without', script: 'ui-banc.js' },
   { name: 'delete game', script: 'ui-delete-game.js', env: { BRIQUE_FAKE_TRASH: deleteBin }, setup: busyGame, after: movedToBin },
   { name: 'first launch guide', script: 'ui-setup.js', env: { BRIQUE_SHOW_SETUP: '1' }, envFor: setupState },
   { name: 'fresh conversation', script: 'ui-fresh.js' },
@@ -374,6 +375,7 @@ async function run(t) {
   const env = {
     ...process.env,
     BRIQUE_FAKE_AGENT: path.join(__dirname, 'fake-agent.js'),
+    BRIQUE_FAKE_MODELES: path.join(__dirname, 'fake-modeles.js'),
     BRIQUE_PROJECTS_ROOT: root,
     BRIQUE_USER_DATA: path.join(root, 'user-data'),
     BRIQUE_AGENTS: path.join(root, 'agents'), // never the skills of this PC

@@ -9,11 +9,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { usageCost } = require('./agent-hook');
-const { claudeFolder } = require('./task-log');
+const { claudeFolder, firstLine } = require('./task-log');
 const { dirOf } = require('./espaces');
 
 const CHUNK = 4 * 1024 * 1024;
-const VERSION = 2;
+const VERSION = 3;
 
 function jsonlFiles(dir) {
   const out = [];
@@ -163,16 +163,8 @@ class GameTotals {
       let entry = cache.codex[file];
       if (entry && entry.other && entry.size === st.size) continue;
       if (!entry || entry.offset > st.size) {
-        let first = '';
-        try {
-          const fd = fs.openSync(file, 'r');
-          const buf = Buffer.alloc(16384);
-          const n = fs.readSync(fd, buf, 0, buf.length, 0);
-          fs.closeSync(fd);
-          first = buf.toString('utf8', 0, n).split('\n')[0];
-        } catch { continue; }
         let meta = null;
-        try { meta = JSON.parse(first); } catch { /* cut first line */ }
+        try { meta = JSON.parse(await firstLine(file)); } catch { /* being written */ }
         if (meta?.type !== 'session_meta' || !sameDir(meta.payload?.cwd)) { cache.codex[file] = { other: true, size: st.size }; continue; }
         entry = { offset: 0, model: '', row: emptyRow() };
       }

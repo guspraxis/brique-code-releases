@@ -18,7 +18,7 @@ function claudeOffTools({ bash = Boolean(require('./paths').gitBash()) } = {}) {
 // Written by projects.js: settings given on the command line, so a game folder's own settings cannot drop them.
 const CLAUDE_FLAGS_FILE = '.brique/claude-settings.json';
 const { RULES } = require('./linked');
-const { modeArgs } = require('./modes');
+const modeles = require('./modeles');
 
 const AGENTS = [
   {
@@ -187,14 +187,14 @@ function personalFolders(home = os.homedir()) {
 }
 
 // Command that starts an agent inside a project. Its files (.brique/) are written by projects.js before.
-// fresh: « Remise à zéro automatique des longues conversations » (Réglages). mode: modes.js.
-function launchCommand(agentId, project, { resume = false, sessionId = null, mode = 'normal', modeChanged = false, fresh = true, espace = null, partout = false, droits = 'auto' } = {}) {
+// fresh: « Remise à zéro automatique des longues conversations » (Réglages). reglage: modeles.js.
+function launchCommand(agentId, project, { resume = false, sessionId = null, reglage = null, reglageChanged = false, fresh = true, espace = null, partout = false, droits = 'auto' } = {}) {
   const agent = byId(agentId);
   if (!agent) return null;
   const session = sessionArgs(agent.id, { resume, sessionId });
   // Tests replace every CLI with a small fake agent script (it shows the conversation it was asked for).
-  if (process.env.BRIQUE_FAKE_AGENT) return resolveCommand('node', [process.env.BRIQUE_FAKE_AGENT, agent.name, ...session, ...modeArgs(agent.id, mode, { changed: modeChanged, takesEffort: () => true })]);
-  const strength = modeArgs(agent.id, mode, { changed: modeChanged });
+  if (process.env.BRIQUE_FAKE_AGENT) return resolveCommand('node', [process.env.BRIQUE_FAKE_AGENT, agent.name, ...session, ...modeles.args(agent.id, reglage, { changed: reglageChanged, own: () => modeles.clean(), takes: () => true })]);
+  const strength = modeles.args(agent.id, reglage, { changed: reglageChanged });
   let args = [];
   let guard = null;
   let canal = null;
@@ -206,39 +206,38 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
       '--setting-sources', 'project',
       // Settings a project file may not set (claudeMdExcludes): passed on the command line (projects.js writes them).
       '--settings', CLAUDE_FLAGS_FILE,
-      '--mcp-config', '.brique/mcp.json',
+      ...(project.nu ? [] : ['--mcp-config', '.brique/mcp.json']),
       '--strict-mcp-config',
       '--permission-mode', 'acceptEdits',
-      // Also denied in the settings: two locks, as a Workflow run can cost hundreds of dollars.
-      '--disallowedTools', claudeOffTools().join(','),
     ];
+    // Denied in the settings too: two locks, as a Workflow run can cost hundreds of dollars.
     // The project's CLAUDE.md is the person's: Brique's rules and skills are added on the side.
-    args.push('--append-system-prompt-file', RULES, '--plugin-dir', '.brique/claude');
+    if (!project.nu) args.push('--disallowedTools', claudeOffTools().join(','), '--append-system-prompt-file', RULES, '--plugin-dir', '.brique/claude');
     // Its own copy (espaces.js): these folders are links to the project's.
     if (more.length) args.push('--add-dir', ...more);
     args.push(...strength, ...session);
   } else if (agent.id === 'codex') {
     const askFirst = require('./projects').untrustedImport(project);
-    args = [...session, ...strength, ...codexArgs({ askFirst, project, droits })];
+    args = [...session, ...strength, ...codexArgs({ askFirst, project: project.nu ? null : project, droits })];
     if (more.length) args.push('-c', `sandbox_workspace_write.writable_roots=[${more.map(tomlString).join(',')}]`);
     const said = [`Lis ${RULES} avant de commencer.`, open.length && require('./agent-hook').PARTOUT].filter(Boolean).join(' ');
-    args.push('-c', `developer_instructions=${tomlString(said)}`);
-    for (const [name, { description }] of Object.entries(require('./guide').CODEX_AGENTS)) {
+    if (!project.nu) args.push('-c', `developer_instructions=${tomlString(said)}`);
+    for (const [name, { description }] of project.nu ? [] : Object.entries(require('./guide').CODEX_AGENTS)) {
       args.push('-c', `agents.${name}.description=${tomlString(description)}`, '-c', `agents.${name}.config_file=${tomlString(path.join(project.dir, '.brique', 'codex', `${name}.toml`))}`);
     }
     // Its official channel (canal-codex.js): no hook there, every command is asked to Brique.
-    const plain = args.filter((x, i) => !['-s', '-a'].includes(x) && !['-s', '-a'].includes(args[i - 1])).slice(session.length);
-    canal = { kind: 'codex', args: ['app-server', ...plain], resume: Boolean(session.length), id: session[1] === '--last' ? null : session[1], effort: /model_reasoning_effort="(\w+)"/.exec(strength.join(' '))?.[1] };
+    const plain = args.filter((x, i) => !['-s', '-a'].includes(x) && !['-s', '-a'].includes(args[i - 1])).slice(session.length + strength.length);
+    canal = { kind: 'codex', args: ['app-server', ...plain], resume: Boolean(session.length), id: session[1] === '--last' ? null : session[1], reglage: modeles.clean(reglage) };
     // « Tester mes IA » does without: nobody is there to accept it.
     guard = project.essai ? null : require('./garde').codexGuard({ dir: project.dir, exe: require('./projects').scriptRunner() });
     if (guard) args.push('-c', `hooks.PreToolUse=[{matcher="Bash|PowerShell",hooks=[{type="command",command=${tomlString(guard.command)},timeout=${guard.wait}}]}]`);
   } else if (agent.id === 'agy') {
     args = ['--mode', 'accept-edits', ...strength, ...session];
     // Google allows a program of its own around it by this channel: https://antigravity.google/docs/faq/
-    canal = { kind: 'acp', args: ['acp'], resume, id: session[1], steer: true, effort: { eco: 'low', fond: 'high' }[mode] };
+    canal = { kind: 'acp', args: ['acp'], resume, id: session[1], steer: true, reglage: modeles.clean(reglage) };
   } else if (agent.id === 'opencode') {
-    args = session;
-    canal = { kind: 'acp', args: ['acp'], resume, id: session[1], env: { OPENCODE_PERMISSION: '{"bash":"ask","edit":"ask","external_directory":"ask"}' } };
+    args = [...strength, ...session];
+    canal = { kind: 'acp', args: ['acp'], resume, id: session[1], reglage: modeles.clean(reglage), env: { OPENCODE_PERMISSION: '{"bash":"ask","edit":"ask","external_directory":"ask"}' } };
   } else if (agent.id === 'gemini') {
     args = [...strength, '--approval-mode', { demander: 'default', plan: 'plan', bypass: 'yolo' }[droits] || 'auto_edit', '--allowed-mcp-server-names', 'Brique', '-e', 'none', ...(espace ? ['--include-directories', shared.join(',')] : [])];
   }
@@ -262,7 +261,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
   if (command && agent.id === 'opencode') command.env = { ...(command.env || {}), OPENCODE_DISABLE_CLAUDE_CODE: '1' };
   if (command) {
     const file = (name) => path.join(project.dir, '.brique', name);
-    if (agent.id === 'opencode') command.env.OPENCODE_CONFIG = file('opencode.json');
+    if (agent.id === 'opencode' && !project.nu) command.env.OPENCODE_CONFIG = file('opencode.json');
     if (agent.id === 'gemini') command.env = { ...(command.env || {}), GEMINI_CLI_SYSTEM_SETTINGS_PATH: file('gemini.json') };
   }
   return command;

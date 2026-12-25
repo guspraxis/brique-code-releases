@@ -3,9 +3,9 @@
 import { h, icon, toast, modal } from './ui.js';
 import { state, liveSessions, agentInfo } from './store.js';
 import { startAgent } from './agents.js';
-import { modeName } from './modes.js';
+import { reglageName } from './modele-ui.js';
 
-const label = (a, i) => `${agentInfo(a.agentId).name}${i === 0 ? ' (chef)' : a.equipe ? ` (${a.equipe})` : ''}${a.mode && a.mode !== 'normal' ? ` ${modeName(a.mode)}` : ''}`;
+const label = (a, i) => `${agentInfo(a.agentId).name}${i === 0 ? ' (chef)' : a.equipe ? ` (${a.equipe})` : ''}${reglageName(a.agentId, a.reglage)}`;
 
 // Starts the team's agents in this game: the first as chief (or as a helper when a chief already runs).
 // One team start at a time; it stops if another game is opened meanwhile (the next agents would start there).
@@ -22,7 +22,7 @@ export async function launchTeam(team) {
         return;
       }
       const role = !chief ? 'main' : 'helper';
-      const id = await startAgent(a.agentId, { role, team: role === 'helper' ? (a.equipe || null) : null, mode: a.mode || null, focus: i === 0 });
+      const id = await startAgent(a.agentId, { role, team: role === 'helper' ? (a.equipe || null) : null, reglage: a.reglage || null, focus: i === 0 });
       if (id && role === 'main') chief = true;
     }
   } finally { launching = false; }
@@ -51,11 +51,11 @@ export async function showTeams() {
         } }, icon('trash'))))) : h('p', { class: 'faint' }, 'Pas encore d’équipe enregistrée.'),
       live.length ? h('div', { class: 'form-card', style: { marginTop: '14px' } },
         h('b', {}, 'Enregistrer l’équipe qui tourne'),
-        h('div', { class: 'faint' }, live.map((s, i) => label({ agentId: s.meta.agentId, equipe: s.meta.teamName, mode: s.meta.mode }, i)).join(' · ')),
+        h('div', { class: 'faint' }, live.map((s, i) => label({ agentId: s.meta.agentId, equipe: s.meta.teamName, reglage: s.meta.reglage }, i)).join(' · ')),
         h('div', { class: 'row', style: { gap: '8px', marginTop: '6px' } }, saveLive,
           h('button', { class: 'btn small', onclick: async () => {
             try {
-              teams = await window.brique.agents.saveTeam({ nom: saveLive.value, agents: live.map((s) => ({ agentId: s.meta.agentId, equipe: s.meta.teamName || null, mode: s.meta.mode })) });
+              teams = await window.brique.agents.saveTeam({ nom: saveLive.value, agents: live.map((s) => ({ agentId: s.meta.agentId, equipe: s.meta.teamName || null, reglage: s.meta.reglage })) });
               toast('Équipe enregistrée.', 'ok');
               draw();
             } catch (err) { toast(err.message, 'error'); }

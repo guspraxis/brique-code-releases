@@ -4,7 +4,8 @@ import { state, agentInfo } from './store.js';
 import { markdown, codeBlock } from './md.js';
 import { diffView } from './diff.js';
 import { hasTrustPrompt, answerTrust } from './xterms.js';
-import { pendingCount, goBack, resumeAgents, restartAgent } from './agents.js';
+import { pendingCount, goBack, resumeAgents, restartAgent, askAgent } from './agents.js';
+import { preuve, TESTER, REPARER } from './preuve.js';
 import { undoLast, CHANGE } from './pane-menu.js';
 import { photo, enlarge } from './regard.js';
 
@@ -320,6 +321,8 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
     }
     if (done) {
       if (made.length) box.append(review(made, last));
+      const checked = me && !me.brique && preuve(items);
+      if (checked) box.append(proof(checked, last));
       const answer = [...items].reverse().find((x) => x.k === 'texte');
       if (answer && me) box.append(h('div', { class: 'chat-foot' },
         h('button', { class: 'icon-btn', title: 'Copier la réponse', onclick: () => navigator.clipboard.writeText(answer.text).then(() => toast('Copié.', 'ok', 1500), () => {}) }, icon('copy')),
@@ -327,6 +330,12 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
         timesBox(items, me, me.first ? talk(id).openedIn : 0, open)));
     }
     return box;
+  }
+
+  function proof({ state: how, text }, last) {
+    const ask = (label, words) => h('button', { class: 'btn small', onclick: (e) => { e.currentTarget.disabled = true; askAgent(words, { sessionId: id, stay: true }); } }, label);
+    return h('div', { class: `chat-proof ${how}` }, icon(how === 'ok' ? 'check' : how === 'ko' ? 'x' : 'help'), h('span', {}, text),
+      last && how === 'ko' ? ask('Faire corriger', REPARER) : last && how !== 'ok' ? ask('Faire tester', TESTER) : null);
   }
 
   // « Revenir ici »: the conversation, and the files, as they were before that message.

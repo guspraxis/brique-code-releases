@@ -1,11 +1,12 @@
 // The app itself: version, first-launch checklist, links, preferences, clipboard, voice (dictation, Whisper) and
 // Brique's log.
+const path = require('path');
 const { app, shell, clipboard } = require('electron');
 const { projectsRoot, findOnPath } = require('../paths');
 const projects = require('../projects');
 const log = require('../log');
 const { openPage } = require('../ouvrir');
-const { isMode } = require('../modes');
+const modeles = require('../modeles');
 
 function register(ctx) {
   const { handle, prefs } = ctx;
@@ -37,8 +38,13 @@ function register(ctx) {
   let essai = null;
   const test = () => { essai ||= new (require('../essai').Essai)(ctx); return essai; };
   handle('essai:etat', () => test().state());
-  handle('essai:lancer', () => { test().run().catch(log.catcher('essai')); return test().state(); });
+  handle('essai:lancer', () => { if (bench().on) throw new Error('Attends la fin de « Avec ou sans Brique ».'); test().run().catch(log.catcher('essai')); return test().state(); });
   handle('essai:arreter', () => test().stop());
+  let banc = null;
+  const bench = () => { banc ||= new (require('../banc').Banc)(ctx, { file: path.join(app.getPath('userData'), 'banc.json') }); return banc; };
+  handle('banc:etat', () => bench().state());
+  handle('banc:lancer', (agentId) => { if (test().on) throw new Error('Attends la fin de « Tester mes IA ».'); bench().run(agentId).catch(log.catcher('banc')); return bench().state(); });
+  handle('banc:arreter', () => bench().stop());
   // Automatic updates (updater.js): where it stands, look now, restart on the downloaded version.
   handle('update:state', () => ctx.updater?.state || { etat: 'off', version: app.getVersion() });
   handle('update:check', () => ctx.updater?.check() || { etat: 'off', version: app.getVersion() });
@@ -70,7 +76,7 @@ function register(ctx) {
   handle('demandes:remove', (text) => { prefs.set('demandes', requests().filter((t) => t !== text)); return requests(); });
 
   // « Équipes » (préréglages, like VibeStarter's): a team of agents saved once, started again in one click on any game.
-  // A team: { id, nom, agents: [{ agentId, equipe, mode }] } — the first is the chief, the others helpers named by equipe.
+  // A team: { id, nom, agents: [{ agentId, equipe, reglage }] } — the first is the chief, the others helpers named by equipe.
   const teamList = () => (Array.isArray(prefs.get('equipes')) ? prefs.get('equipes') : []).filter((t) => t && typeof t.id === 'string' && Array.isArray(t.agents));
   handle('presets:list', () => teamList());
   handle('presets:save', (team = {}) => {
@@ -78,7 +84,7 @@ function register(ctx) {
     const nom = String(team.nom || '').trim().slice(0, 40);
     if (!nom) throw new Error('Donne un nom à l’équipe.');
     const list = (Array.isArray(team.agents) ? team.agents : []).filter((a) => a && known.has(a.agentId)).slice(0, 8)
-      .map((a, i) => ({ agentId: a.agentId, equipe: i === 0 ? null : (String(a.equipe || '').trim().slice(0, 40) || null), mode: isMode(a.mode) ? a.mode : undefined }));
+      .map((a, i) => ({ agentId: a.agentId, equipe: i === 0 ? null : (String(a.equipe || '').trim().slice(0, 40) || null), reglage: modeles.clean(a.reglage) }));
     if (!list.length) throw new Error('Ajoute au moins un agent.');
     const all = teamList();
     const id = typeof team.id === 'string' && all.some((t) => t.id === team.id) ? team.id : require('crypto').randomBytes(4).toString('hex');

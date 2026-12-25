@@ -163,6 +163,13 @@
 .essai-line { display: grid; grid-template-columns: 8px 110px minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .essai-wrong { color: var(--red); }
 .essai-care { color: var(--yellow); }
+.banc .select { width: auto; }
+.banc-total { display: grid; gap: 3px; margin-top: 4px; }
+.banc-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13.5px; }
+.banc-table th { color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
+.banc-table th, .banc-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.banc-table summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.banc-table ul { margin: 4px 0 0; padding-left: 16px; color: var(--muted); font-size: 12.5px; }
 .second-look { max-height: 50vh; overflow: auto; }
 
 /* Changed files */
@@ -223,6 +230,8 @@
 /* « Skills » */
 .skill-new { flex-wrap: wrap; margin: 18px 0; }
 .skill-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.skills-seen { display: grid; gap: 6px; margin-bottom: 14px; }
+.skill-seen { display: grid; grid-template-columns: 8px 110px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 13.5px; }
 .skill-text { font-family: var(--mono, monospace); font-size: 13px; resize: vertical; }
 .skill-found { display: grid; max-height: 46vh; overflow: auto; }
 .skill-pick { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }

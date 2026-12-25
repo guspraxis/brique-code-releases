@@ -196,6 +196,8 @@ class Terminals extends EventEmitter {
       pty.ecoute('texte', alive((piece) => this.emit('texte', { id, ...piece })));
       pty.ecoute('conversation', alive((conversation) => { session.conversation = conversation; this.emit('conversation', { id, conversation }); }));
       pty.ecoute('terminal', alive(() => { delete meta.canal; this.emit('terminal', { id }); }));
+      pty.ecoute('modele', alive((modele) => { meta.modele = modele; this.emit('modele', { id, meta }); }));
+      pty.ecoute('modeles', alive((liste) => this.emit('modeles', { id, meta, liste })));
       pty.ecoute('pas', alive((files = []) => this.emit('pas', { id, files })));
       pty.ecoute('demande', alive((question, done) => this.question?.(id, question, done)));
     }
@@ -372,6 +374,9 @@ class Terminals extends EventEmitter {
     if (on) s.lastWorking = Date.now();
     if (s.pty.etat?.()) this.look(s);
   }
+
+  // Another model for the next request, on its channel. False: it must start again.
+  regler(id, reglage) { return Boolean(this.sessions.get(id)?.pty.regler?.(reglage)); }
 
   // Its conversation, when its channel is the only one to have it (canal-acp.js).
   fil(id) { const pty = this.sessions.get(id)?.pty; return (!pty?.inner && pty?.fil) || null; }

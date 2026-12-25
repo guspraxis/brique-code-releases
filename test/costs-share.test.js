@@ -327,7 +327,8 @@ test('game totals: every Claude answer counted once (sub-agents too) and priced 
   fs.writeFileSync(path.join(claudeDir, 's1', 'subagents', 'agent-1.jsonl'), `${answer('b', 'claude-haiku-5-5', { input_tokens: 100, output_tokens: 10 })}\n`);
   const codexDay = path.join(home, '.codex', 'sessions', '2026', '11', '01');
   fs.mkdirSync(codexDay, { recursive: true });
-  const meta = (cwd) => JSON.stringify({ type: 'session_meta', payload: { cwd } });
+  // Its instructions are on that line too: 20 KB with a recent Codex.
+  const meta = (cwd) => JSON.stringify({ type: 'session_meta', payload: { cwd, base_instructions: 'x'.repeat(20000) } });
   const count = JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 500, cached_input_tokens: 200, output_tokens: 50 } } } });
   fs.writeFileSync(path.join(codexDay, 'mine.jsonl'), [meta(game), JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-6' } }), count, ''].join('\n'));
   fs.writeFileSync(path.join(codexDay, 'other.jsonl'), [meta(path.join(home, 'autre')), count, ''].join('\n'));
@@ -350,7 +351,7 @@ test('game totals: every Claude answer counted once (sub-agents too) and priced 
   assert.strictEqual(modelName('claude-sonnet-4-5-20250929'), 'Sonnet 4.5');
 });
 
-test('Claude agents: the mode on the command line, tool answers capped', () => {
+test('Claude agents: the model on the command line, tool answers capped', () => {
   const agents = require('../src/main/agents');
   const paths = require('../src/main/paths');
   const saved = process.env.BRIQUE_FAKE_AGENT;
@@ -360,7 +361,7 @@ test('Claude agents: the mode on the command line, tool answers capped', () => {
   fs.writeFileSync(exe, '');
   paths.setCustomPaths({ claude: exe });
   try {
-    const cmd = agents.launchCommand('claude', { name: 'Jeu', dir: os.tmpdir() }, { mode: 'eco' });
+    const cmd = agents.launchCommand('claude', { name: 'Jeu', dir: os.tmpdir() }, { reglage: { modele: 'sonnet', effort: 'low' } });
     assert.strictEqual(cmd.file, exe);
     const args = cmd.args.join(' ');
     assert.match(args, /--model sonnet/);

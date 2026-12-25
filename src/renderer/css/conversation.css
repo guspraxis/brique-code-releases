@@ -93,6 +93,10 @@ details[open] > summary.act-line::after { transform: rotate(90deg); }
 .chat-note { color: var(--faint); font-size: 12.5px; text-align: center; }
 .chat-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: -7px; font-size: 12px; }
 .chat-foot svg { width: 14px; height: 14px; }
+.chat-proof { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-height: 28px; color: var(--muted); font-size: 13px; }
+.chat-proof svg { width: 14px; height: 14px; }
+.chat-proof.ok svg { color: var(--green); }
+.chat-proof.ko { color: var(--red); }
 .chat-times summary { color: var(--faint); font-size: 12px; list-style: none; text-decoration: underline dotted; }
 .chat-times[open] { flex-basis: 100%; }
 .chat-times > div { display: grid; gap: 5px; max-width: 520px; margin-top: 6px; color: var(--muted); font-size: 12.5px; }
@@ -175,7 +179,6 @@ details[open] > summary.act-line::after { transform: rotate(90deg); }
 .pane-head .name small { margin-left: 5px; color: var(--faint); font-weight: 400; }
 .pane-head .role, .pane-head .team, .pane-head .tokens { color: var(--faint); font-size: 12px; }
 .pane-head .state { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 12px; }
-.pane-head .mode-menu { height: 24px; font-size: 12px; }
 .pane-head .pane-nav { font-size: 20px; line-height: 1; }
 .pane-head .pane-other-size { height: 24px; padding: 0 8px; font-size: 12px; }
 .pane-dots { display: flex; gap: 5px; align-items: center; }
