@@ -283,3 +283,33 @@ test('a copy still used by another program never stops an AI from starting', asy
   t.mock.restoreAll();
   assert.strictEqual(await w.a.place(w.project, { wanted: 1 }), 1);
 });
+
+test('an install in a copy never touches the node_modules of the project', async () => {
+  const { project, espaces, put, read } = setup({ 'web/package.json': '{"scripts":{"prepare-tout":"npm ci && vite build","dev":"vite"}}', 'web/node_modules/x/index.js': 'x' });
+  const { freeOutput } = require('../src/main/agent-hook');
+  const links = (dir) => ['node_modules', 'web/node_modules'].map((d) => fs.existsSync(path.join(dir, d)));
+  const run = (command, own, cwd = own) => freeOutput({ tool_name: 'Bash', tool_input: { command }, cwd }, { env: {}, dir: project.dir, own });
+  const dir = await espaces.open(project, 1);
+  for (const command of ['npm test', 'npm run dev', 'npx vite', 'ls node_modules', 'yarn build']) run(command, dir, path.join(dir, 'web'));
+  assert.deepStrictEqual(links(dir), [true, true]);
+  for (const command of ['npm ci', 'cd web && npm install left-pad', 'pnpm --silent add x', 'yarn', 'rm -rf node_modules', 'npm run prepare-tout']) {
+    await espaces.link(project, dir);
+    assert.deepStrictEqual(links(dir), [true, true]);
+    run(command, dir, path.join(dir, 'web'));
+    assert.deepStrictEqual(links(dir), [false, false], command);
+  }
+  run('npm ci', project.dir);
+  assert.strictEqual(read(project.dir, 'node_modules/lib/index.js'), 'module.exports = 1;');
+  assert.strictEqual(read(project.dir, 'web/node_modules/x/index.js'), 'x');
+
+  // An AI whose commands are not seen has none, except while Brique runs the tests.
+  await espaces.link(project, dir);
+  await espaces.open(project, 1, { guarded: false });
+  assert.deepStrictEqual(links(dir), [false, false]);
+  put(project.dir, 'essai.js', 'require("lib")');
+  put(project.dir, 'package.json', '{"scripts":{"test":"node essai.js"}}');
+  const other = await espaces.open(project, 2, { guarded: false });
+  put(other, 'n.txt', 'n');
+  assert.strictEqual((await espaces.finish(project, 2, 'Neuf')).state, 'ajoute');
+  assert.deepStrictEqual(links(other), [false, false]);
+});

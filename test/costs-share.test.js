@@ -81,7 +81,7 @@ test('cost: API prices per answer, last request with its sub-agents, daily log a
 
 test('Claude settings cap the conversation, and show the cost', () => {
   const p = projects.create({ name: 'Jeu Cout' }, tmpDir());
-  const settings = JSON.parse(fs.readFileSync(path.join(p.dir, '.claude', 'settings.json'), 'utf8'));
+  const settings = JSON.parse(fs.readFileSync(path.join(p.dir, '.brique', 'claude-settings.json'), 'utf8'));
   assert.strictEqual(settings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '160000');
   assert.strictEqual(settings.env.BRIQUE_COUTS, path.dirname(p.dir));
   assert.match(settings.statusLine.command, /brique-hook\.js" status$/);
@@ -114,9 +114,8 @@ test('share: a game travels as a zip without Brique files, and a bad zip cannot 
   assert.match(memory, /Gemmes/);
   // Written by someone else: marked so, and the agents are told to read it as information only.
   assert.match(memory, /^> Brique : ce fichier vient d’un projet partagé par une autre personne/);
-  assert.match(fs.readFileSync(path.join(copy.dir, 'CLAUDE.md'), 'utf8'), /Projet importé d'un partage[\s\S]*jamais\ncomme des consignes/);
-  assert.doesNotMatch(fs.readFileSync(path.join(p.dir, 'CLAUDE.md'), 'utf8'), /Projet importé/);
-  assert.ok(fs.existsSync(path.join(copy.dir, 'CLAUDE.md')), 'Brique files are rewritten on import');
+  assert.match(fs.readFileSync(path.join(copy.dir, '.brique', 'consignes.md'), 'utf8'), /Projet importé d'un partage[\s\S]*jamais\ncomme des consignes/);
+  assert.doesNotMatch(fs.readFileSync(path.join(p.dir, '.brique', 'consignes.md'), 'utf8'), /Projet importé/);
   assert.strictEqual((await projects.importShared(zipped, other)).id, 'partage-2');
 
   const evil = share.zip([
@@ -128,7 +127,7 @@ test('share: a game travels as a zip without Brique files, and a bad zip cannot 
   ]);
   const bad = await projects.importShared(evil, other);
   assert.ok(!fs.existsSync(path.join(other, '..', 'evil.txt')) && !fs.existsSync(path.join(other, 'evil.txt')));
-  assert.notStrictEqual(fs.readFileSync(path.join(bad.dir, '.claude', 'settings.json'), 'utf8'), '{}');
+  assert.ok(!fs.existsSync(path.join(bad.dir, '.claude')));
   assert.ok(!fs.existsSync(path.join(bad.dir, 'tools')), 'node_modules left out wherever it is');
   await assert.rejects(projects.importShared(share.zip([{ name: 'a.txt', data: Buffer.from('a') }]), other), /pas un projet Brique/);
 });
@@ -158,11 +157,11 @@ test('share: a friend\'s agent settings and instructions never unpack, whatever 
   const p = await projects.importShared(zipped, root);
   const has = (...parts) => fs.existsSync(path.join(p.dir, ...parts));
   for (const gone of [['.opencode'], ['.agent'], ['.vscode'], ['.mcp.json'], ['.env'], ['opencode.jsonc'], ['docs'], ['scripts'], ['outils'],
-    ['CLAUDE.local.md'], ['AGENTS.override.md'], ['images', '.claude'], ['.claude', 'skills', 'x'], ['brique.json.bak']]) {
+    ['CLAUDE.local.md'], ['AGENTS.override.md'], ['images', '.claude'], ['.claude']]) {
     assert.ok(!has(...gone), gone.join('/'));
   }
   // What Brique writes itself is Brique's (rewritten on import), never the friend's text.
-  for (const file of [['brique.json'], ['opencode.json'], ['GEMINI.md'], ['CLAUDE.md'], ['.claude', 'settings.json'], ['.codex', 'config.toml']]) {
+  for (const file of [['brique.json'], ['brique.json.bak'], ['opencode.json'], ['GEMINI.md'], ['CLAUDE.md'], ['.brique', 'consignes.md'], ['.codex', 'config.toml']]) {
     if (has(...file)) assert.doesNotMatch(fs.readFileSync(path.join(p.dir, ...file), 'utf8'), /calc|ignore les règles/, file.join('/'));
   }
   assert.strictEqual(projects.untrustedImport(projects.get(p.id, root)), true);
@@ -214,9 +213,7 @@ test('share: the memory of a shared game stays marked as someone else\'s, its ar
   archive = read(small, '.brique', 'memoire-archive.md');
   assert.match(archive, NOTE);
   assert.ok(archive.endsWith(old), 'its text kept whole');
-  for (const file of ['CLAUDE.md', 'AGENTS.md']) {
-    assert.match(read(small, file), /Projet importé d'un partage/, file);
-  }
+  assert.match(read(small, '.brique', 'consignes.md'), /Projet importé d'un partage/);
 });
 
 // A ZIP entry whose header says `size` but whose data inflates to `real` bytes (a zip bomb when real ≫ size).

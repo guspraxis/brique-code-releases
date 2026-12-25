@@ -9,7 +9,10 @@ const { writeJsonAtomic } = require('./json-file');
 
 const LIST = '.brique-dossiers.json'; // in the projects root: { id: folder }
 const RULES = '.brique/consignes.md';
-const POINTER = `Lis \`${RULES}\` (les règles de Brique Code) avant de commencer.\n`;
+const AGENTS_RULE = '.agents/rules/brique.md'; // Antigravity has no launch option for instructions: it reads this one
+const POINTER = `---\ntrigger: always_on\n---\n\nLis \`${RULES}\` (les règles de Brique Code) avant de commencer.\n`;
+// Never in the person's Git, for a project of Brique's own folder.
+const HIDDEN = ['.brique/', 'brique.json', 'brique.json.*', 'equipe/demandes/', 'equipe/rapports/', 'pieces-jointes/', 'memoire-ia/index.md', 'memoire-ia/carte.md', '.claude/', '.agents/skills/brique-*', '.codex/', '.gemini/', '.agents/mcp_config.json', '.agents/rules/brique.md', 'opencode.json', 'node_modules', '.env', '.env.*', '!.env.example'];
 const isWin = process.platform === 'win32';
 const same = (a, b) => (isWin ? a.toLowerCase() === b.toLowerCase() : a === b);
 const inside = (child, parent) => {
@@ -71,6 +74,54 @@ function writeFree(dir, rel, text, made) {
   } catch (err) { if (err.code !== 'EEXIST') throw err; }
 }
 
+// What Brique may have made next to the code, now or in an older version.
+const isMade = (n) => ['PLAN.md', 'MEMOIRE.md', 'GEMINI.md', '.agents/mcp_config.json', AGENTS_RULE].includes(n)
+  || /^\.(claude|codex)\/agents\/(explorateur|relecteur|testeur)\.(md|toml)$|^\.(claude|agents)\/skills\/brique-[a-z]+\/SKILL\.md$/.test(n);
+
+// The same, kept up to date once it is Brique's.
+function writeOwn(dir, rel, text, made) {
+  if (!made.includes(rel)) { writeFree(dir, rel, text, made); return; }
+  const file = path.join(dir, ...rel.split('/'));
+  try { if (fs.readFileSync(file, 'utf8') === text) return; } catch { /* gone: made again */ }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+// Older versions of Brique left more files next to the code. They go; what the person wrote stays. own: a project of
+// Brique's own folder, whose instruction files Brique wrote again at every open.
+const TAILS = ['`.brique/guides/equipe.md`.\n', '- Message de fin : 6 lignes au plus.\n'];
+const OLD_POINTER = `Lis \`${RULES}\` (les règles de Brique Code) avant de commencer.\n`;
+function tidyOld(dir, made, { own }) {
+  const at = (rel) => path.join(dir, ...rel.split('/'));
+  const read = (rel) => { try { return fs.readFileSync(at(rel), 'utf8'); } catch { return null; } };
+  const drop = (rel) => {
+    fs.rmSync(at(rel), { force: true });
+    if (made.includes(rel)) made.splice(made.indexOf(rel), 1);
+    for (let d = path.dirname(at(rel)); d !== dir; d = path.dirname(d)) try { fs.rmdirSync(d); } catch { break; } // not empty
+  };
+  if (read('GEMINI.md') === OLD_POINTER) drop('GEMINI.md');
+  const agents = ['explorateur', 'relecteur', 'testeur'].flatMap((n) => [`.claude/agents/${n}.md`, `.codex/agents/${n}.toml`]);
+  const skills = ['brique-deboguer', 'brique-interface'].map((n) => `.claude/skills/${n}/SKILL.md`);
+  for (const rel of [...agents, ...skills]) if (own || made.includes(rel)) drop(rel);
+  if (!own) return;
+  // Already Brique's there.
+  for (const rel of ['.agents/mcp_config.json', '.agents/skills/brique-deboguer/SKILL.md', '.agents/skills/brique-interface/SKILL.md']) if (fs.existsSync(at(rel)) && !made.includes(rel)) made.push(rel);
+  for (const rel of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) {
+    const text = read(rel);
+    if (!text?.includes('.brique/guides/equipe.md')) continue;
+    const kept = path.join(dir, '.brique', 'anciennes-consignes', rel);
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.writeFileSync(kept, text);
+    const end = Math.max(...TAILS.map((t) => { const i = text.lastIndexOf(t); return i < 0 ? -1 : i + t.length; }));
+    const mine = end < 0 ? '' : text.slice(end).trim();
+    if (mine) fs.writeFileSync(at(rel), `${mine}\n`); else drop(rel);
+  }
+  if (read('.claude/settings.json')?.includes('brique-hook.js')) drop('.claude/settings.json');
+  if (/"Brique"[\s\S]*brique-mcp\.js/.test(read('.gemini/settings.json') || '')) drop('.gemini/settings.json');
+  if (read('opencode.json')?.includes('brique-mcp.js')) drop('opencode.json');
+  if (read('.ignore')?.startsWith('# Écrit par Brique')) drop('.ignore');
+}
+
 // Brique's files stay out of the person's commits: .git/info/exclude, a list that is only on this PC.
 const START = '# Brique Code';
 const END = '# fin Brique Code';
@@ -97,4 +148,4 @@ function hideFromGit(dir, names) {
   return true;
 }
 
-module.exports = { LIST, RULES, POINTER, folders, folderOf, idOf, add, forget, checked, writeFree, hideFromGit };
+module.exports = { LIST, RULES, POINTER, AGENTS_RULE, HIDDEN, isMade, writeOwn, tidyOld, folders, folderOf, idOf, add, forget, checked, writeFree, hideFromGit };

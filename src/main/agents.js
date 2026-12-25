@@ -184,8 +184,7 @@ function personalFolders(home = os.homedir()) {
   } catch { return []; }
 }
 
-// Command that starts an agent inside a project. Project files (CLAUDE.md, AGENTS.md,
-// GEMINI.md, MCP configs) are written by projects.js before the first launch.
+// Command that starts an agent inside a project. Its files (.brique/) are written by projects.js before.
 // fresh: « Remise à zéro automatique des longues conversations » (Comptes IA › Claude). mode: modes.js.
 function launchCommand(agentId, project, { resume = false, sessionId = null, mode = 'normal', modeChanged = false, fresh = true, espace = null, partout = false } = {}) {
   const agent = byId(agentId);
@@ -207,12 +206,12 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
       '--mcp-config', '.brique/mcp.json',
       '--strict-mcp-config',
       '--permission-mode', 'acceptEdits',
-      // Also denied in .claude/settings.json: two locks, as a Workflow run can cost hundreds of dollars.
+      // Also denied in the settings: two locks, as a Workflow run can cost hundreds of dollars.
       '--disallowedTools', claudeOffTools().join(','),
       '--name', `${project.name}`,
     ];
-    // A folder the person already had keeps its own CLAUDE.md: Brique's rules are added on the side (linked.js).
-    if (project.linked) args.push('--append-system-prompt-file', RULES);
+    // The project's CLAUDE.md is the person's: Brique's rules and skills are added on the side.
+    args.push('--append-system-prompt-file', RULES, '--plugin-dir', '.brique/claude');
     // Its own copy (espaces.js): these folders are links to the project's.
     if (more.length) args.push('--add-dir', ...more);
     args.push(...strength, ...session);
@@ -220,8 +219,11 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
     const askFirst = require('./projects').untrustedImport(project);
     args = [...session, ...strength, ...codexArgs({ askFirst, gameDir: project.dir })];
     if (more.length) args.push('-c', `sandbox_workspace_write.writable_roots=[${more.map(tomlString).join(',')}]`);
-    const said = [project.linked && `Lis ${RULES} avant de commencer.`, open.length && require('./agent-hook').PARTOUT].filter(Boolean).join(' ');
-    if (said) args.push('-c', `developer_instructions=${tomlString(said)}`);
+    const said = [`Lis ${RULES} avant de commencer.`, open.length && require('./agent-hook').PARTOUT].filter(Boolean).join(' ');
+    args.push('-c', `developer_instructions=${tomlString(said)}`);
+    for (const [name, { description }] of Object.entries(require('./guide').CODEX_AGENTS)) {
+      args.push('-c', `agents.${name}.description=${tomlString(description)}`, '-c', `agents.${name}.config_file=${tomlString(path.join(project.dir, '.brique', 'codex', `${name}.toml`))}`);
+    }
     // « Tester mes IA » does without: nobody is there to accept it.
     guard = project.essai ? null : require('./garde').codexGuard({ dir: project.dir, exe: require('./projects').scriptRunner() });
     if (guard) args.push('-c', `hooks.PreToolUse=[{matcher="Bash|PowerShell",hooks=[{type="command",command=${tomlString(guard.command)},timeout=${guard.wait}}]}]`);
@@ -247,7 +249,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
   // .claude/skills (the same guides AGENTS.md names), all re-sent with every request (22 000 characters measured on
   // 2026-11-11, OpenCode 1.19.5). Off, as the person's CLAUDE.md is for Claude Code (claudeMdExcludes).
   if (command && agent.id === 'opencode') command.env = { ...(command.env || {}), OPENCODE_DISABLE_CLAUDE_CODE: '1' };
-  if (command && project.linked) {
+  if (command) {
     const file = (name) => path.join(project.dir, '.brique', name);
     if (agent.id === 'opencode') command.env.OPENCODE_CONFIG = file('opencode.json');
     if (agent.id === 'gemini') command.env = { ...(command.env || {}), GEMINI_CLI_SYSTEM_SETTINGS_PATH: file('gemini.json') };

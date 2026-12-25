@@ -140,7 +140,7 @@ function startAgent(ctx, opts) {
     throw new Error('Une IA travaille déjà dans cette copie.');
   }
   projects.writeAgentFiles(project);
-  return assemblage.place(project, { wanted, alone: opts.seul, used: list.map((r) => r.espace).filter(Boolean) })
+  return assemblage.place(project, { wanted, alone: opts.seul, used: list.map((r) => r.espace).filter(Boolean), agentId: opts.agentId })
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 

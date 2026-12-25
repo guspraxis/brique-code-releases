@@ -3,11 +3,10 @@
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const { hideFromGit } = require('./linked');
+const { hideFromGit, HIDDEN } = require('./linked');
 const { findOnPath } = require('./paths');
 
 const SECRET = /(^|\/)(\.env(\.(?!example$|sample$|template$)[^/]*)?|(secrets?|credentials)\.json|id_(rsa|ed25519)[^/]*|[^/]*\.(pem|key|p12|pfx))$/i;
-const HIDDEN = ['.brique/', 'brique.json', 'brique.json.*', 'equipe/demandes/', 'equipe/rapports/', 'pieces-jointes/', 'memoire-ia/index.md', 'memoire-ia/carte.md', '.claude/', '.agents/skills/brique-*', '.codex/', '.gemini/', '.agents/mcp_config.json', 'opencode.json', 'node_modules', '.env', '.env.*', '!.env.example'];
 
 function git(dir, args, { timeout = 30000, auth = null } = {}) {
   return new Promise((resolve) => {

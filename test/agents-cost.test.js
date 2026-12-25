@@ -89,7 +89,7 @@ test('Claude settings: tools, skills and memory a game never needs are off; the 
   const root = path.join(home, 'Documents', 'Brique');
   const p = projects.create({ name: 'Couts' }, root);
   projects.writeAgentFiles(p, home);
-  const settings = JSON.parse(fs.readFileSync(path.join(p.dir, '.claude', 'settings.json'), 'utf8'));
+  const settings = JSON.parse(fs.readFileSync(path.join(p.dir, '.brique', 'claude-settings.json'), 'utf8'));
   for (const tool of ['Workflow', 'Artifact', 'SendFeedback', 'ScheduleWakeup', 'ReportFindings']) assert.ok(settings.permissions.deny.includes(tool), tool);
   for (const kept of ['Agent', 'Skill', 'Bash', 'ToolSearch', 'AskUserQuestion']) assert.ok(!settings.permissions.deny.includes(kept), kept);
   assert.strictEqual(settings.enableArtifact, false);
@@ -172,13 +172,13 @@ test('guide: short, sub-agents have a budget, general-purpose is refused', () =>
     assert.match(agent, /\nmaxTurns: \d+\n/, name);
     assert.doesNotMatch(agent, /undefined/, name);
   }
-  for (const [name, agent] of Object.entries(CODEX_AGENTS)) assert.match(agent, /developer_instructions = "/, name);
+  for (const [name, agent] of Object.entries(CODEX_AGENTS)) assert.match(agent.config, /developer_instructions = "/, name);
   assert.match(GUIDES['equipe.md'], /equipe\/demandes\/<nom>\.json/);
   const refused = JSON.parse(hook.run('agent', JSON.stringify({ tool_name: 'Agent', tool_input: { subagent_type: 'general-purpose', prompt: 'x' } })));
   assert.strictEqual(refused.hookSpecificOutput.permissionDecision, 'deny');
   for (const name of Object.keys(CLAUDE_AGENTS)) assert.ok(refused.hookSpecificOutput.permissionDecisionReason.includes(name), name);
   assert.strictEqual(JSON.parse(hook.run('agent', JSON.stringify({ tool_name: 'Agent', tool_input: { prompt: 'x' } }))).hookSpecificOutput.permissionDecision, 'deny', 'no type = general-purpose');
-  assert.strictEqual(hook.run('agent', JSON.stringify({ tool_name: 'Agent', tool_input: { subagent_type: 'explorateur' } })), '');
+  assert.strictEqual(hook.run('agent', JSON.stringify({ tool_name: 'Agent', tool_input: { subagent_type: 'brique:explorateur' } })), '');
   assert.strictEqual(hook.run('agent', JSON.stringify({ tool_name: 'TaskStop', tool_input: { task_id: 'x' } })), '', 'other tools untouched');
 });
 

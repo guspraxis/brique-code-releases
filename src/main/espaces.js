@@ -9,7 +9,9 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { projectCommands } = require('./commands');
 const { BRANCH } = require('./versions');
-const { SKILLS, SKILL_FOLDERS } = require('./guide');
+const { SKILLS } = require('./guide');
+const { AGENTS_RULE } = require('./linked');
+const { unlinkPackages } = require('./agent-hook');
 
 const TEST_MS = 5 * 60 * 1000;
 const TAIL = 3000;
@@ -109,6 +111,7 @@ class Espaces {
     this.versions = versions;
     this.runCommand = run;
     this.states = new Map(); // `${project id}/${n}` -> what the last finish said
+    this.unguarded = new Set(); // copies without the project's node_modules
   }
 
   git(dir, args, what = null) {
@@ -118,7 +121,8 @@ class Espaces {
 
   exists(project, n) { return fs.existsSync(path.join(dirOf(project.id, n), '.git')); }
 
-  async open(project, n) {
+  // guarded: this AI's installs are watched (agent-hook.js), it may use the project's node_modules. The others make their own.
+  async open(project, n, { guarded = true } = {}) {
     if (!root()) throw new Error('Espaces indisponibles.');
     const v = this.versions;
     return v.serial(project, async () => {
@@ -139,7 +143,8 @@ class Espaces {
         await v.run(project, ['worktree', 'prune']);
         await v.must(project, ['worktree', 'add', '-q', '--force', '-B', branchOf(n), dir, BRANCH], 'copier le projet');
       }
-      await this.link(project, dir);
+      if (guarded) this.unguarded.delete(dir); else { this.unguarded.add(dir); unlinkPackages(dir); }
+      await this.link(project, dir, { packages: guarded });
       return dir;
     });
   }
@@ -150,18 +155,17 @@ class Espaces {
     return ['', ...new Set(out.split('\n').filter(Boolean).map((f) => path.posix.dirname(f)).filter((d) => d !== '.'))].slice(0, 60);
   }
 
-  async link(project, dir) {
+  async link(project, dir, { packages = true } = {}) {
     for (const rel of SHARED) linkTo(path.join(project.dir, rel), path.join(dir, rel));
-    // Antigravity reads its MCP servers there (projects.js).
-    const mcp = path.join('.agents', 'mcp_config.json');
-    if (fs.existsSync(path.join(project.dir, mcp))) {
-      fs.mkdirSync(path.join(dir, '.agents'), { recursive: true });
-      try { fs.copyFileSync(path.join(project.dir, mcp), path.join(dir, mcp), fs.constants.COPYFILE_EXCL); } catch { /* there already */ }
+    // What Brique put in .agents/ is in no version (projects.js).
+    for (const rel of ['.agents/mcp_config.json', AGENTS_RULE]) {
+      if (!fs.existsSync(path.join(project.dir, rel))) continue;
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      try { fs.copyFileSync(path.join(project.dir, rel), path.join(dir, rel), fs.constants.COPYFILE_EXCL); } catch { /* there already */ }
     }
-    // A folder the person already had may have its own .claude or .agents in Git: Brique's skills are not in it.
-    for (const folder of SKILL_FOLDERS) for (const name of Object.keys(SKILLS)) linkTo(path.join(project.dir, folder, name), path.join(dir, folder, name));
+    for (const name of Object.keys(SKILLS)) linkTo(path.join(project.dir, '.agents', 'skills', name), path.join(dir, '.agents', 'skills', name));
     for (const at of await this.packages(project)) {
-      for (const name of DEPENDENCIES) linkTo(path.join(project.dir, at, name), path.join(dir, at, name));
+      for (const name of DEPENDENCIES) if (packages || name !== 'node_modules') linkTo(path.join(project.dir, at, name), path.join(dir, at, name));
       let names = [];
       try { names = fs.readdirSync(path.join(project.dir, at)); } catch { continue; }
       for (const name of names.filter((f) => /^\.env(\.|$)/.test(f) || f === 'opencode.json')) {
@@ -278,7 +282,10 @@ class Espaces {
       if (work.conflict) return say({ state: 'conflit', files: work.conflict });
       let tests = null;
       if (test && !force) {
-        tests = await this.test(project, dirOf(project.id, n));
+        const dir = dirOf(project.id, n);
+        // Lent for the tests only.
+        if (this.unguarded.has(dir)) await this.link(project, dir);
+        try { tests = await this.test(project, dir); } finally { if (this.unguarded.has(dir)) unlinkPackages(dir); }
         // A first failure is just as blocking as a regression. Only an explicit override can accept it.
         if (!tests.ran && projectCommands(project.dir).some((c) => c.label === 'Tests')) {
           return say({ state: 'attente', why: 'La commande de tests du projet a disparu de la copie. Vérifie les changements avant de les ajouter.' });

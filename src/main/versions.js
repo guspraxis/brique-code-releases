@@ -17,7 +17,7 @@ const { execFile } = require('child_process');
 const BRANCH = 'principal';
 const EXCLUDE = [
   // No « / » at the end: in an agent's copy they are links (espaces.js).
-  '.brique', '/.claude', '/.agents/skills/brique-*', '/.codex', '/.gemini', '/.agents/mcp_config.json', '/opencode.json', '/brique.json', '/brique.json.bak', '/equipe/demandes', '/equipe/rapports', '/pieces-jointes', '/memoire-ia',
+  '.brique', '/.claude', '/.agents/skills/brique-*', '/.codex', '/.gemini', '/.agents/mcp_config.json', '/.agents/rules/brique.md', '/opencode.json', '/brique.json', '/brique.json.bak', '/equipe/demandes', '/equipe/rapports', '/pieces-jointes', '/memoire-ia',
   'node_modules', '.venv', 'venv', '__pycache__/', '.next/', '.cache/', 'coverage/', 'dist/', '*.log',
   '.env', '.env.*', '!.env.example', '*.pem', '*.key', '*.p12', '*.pfx', 'id_rsa*', 'id_ed25519*', 'secrets.json', 'credentials.json', '',
 ].join('\n');

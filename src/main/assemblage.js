@@ -9,6 +9,7 @@ const relecture = require('./relecture');
 const MAX_ASKS = 2;
 const AVIS_MS = 150 * 1000; // Claude Code gives a tool 3 minutes
 const AVIS_COUNT = 3; // opinions an AI may ask for in an hour
+const GUARDED = ['claude', 'codex']; // agent-hook.js sees their commands
 
 // « Claude Code #2 (interface) : Construis le menu » for a version's name.
 function label(entry, meta) {
@@ -46,7 +47,7 @@ class Assemblage {
   changed(projectId) { this.ctx.send('espaces:changed', { projectId }); }
 
   // The number of a copy ready for a new agent (or the one it had), null when it works in the project itself.
-  async place(project, { wanted = null, used = [], alone = false } = {}) {
+  async place(project, { wanted = null, used = [], alone = false, agentId = null } = {}) {
     if (!wanted && !alone && !this.manual() && !this.on()) return null;
     if (process.env.BRIQUE_NO_VERSIONS) throw new Error('Impossible de créer une copie sans les versions.');
     const no = new Set([...used, ...this.espaces.numbers(project)]);
@@ -56,7 +57,7 @@ class Assemblage {
         n = 1;
         while (no.has(n) || this.taken.has(`${project.id}/${n}`)) n += 1;
       }
-      try { return await this.make(project, n); } catch (err) {
+      try { return await this.make(project, n, agentId); } catch (err) {
         if (err.code !== 'OCCUPE' || tries >= 6) throw err;
         // A program still uses that folder: the next one.
         no.add(n);
@@ -65,12 +66,12 @@ class Assemblage {
     }
   }
 
-  async make(project, n) {
+  async make(project, n, agentId) {
     const key = `${project.id}/${n}`;
     if (this.taken.has(key)) throw new Error('Cette copie est déjà en cours de préparation.');
     this.taken.add(key);
     try {
-      await this.espaces.open(project, n);
+      await this.espaces.open(project, n, { guarded: !agentId || GUARDED.includes(agentId) });
       return n;
     } catch (err) {
       log.warn('espaces', { jeu: project.id, message: err.message });

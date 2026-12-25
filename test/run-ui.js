@@ -106,12 +106,12 @@ function sharedGameChecked(root) {
   try {
     if (read('.brique-partages.json').includes('projet-ami')) errors.push('still listed as not looked at');
     if (read('projet-ami', 'brique.json').importTrusted !== true) errors.push('brique.json without importTrusted');
-    const allow = read('projet-ami', '.claude', 'settings.json').permissions.allow;
+    const allow = read('projet-ami', '.brique', 'claude-settings.json').permissions.allow;
     if (!allow.includes('mcp__Brique')) errors.push(`agent files not rewritten after the yes: ${allow}`);
     for (const file of ['memoire-ia/decisions.md', '.brique/memoire-archive.md']) {
       if (!text('projet-ami', ...file.split('/')).startsWith('> Brique : ce fichier vient d’un projet partagé')) errors.push(`${file} not marked as shared`);
     }
-    if (!/Projet importé d'un partage/.test(text('projet-ami', 'CLAUDE.md'))) errors.push('CLAUDE.md does not say the files come from someone else');
+    if (!/Projet importé d'un partage/.test(text('projet-ami', '.brique', 'consignes.md'))) errors.push('consignes.md does not say the files come from someone else');
   } catch (err) {
     errors.push(`files after the run: ${err.message}`);
   }

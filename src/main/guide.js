@@ -1,4 +1,4 @@
-// Everything the agents read in a project folder: CLAUDE.md / AGENTS.md / GEMINI.md (read at every start, so short),
+// Everything the agents read in a project folder: .brique/consignes.md (given at every start, so short),
 // .brique/guides/equipe.md (read only for a big job), the skills (skills/, read only when one applies) and the
 // sub-agents of Claude Code and Codex.
 const fs = require('fs');
@@ -149,12 +149,11 @@ const AIDES = [
 
 const CLAUDE_AGENTS = Object.fromEntries(AIDES.map((a) => [a.name, subAgent(a)]));
 const CODEX_AGENTS = Object.fromEntries(AIDES.map((a) => [a.name,
-  `name = "${a.name}"\ndescription = "${a.description}"\nmodel_reasoning_effort = "medium"\ndeveloper_instructions = ${JSON.stringify(a.text)}\n`]));
+  { description: a.description, config: `model_reasoning_effort = "medium"\ndeveloper_instructions = ${JSON.stringify(a.text)}\n` }]));
 
-// Their names start with « brique- »: never the person's own skills. Claude Code reads .claude/skills; Codex, Antigravity,
-// Gemini and OpenCode read .agents/skills. Codex may show only their names: agentGuide says when to read them.
+// Their names start with « brique- »: never the person's own skills. Codex may show only their names: agentGuide says when
+// to read them.
 const SKILLS_DIR = path.join(__dirname, 'skills');
 const SKILLS = Object.fromEntries(fs.readdirSync(SKILLS_DIR).sort().map((name) => [name, fs.readFileSync(path.join(SKILLS_DIR, name, 'SKILL.md'), 'utf8')]));
-const SKILL_FOLDERS = ['.claude/skills', '.agents/skills'];
 
-module.exports = { SKILLS, SKILL_FOLDERS, agentGuide, planFile, GUIDES: { 'equipe.md': GUIDE_EQUIPE }, CLAUDE_AGENTS, CODEX_AGENTS };
+module.exports = { SKILLS, agentGuide, planFile, GUIDES: { 'equipe.md': GUIDE_EQUIPE }, CLAUDE_AGENTS, CODEX_AGENTS };

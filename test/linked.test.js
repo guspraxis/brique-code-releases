@@ -149,8 +149,8 @@ test('chaque IA reçoit les consignes au lancement', () => {
     assert.deepStrictEqual(read(start('gemini').env.GEMINI_CLI_SYSTEM_SETTINGS_PATH).context.fileName, ['GEMINI.md', '.brique/consignes.md']);
     assert.deepStrictEqual(read(start('opencode').env.OPENCODE_CONFIG).instructions, ['.brique/consignes.md']);
     assert.ok(read(path.join(p.dir, '.brique', 'claude-settings.json')).hooks.PreToolUse);
-    assert.doesNotMatch(start('claude', own).args, /consignes/);
-    assert.strictEqual(start('opencode', own).env.OPENCODE_CONFIG, undefined);
+    assert.match(start('claude', own).args, /consignes[\s\S]*--plugin-dir.*\.brique\/claude/);
+    assert.match(start('codex', own).args, /agents\.explorateur\.config_file=.*explorateur\.toml/);
   } finally { process.env.PATH = before; paths.clearPathCache(); }
 });
 
@@ -163,4 +163,30 @@ test('commandes trouvées dans les fichiers du projet', () => {
   assert.deepStrictEqual(of({ 'App.sln': '' }), ['dotnet test']);
   assert.deepStrictEqual(of({ Makefile: 'all:\n\ntest: all\n\tx' }), ['make test']);
   assert.deepStrictEqual(of({ 'package.json': '{cassé', 'a.txt': '' }), []);
+});
+
+test('tes consignes restent, celles des anciennes versions de Brique s’en vont', () => {
+  const root = tmpDir('brique-racine-');
+  const p = projects.create({ name: 'Ancien' }, root);
+  const at = (...f) => path.join(p.dir, ...f);
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(at(rel)), { recursive: true }); fs.writeFileSync(at(rel), text); };
+  const guide = fs.readFileSync(at('.brique', 'consignes.md'), 'utf8');
+  put('CLAUDE.md', `${guide}\n## Chez moi\n\nToujours en TypeScript.\n`);
+  put('AGENTS.md', guide);
+  put('GEMINI.md', 'à moi');
+  put('.claude/settings.json', '{"hooks":"x/brique-hook.js"}');
+  put('.claude/agents/testeur.md', 'ancien');
+  put('.claude/agents/perso.md', 'à moi');
+  put('.codex/agents/testeur.toml', 'ancien');
+  put('.gemini/settings.json', '{"mcpServers":{"Brique":{"args":["brique-mcp.js"]}}}');
+  put('opencode.json', '{"mcp":["brique-mcp.js"]}');
+  projects.open(p.id, root);
+  assert.strictEqual(fs.readFileSync(at('CLAUDE.md'), 'utf8'), '## Chez moi\n\nToujours en TypeScript.\n');
+  assert.strictEqual(fs.readFileSync(at('.brique', 'anciennes-consignes', 'AGENTS.md'), 'utf8'), guide);
+  assert.strictEqual(fs.readFileSync(at('GEMINI.md'), 'utf8'), 'à moi');
+  assert.deepStrictEqual(fs.readdirSync(at('.claude', 'agents')), ['perso.md']);
+  for (const gone of ['AGENTS.md', '.claude/settings.json', '.codex', '.gemini', 'opencode.json']) assert.ok(!fs.existsSync(at(gone)), gone);
+  fs.appendFileSync(at('CLAUDE.md'), 'Une règle de plus.\n');
+  projects.open(p.id, root);
+  assert.match(fs.readFileSync(at('CLAUDE.md'), 'utf8'), /Une règle de plus/);
 });

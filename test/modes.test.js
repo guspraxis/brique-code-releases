@@ -48,13 +48,14 @@ test('skills: well formed, short, where each AI reads them, and never over the p
   try {
     const p = projects.create({ name: 'Essai' }, root);
     const [first] = Object.keys(SKILLS);
-    for (const folder of ['.claude', '.agents']) assert.strictEqual(fs.readFileSync(path.join(p.dir, folder, 'skills', first, 'SKILL.md'), 'utf8'), SKILLS[first]);
+    for (const folder of ['.brique/claude', '.agents']) assert.strictEqual(fs.readFileSync(path.join(p.dir, folder, 'skills', first, 'SKILL.md'), 'utf8'), SKILLS[first]);
     const own = path.join(root, '..', `${path.basename(root)}-perso`);
-    fs.mkdirSync(path.join(own, '.claude', 'skills', first), { recursive: true });
-    fs.writeFileSync(path.join(own, '.claude', 'skills', first, 'SKILL.md'), 'à moi');
+    fs.mkdirSync(path.join(own, '.agents', 'skills', first), { recursive: true });
+    fs.writeFileSync(path.join(own, '.agents', 'skills', first, 'SKILL.md'), 'à moi');
     const opened = projects.openFolder(own, root);
-    assert.strictEqual(fs.readFileSync(path.join(own, '.claude', 'skills', first, 'SKILL.md'), 'utf8'), 'à moi');
-    assert.ok(opened.made.includes(`.agents/skills/${first}/SKILL.md`) && !opened.made.includes(`.claude/skills/${first}/SKILL.md`));
+    assert.strictEqual(fs.readFileSync(path.join(own, '.agents', 'skills', first, 'SKILL.md'), 'utf8'), 'à moi');
+    assert.ok(opened.made.includes('.agents/rules/brique.md') && !opened.made.includes(`.agents/skills/${first}/SKILL.md`));
+    assert.ok(!fs.existsSync(path.join(own, '.claude')));
     fs.rmSync(own, { recursive: true, force: true });
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

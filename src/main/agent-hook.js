@@ -639,8 +639,8 @@ function rotateMemory(dir = gameDir(), now = new Date()) {
 
 // ---- Sub-agents ----
 // The built-in "general-purpose" sub-agent (also the default) has no budget: it inherits the whole context window and
-// ran 400-550-call builds (~20 $ each). Brique's specialists have one (.claude/agents: autoCompactWindow, maxTurns).
-const SPECIALISTS = ['explorateur', 'relecteur', 'testeur'];
+// ran 400-550-call builds (~20 $ each). Brique's specialists have one (guide.js: maxTurns).
+const SPECIALISTS = ['brique:explorateur', 'brique:relecteur', 'brique:testeur'];
 
 // Long waits in a shell (sleep, Start-Sleep, timeout): a whole call of the agent for nothing.
 function waitSeconds(command) {
@@ -753,6 +753,28 @@ function askReason(command, from, roots = [from], open = []) {
   return null;
 }
 
+// A copy's node_modules is a link to the project's (espaces.js): « npm ci » there would empty the project's own. The
+// links go before such a command, which then makes the copy's own folder.
+const PACKAGES = /\b(npm|pnpm|yarn|bun)(\.cmd|\.exe)?\s+(?:-\S+\s+)*(ci|clean-install|i|in|install|add|remove|rm|un|uninstall|update|up|upgrade|dedupe|prune|rebuild|link|import)\b|(^|[;&|]\s*)yarn(\.cmd)?\s*($|[;&|])/i;
+const RUNS = /\b(?:npm|pnpm|yarn|bun)(?:\.cmd|\.exe)?\s+(?:run(?:-script)?\s+)?([\w:.-]+)/gi;
+function installs(command, from) {
+  const text = String(command || '');
+  if (PACKAGES.test(text) || /\bnode_modules\b/.test(text) && WRITES.test(text)) return true;
+  let scripts = {};
+  try { scripts = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8')).scripts || {}; } catch { return false; }
+  return [...text.matchAll(RUNS)].some(([, name]) => [`pre${name}`, name, `post${name}`].some((s) => PACKAGES.test(String(scripts[s] || ''))));
+}
+
+function unlinkPackages(folder, depth = 0) {
+  let list = [];
+  try { list = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
+  for (const e of list) {
+    const full = path.join(folder, e.name);
+    if (e.name === 'node_modules') { if (fs.lstatSync(full).isSymbolicLink()) fs.unlinkSync(full); }
+    else if (e.isDirectory() && depth < 6 && !e.name.startsWith('.')) unlinkPackages(full, depth + 1);
+  }
+}
+
 // Sending to GitHub goes through Brique: signed in, one yes for the project, and the person sees what came of it.
 function onGitHub(dir) {
   try { return /url\s*=\s*\S*github\.com/i.test(fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8')); } catch { return true; }
@@ -765,6 +787,7 @@ function freeOutput(input, { env = process.env, dir = gameDir(), own = env.CLAUD
   if (/\bgit\s+(?:-c\s+\S+\s+|-C\s+\S+\s+)*push\b/.test(command) && onGitHub(dir)) return say('deny', 'Brique : envoie avec l’outil `github` du serveur Brique, action "envoyer". Il est déjà connecté et crée le dépôt privé s’il manque.');
   if (/(^|[;&|]\s*)gh(\.exe)?\s/.test(command)) return say('deny', 'Brique : passe par l’outil `github` du serveur Brique (etat, envoyer, lire, ecrire), déjà connecté au compte.');
   // own: an agent in its own copy works there (espaces.js).
+  if (path.resolve(own) !== path.resolve(dir) && installs(command, input.cwd || own)) unlinkPackages(own);
   const why = askReason(command, input.cwd || own, [dir, own], String(env.BRIQUE_PARTOUT || '').split(path.delimiter).filter(Boolean));
   return why ? say('ask', `Brique : cette commande ${why}.`) : '';
 }
@@ -915,5 +938,5 @@ if (require.main === module) {
 module.exports = {
   readLog, run, usageCost, lastRequestCost, linesCost, todayCost, statusLine, money,
   freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
-  PARTOUT, codexOutput, agentOutput, askReason, freeOutput, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
+  PARTOUT, codexOutput, agentOutput, askReason, freeOutput, unlinkPackages, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

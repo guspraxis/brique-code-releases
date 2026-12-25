@@ -22,11 +22,12 @@ test('create writes the agent files and lists projects', () => {
   const b = projects.create({ name: 'Mon Obby' }, root);
   assert.strictEqual(a.id, 'mon-obby');
   assert.strictEqual(b.id, 'mon-obby-2');
-  for (const file of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'memoire-ia/plan.md', 'memoire-ia/decisions.md', 'memoire-ia/index.md', 'opencode.json', '.brique/mcp.json', '.claude/settings.json', '.gemini/settings.json']) {
+  for (const file of ['memoire-ia/plan.md', 'memoire-ia/decisions.md', 'memoire-ia/index.md', '.brique/consignes.md', '.brique/mcp.json', '.brique/claude-settings.json', '.brique/gemini.json', '.brique/opencode.json']) {
     assert.ok(fs.existsSync(path.join(a.dir, file)), file);
   }
-  assert.match(fs.readFileSync(path.join(a.dir, 'CLAUDE.md'), 'utf8'), /Un obby de lave/);
-  const settings = JSON.parse(fs.readFileSync(path.join(a.dir, '.claude', 'settings.json'), 'utf8'));
+  assert.deepStrictEqual(fs.readdirSync(a.dir).filter((f) => !f.endsWith('.bak')).sort(), ['.agents', '.brique', 'brique.json', 'equipe', 'memoire-ia']);
+  assert.match(fs.readFileSync(path.join(a.dir, '.brique', 'consignes.md'), 'utf8'), /Un obby de lave/);
+  const settings = JSON.parse(fs.readFileSync(path.join(a.dir, '.brique', 'claude-settings.json'), 'utf8'));
   assert.deepStrictEqual(settings.permissions.allow, ['mcp__Brique', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch']);
   assert.strictEqual(projects.list(root).length, 2);
   assert.throws(() => projects.create({ name: '  ' }, root), /nom/);
@@ -353,7 +354,7 @@ test('Gemini keys: new "AQ." keys accepted, Google asked before saving, game fol
   assert.deepStrictEqual(await agents.checkGeminiKey('AQ.cle', async () => { throw new Error('offline'); }), { ok: null });
   const dir = tmpDir();
   const p = projects.create({ name: 'Gem' }, dir);
-  const settings = JSON.parse(fs.readFileSync(path.join(p.dir, '.gemini', 'settings.json'), 'utf8'));
+  const settings = JSON.parse(fs.readFileSync(path.join(p.dir, '.brique', 'gemini.json'), 'utf8'));
   assert.strictEqual(settings.security.auth.selectedType, 'gemini-api-key');
 });
 
@@ -363,7 +364,7 @@ test('agent start: Brique’s own files written once per session, settings and t
   const guide = path.join(p.dir, '.brique', 'guides', 'equipe.md');
   fs.writeFileSync(guide, 'changé');
   const old = new Date(2020, 0, 1);
-  const settings = ['.claude/settings.json', '.brique/mcp.json', '.gemini/settings.json', 'opencode.json'].map((f) => path.join(p.dir, ...f.split('/')));
+  const settings = ['.brique/claude-settings.json', '.brique/mcp.json', '.brique/gemini.json', '.brique/opencode.json'].map((f) => path.join(p.dir, ...f.split('/')));
   for (const f of settings) fs.utimesSync(f, old, old);
   // A helper starting in the same session (term:startAgent): the guides are not written again, the settings untouched.
   projects.writeAgentFiles(p);

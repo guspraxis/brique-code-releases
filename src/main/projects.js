@@ -3,7 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { projectsRoot, gitBash, isWin } = require('./paths');
-const { agentGuide, planFile, GUIDES, CLAUDE_AGENTS, CODEX_AGENTS, SKILLS, SKILL_FOLDERS } = require('./guide');
+const { agentGuide, planFile, GUIDES, CLAUDE_AGENTS, CODEX_AGENTS, SKILLS } = require('./guide');
 const { claudeOffTools, CLAUDE_FLAGS_FILE } = require('./agents');
 const { claudeFolder } = require('./task-log');
 const { rotateMemory, ARCHIVE } = require('./agent-hook');
@@ -107,25 +107,31 @@ function untrustedImport(project) {
 // Brique's own files, which change only with Brique: written once per session for each project.
 const ownFilesWritten = new Set();
 
-function writeOwnFiles(dir, hookFile, made = null) {
+function writeOwnFiles(dir, made = []) {
+  const at = (...rel) => path.join(dir, '.brique', ...rel);
   const copy = (from, to) => writeIfChanged(to, fs.readFileSync(path.join(__dirname, from), 'utf8'));
-  for (const [name, text] of Object.entries(GUIDES)) writeIfChanged(path.join(dir, '.brique', 'guides', name), text);
-  const write = (rel, text) => (made ? linked.writeFree(dir, rel, text, made) : writeIfChanged(path.join(dir, ...rel.split('/')), text));
-  for (const [name, text] of Object.entries(CLAUDE_AGENTS)) write(`.claude/agents/${name}.md`, text);
-  for (const [name, text] of Object.entries(CODEX_AGENTS)) write(`.codex/agents/${name}.toml`, text);
-  for (const folder of SKILL_FOLDERS) for (const [name, text] of Object.entries(SKILLS)) write(`${folder}/${name}/SKILL.md`, text);
-  copy('agent-hook.js', hookFile);
-  copy('equipe.js', path.join(path.dirname(hookFile), 'equipe.js')); // the hook applies the same rules
-  copy('souvenirs.js', path.join(path.dirname(hookFile), 'souvenirs.js'));
-  copy(path.join('mcp', 'brique-mcp.js'), path.join(dir, '.brique', 'mcp', 'brique-mcp.js'));
+  for (const [name, text] of Object.entries(GUIDES)) writeIfChanged(at('guides', name), text);
+  // Claude Code loads its skills and sub-agents from here (--plugin-dir), Codex its sub-agents (agents.js).
+  writeIfChanged(at('claude', '.claude-plugin', 'plugin.json'), PLUGIN);
+  for (const [name, text] of Object.entries(CLAUDE_AGENTS)) writeIfChanged(at('claude', 'agents', `${name}.md`), text);
+  for (const [name, text] of Object.entries(SKILLS)) writeIfChanged(at('claude', 'skills', name, 'SKILL.md'), text);
+  for (const [name, { config }] of Object.entries(CODEX_AGENTS)) writeIfChanged(at('codex', `${name}.toml`), config);
+  // The other AIs only look in .agents/.
+  for (const [name, text] of Object.entries(SKILLS)) linked.writeOwn(dir, `.agents/skills/${name}/SKILL.md`, text, made);
+  linked.writeOwn(dir, linked.AGENTS_RULE, linked.POINTER, made);
+  copy('agent-hook.js', at('hooks', 'brique-hook.js'));
+  copy('equipe.js', at('hooks', 'equipe.js')); // the hook applies the same rules
+  copy('souvenirs.js', at('hooks', 'souvenirs.js'));
+  copy(path.join('mcp', 'brique-mcp.js'), at('mcp', 'brique-mcp.js'));
   // A project with "type": "module" in its package.json would have Node read these scripts as ES modules.
-  for (const folder of [path.dirname(hookFile), path.join(dir, '.brique', 'mcp')]) writeIfChanged(path.join(folder, 'package.json'), '{ "type": "commonjs" }\n');
+  for (const folder of ['hooks', 'mcp']) writeIfChanged(at(folder, 'package.json'), '{ "type": "commonjs" }\n');
+  // The agents' broad searches skip Brique's own files.
+  writeIfChanged(at('.ignore'), IGNORED.map((f) => `${f}\n`).join(''));
 }
 
 // « Ça marche pas ? » (diagnostic.js): Brique's files written again now, when one went missing.
 function rewriteOwnFiles(dir) {
-  const meta = readMeta(dir);
-  writeOwnFiles(dir, path.join(dir, '.brique', 'hooks', 'brique-hook.js'), meta?.linked ? [...(meta.made || [])] : null);
+  writeOwnFiles(dir, [...(readMeta(dir)?.made || [])]);
   ownFilesWritten.add(dir);
 }
 
@@ -215,19 +221,8 @@ function briqueServer(dir, exe = scriptRunner()) {
   };
 }
 
-// <project>/.ignore: the agents' broad searches skip Brique's own files. One the person made is left alone.
-const IGNORE_MARK = '# Écrit par Brique';
-const IGNORED = ['.brique/guides/', '.brique/hooks/', '.brique/mcp/', '.brique/equipe/', '.brique/versions/',
-  '.brique/sessions/', '.brique/terminaux/', '.brique/nouvelle-conversation/', '.claude/', '.agents/', '.codex/', '.gemini/', 'memoire-ia/index.md', 'memoire-ia/carte.md'];
-function writeIgnoreFile(dir) {
-  const file = path.join(dir, '.ignore');
-  let old = null;
-  try { old = fs.readFileSync(file, 'utf8'); } catch { /* none yet */ }
-  if (old !== null && !old.startsWith(IGNORE_MARK)) return false;
-  const text = `${IGNORE_MARK} : les recherches larges des agents restent dans le projet.\n${IGNORED.join('\n')}\n`;
-  writeIfChanged(file, text);
-  return true;
-}
+const PLUGIN = `${JSON.stringify({ name: 'brique', version: '1.0.0', description: 'Brique Code' }, null, 2)}\n`;
+const IGNORED = ['guides/', 'hooks/', 'mcp/', 'claude/', 'codex/', 'equipe/', 'versions/', 'sessions/', 'terminaux/', 'nouvelle-conversation/'];
 
 // Writes the files the agents read on start. Safe to call on every open.
 function writeAgentFiles(project, home = os.homedir()) {
@@ -235,40 +230,31 @@ function writeAgentFiles(project, home = os.homedir()) {
   // A shared project not looked at yet: the guide asks the agent to say first what it is about to do.
   const askFirst = untrustedImport(project);
   const guide = agentGuide({ ...project, askFirst, commands: projectCommands(dir) });
-  // Files of an opened folder that Brique made itself (linked.js): the others are the person's, never written.
-  const made = project.linked ? [...(project.made || [])] : null;
-  if (made) {
-    writeIfChanged(path.join(dir, ...linked.RULES.split('/')), guide);
-    // Antigravity has no launch option for instructions: it reads this file.
-    linked.writeFree(dir, 'GEMINI.md', linked.POINTER, made);
-  } else for (const file of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) writeIfChanged(path.join(dir, file), guide);
+  // Files next to the code that Brique made itself (linked.js): the others are the person's, never written.
+  const made = [...(project.made || [])];
+  linked.tidyOld(dir, made, { own: !project.linked });
+  writeIfChanged(path.join(dir, ...linked.RULES.split('/')), guide);
   const hookFile = path.join(dir, '.brique', 'hooks', 'brique-hook.js');
   if (!ownFilesWritten.has(dir) || !fs.existsSync(hookFile)) {
-    writeOwnFiles(dir, hookFile, made);
+    writeOwnFiles(dir, made);
     ownFilesWritten.add(dir);
   }
   // The chief drops its team requests here (team.js).
   for (const folder of ['demandes', 'rapports']) fs.mkdirSync(path.join(dir, 'equipe', folder), { recursive: true });
-  memoire.moveOld(dir, made);
-  for (const [name, text] of [[memoire.PLAN, planFile(project)], [memoire.DECISIONS, '# Décisions\n\nDécisions importantes, une par ligne courte.\n']]) {
+  memoire.moveOld(dir, project.linked ? made : null);
+  for (const [name, text] of [[memoire.PLAN, planFile(project)], [memoire.DECISIONS, '# Décisions\n\nDécisions importantes, une par ligne courte.\n'], [`${memoire.DIR}/.ignore`, 'index.md\ncarte.md\n']]) {
     if (!fs.existsSync(path.join(dir, name))) fs.writeFileSync(path.join(dir, name), text);
   }
   // Antigravity's project MCP file; the person's own one is left alone.
-  const agyMcp = '.agents/mcp_config.json';
-  const agyFile = path.join(dir, ...agyMcp.split('/'));
   const brique = briqueServer(dir);
-  if (!made || made.includes(agyMcp) || !fs.existsSync(agyFile)) {
-    writeIfChanged(agyFile, JSON.stringify({ mcpServers: { Brique: brique } }, null, 2));
-    if (made && !made.includes(agyMcp)) made.push(agyMcp);
+  linked.writeOwn(dir, '.agents/mcp_config.json', JSON.stringify({ mcpServers: { Brique: brique } }, null, 2), made);
+  if (JSON.stringify(made) !== JSON.stringify(project.made || [])) {
+    project.made = made;
+    writeMeta(dir, project);
   }
-  if (made) {
-    if (JSON.stringify(made) !== JSON.stringify(project.made || [])) {
-      project.made = made;
-      writeMeta(dir, project);
-    }
-    linked.hideFromGit(dir, ['.brique/', 'brique.json', 'brique.json.*', 'equipe/demandes/', 'equipe/rapports/', 'pieces-jointes/', 'memoire-ia/', ...made]);
-  } else {
-    writeIgnoreFile(dir);
+  if (project.linked) linked.hideFromGit(dir, ['.brique/', 'brique.json', 'brique.json.*', 'equipe/demandes/', 'equipe/rapports/', 'pieces-jointes/', 'memoire-ia/', ...made]);
+  else {
+    if (fs.existsSync(path.join(dir, '.git'))) linked.hideFromGit(dir, linked.HIDDEN);
     try { importClaudeMemory(dir, home); } catch { /* next open */ }
   }
   // Kept short (agent-hook.js rotateMemory): the oldest lines go to .brique/memoire-archive.md.
@@ -295,26 +281,25 @@ function writeAgentFiles(project, home = os.homedir()) {
     // BRIQUE_COUTS: the folder of every project, where the cost log and the daily budget live.
     env: {
       MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS), MAX_MCP_OUTPUT_TOKENS: '10000', ELECTRON_RUN_AS_NODE: '1',
-      CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AUTO_COMPACT_TOKENS), BRIQUE_COUTS: made ? projectsRoot() : path.dirname(dir),
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AUTO_COMPACT_TOKENS), BRIQUE_COUTS: project.linked ? projectsRoot() : path.dirname(dir),
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', BASH_MAX_OUTPUT_LENGTH: '20000', CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '10000',
       ...(process.env.BRIQUE_PONT_FILE ? { BRIQUE_PONT: process.env.BRIQUE_PONT_FILE } : {}),
       ...(bash && isWin ? { CLAUDE_CODE_GIT_BASH_PATH: bash } : {}),
     },
   };
-  // Given with --settings (agents.js): a project's own settings may lose claudeMdExcludes.
-  const flags = { claudeMdExcludes: claudeMdExcludes(dir, home), autoCompactWindow: AUTO_COMPACT_TOKENS, hooks: { ...(made ? claude.hooks : {}), ...liveHooks() } };
-  if (!made) writeIfChanged(path.join(dir, '.claude', 'settings.json'), JSON.stringify(claude, null, 2));
-  writeIfChanged(path.join(dir, ...CLAUDE_FLAGS_FILE.split('/')), JSON.stringify(made ? { ...claude, ...flags } : flags, null, 2));
+  // Given with --settings (agents.js), which nothing in the project can undo.
+  Object.assign(claude, { claudeMdExcludes: claudeMdExcludes(dir, home), autoCompactWindow: AUTO_COMPACT_TOKENS, hooks: { ...claude.hooks, ...liveHooks() } });
+  writeIfChanged(path.join(dir, ...CLAUDE_FLAGS_FILE.split('/')), JSON.stringify(claude, null, 2));
 
-  writeIfChanged(path.join(dir, made ? '.brique' : '.gemini', made ? 'gemini.json' : 'settings.json'), JSON.stringify({
+  writeIfChanged(path.join(dir, '.brique', 'gemini.json'), JSON.stringify({
     // The saved API key, not a Google sign-in left in ~/.gemini/settings.json (refused for personal accounts now).
     security: { auth: { selectedType: 'gemini-api-key' } },
     mcpServers: { Brique: { ...brique, timeout: BRIQUE_TOOL_TIMEOUT_MS, trust: !askFirst } },
-    context: { fileName: made ? ['GEMINI.md', linked.RULES] : ['GEMINI.md'] },
+    context: { fileName: ['GEMINI.md', linked.RULES] },
   }, null, 2));
-  writeIfChanged(path.join(dir, made ? '.brique' : '', 'opencode.json'), JSON.stringify({
+  writeIfChanged(path.join(dir, '.brique', 'opencode.json'), JSON.stringify({
     $schema: 'https://opencode.ai/config.json',
-    ...(made ? { instructions: [linked.RULES] } : {}),
+    instructions: [linked.RULES],
     mcp: { Brique: { type: 'local', command: [brique.command, ...brique.args], enabled: true, environment: brique.env } },
   }, null, 2));
 }
@@ -387,11 +372,10 @@ function openFolder(folder, root = projectsRoot(), home = os.homedir()) {
   }
   let id = known || slugify(path.basename(dir));
   if (!known) for (let n = 2; taken(root, id); n++) id = `${slugify(path.basename(dir))}-${n}`;
-  const names = ['PLAN.md', 'MEMOIRE.md', 'GEMINI.md', '.agents/mcp_config.json'];
   const meta = {
     name: String(card?.name || path.basename(dir)).slice(0, 60), description: String(card?.description || '').slice(0, 4000),
     createdAt: Number(card?.createdAt) || Date.now(), openedAt: Date.now(), agents: [], linked: true,
-    made: Array.isArray(card?.made) ? card.made.filter((n) => names.includes(n) || /^\.(claude|codex)\/agents\/(explorateur|relecteur|testeur)\.(md|toml)$|^\.(claude|agents)\/skills\/brique-[a-z]+\/SKILL\.md$/.test(n)) : [],
+    made: Array.isArray(card?.made) ? card.made.filter(linked.isMade) : [],
   };
   writeMeta(dir, meta);
   linked.add(root, id, dir);
