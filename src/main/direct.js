@@ -1,6 +1,8 @@
 // Live with an AI: what it is writing, and what it asks the person. Claude Code's own hooks send both here
 // (projects.js liveHooks, through mcp-bridge.js); Codex's guard (garde.js) asks here too.
 // Claude's question also stays in its terminal: the first answer counts.
+const { afterCommand } = require('./tri');
+
 const NO = 'La personne a dit non. Ne contourne pas : propose autre chose, ou demande-lui ce qu’elle veut.';
 const MAX_TEXT = 200000;
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}\n…` : s);
@@ -22,6 +24,7 @@ class Direct {
       if (!body.agent_id) this.wrote(id, body);
       done(null);
     } else if (body.hook_event_name === 'PermissionRequest') return this.ask(id, this.fromClaude(id, body), done);
+    else if (body.hook_event_name === 'PostToolUse') done(afterCommand(body));
     else if (body.garde) return this.ask(id, guarded(body), done);
     else done(null);
     return () => {};

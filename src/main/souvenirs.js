@@ -1,6 +1,7 @@
 // Searching the project's memory: the lines of memoire-ia/, their archive and what was done (.brique/historique.json).
 // Also copied next to the project's hook (.brique/hooks/souvenirs.js), so nothing here but Node itself.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -31,9 +32,7 @@ function words(text) {
 const filesIn = (lines) => lines.filter((l) => /^\W*Fichiers?\s*:/i.test(l)).flatMap((l) => l.replace(/^[^:]*:/, '').split(/[,;]/)).map((f) => f.replace(/\([^)]*\)?|[`*]/g, '').trim()).filter(Boolean);
 const useful = (l) => l && !/^(?:[#>(]|\W*Fichiers?\s*:|Décisions importantes, une par ligne|À suivre dans tout le projet)/i.test(l);
 
-function rules(dir) {
-  return readText(path.join(dir, DIR, `${RULES}.md`)).split('\n').filter((l) => /^\s*- /.test(l)).map((l) => l.replace(/^\s*- /, '').trim()).filter(Boolean);
-}
+const linesOf = (file) => readText(file).split('\n').filter((l) => /^\s*- /.test(l)).map((l) => l.replace(/^\s*- /, '').trim()).filter(Boolean);
 
 function tasks(dir) {
   const list = readJson(path.join(dir, '.brique', 'historique.json'), []);
@@ -45,6 +44,13 @@ function taskText(e, asked = 110, done = 220) {
   const files = Array.isArray(e.fichiers) ? e.fichiers : [];
   return `${day(e.at)}, ${e.agent} : « ${clean(e.request, asked)} »${e.fait ? ` → ${clean(e.fait, done)}` : ''}${files.length ? ` [${files.slice(0, 5).join(', ')}]` : ''}`;
 }
+
+// What the person wants everywhere (« Skills »), then in this project.
+const PERSONAL = 'brique-regles.md';
+const AGENTS = () => process.env.BRIQUE_AGENTS || path.join(os.homedir(), '.agents');
+const personal = () => linesOf(path.join(AGENTS(), PERSONAL));
+const rules = (dir) => linesOf(path.join(dir, DIR, `${RULES}.md`));
+const allRules = (dir) => [...new Set([...personal(), ...rules(dir)])];
 
 // Everything that can be found: { id, from, text, files, at, words }.
 function all(dir) {
@@ -97,15 +103,15 @@ const told = (it, n) => `${it.from === 'fait' ? 'déjà fait' : it.from === 'arc
 
 // What an AI should remember for this request, given once: { rules, notes, ids }. known: the ids it already had.
 function recall(dir, asked, { known = [], max = 3, size = 260 } = {}) {
-  const none = { rules: [], notes: [], ids: [] };
-  if (readJson(path.join(dir, 'brique.json'), {}).importedAt) return none;
+  // Someone else's project: only the person's own rules.
+  const theirs = Boolean(readJson(path.join(dir, 'brique.json'), {}).importedAt);
   const not = new Set(known);
-  const fresh = rules(dir).filter((r) => !not.has(idOf(r)));
-  const notes = search(dir, asked, { max: max + fresh.length, sure: true, not }).filter((it) => it.from !== `${RULES}.md`).slice(0, max);
+  const fresh = (theirs ? personal() : allRules(dir)).filter((r) => !not.has(idOf(r)));
+  const notes = theirs ? [] : search(dir, asked, { max: max + fresh.length, sure: true, not }).filter((it) => it.from !== `${RULES}.md`).slice(0, max);
   return { rules: fresh.map((r) => clean(r, 300)), notes: notes.map((it) => told(it, size)), ids: [...fresh.map(idOf), ...notes.map((it) => it.id)] };
 }
 
-const ruleIds = (dir) => rules(dir).map(idOf);
+const ruleIds = (dir) => allRules(dir).map(idOf);
 
 // The end of an answer in one or two sentences, for « ce qui a été fait ».
 function short(answer, n = 260) {
@@ -113,4 +119,4 @@ function short(answer, n = 260) {
   return clean(text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => (/[.:;,!?…]$/.test(l) ? l : `${l}.`)).join(' '), n);
 }
 
-module.exports = { DIR, RULES, rules, ruleIds, tasks, taskText, search, recall, told, clean, short, words, idOf };
+module.exports = { AGENTS, PERSONAL, personal, allRules, DIR, RULES, rules, ruleIds, tasks, taskText, search, recall, told, clean, short, words, idOf };

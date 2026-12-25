@@ -71,7 +71,7 @@ export function renderMemory(root) {
   const part = (title, text, ...body) => [h('div', { class: 'view-head memory-head' }, h('div', {}, h('h2', {}, title), h('p', {}, text))), ...body];
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap memory', style: { maxWidth: '980px' } },
     search, found,
-    ...part('Tes règles', 'Données à toutes tes IA, dans ce projet.', rules, h('div', { class: 'row' }, add, h('button', { class: 'btn primary memory-save', onclick: addRule }, icon('plus'), 'Ajouter')), ideas),
+    ...part('Tes règles', 'Données à toutes tes IA, dans ce projet. Pour tous tes projets : page « Skills ».', rules, h('div', { class: 'row' }, add, h('button', { class: 'btn primary memory-save', onclick: addRule }, icon('plus'), 'Ajouter')), ideas),
     ...part('Fiches', 'Ce que les IA savent de chaque partie. Clique pour lire ou corriger.', notes),
     ...part('Déjà fait', 'Noté par Brique. Une IA retrouve ici ce qu’une autre a fait.', done))));
   read();

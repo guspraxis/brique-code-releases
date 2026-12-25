@@ -11,14 +11,14 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste sans rien supprimer.
 - **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » demande avec quelle
-  IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Outils », « Comptes IA » et « Aide ».
+  IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Skills », « Outils », « Comptes IA » et « Aide ».
 - **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
   l'app, « GitHub » envoie son code.
 - **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
 - **Conversation** : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
   modifiés, avec « Voir les changements », « Corriger » et « Annuler ». Sa réponse s'affiche pendant qu'elle l'écrit. Si elle
   te pose une question, les boutons sont là, et tu peux dire non avec un mot : elle le lit.
-  « Arrêter » l'interrompt. Pour Claude et Codex ; Antigravity, Gemini et OpenCode montrent leur terminal. « Terminaux »,
+  « Arrêter » l'interrompt. Pour Claude, Codex, Antigravity et OpenCode ; Gemini montre son terminal. « Terminaux »,
   en haut, montre toutes les IA côte à côte.
   Quand l'IA ouvre ton site pour l'essayer, **« Ce que voit l'IA »** s'affiche à droite : la photo, ce qu'elle a fait et les
   erreurs. Un clic agrandit la photo.
@@ -50,6 +50,12 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   - **Carte** : les fiches de la mémoire, les fichiers et leurs liens, avec chaque IA en couleur sur ce qu'elle touche. Un
     fichier touché par deux IA devient rouge. Molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
+- **Tokens** : ce qu'une commande affiche pour rien (tests réussis, barres de progression) est raccourci avant d'aller à Claude. Les
+  erreurs et les fichiers restent entiers.
+- **Skills** : une façon de faire, écrite une fois, que toutes tes IA ont dans tous tes projets. Écris-la, prends-la sur GitHub ou
+  dans un dossier. Un skill qu'une seule IA avait se partage d'un clic. Brique en donne sept, que tes IA
+  lisent au bon moment. En bas de la page, tes règles pour tous tes projets. Une IA déjà
+  ouverte voit un nouveau skill après « Relancer ». Tu peux aussi dire à une IA « fais-en un skill ».
 - **Outils** : branche un service une fois (Supabase, Notion, Figma…), et toutes tes IA s'en servent. « Brancher » ouvre la
   page du service dans ton navigateur : accepte, c'est tout. Brique garde la connexion, chiffrée sur ce PC : les IA ne la voient
   pas. Elles te demandent avant d'effacer, d'envoyer ou de payer. « Autre service » prend l'adresse ou la commande MCP que donne le

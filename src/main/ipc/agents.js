@@ -46,6 +46,8 @@ function register(ctx) {
     return agents.loginInfo(agentId, { fresh: Boolean(opts && opts.fresh) });
   }
   handle('agents:loginStatus', async (agentId, opts) => (await signIn(agentId, opts)).ok);
+  // Their official channel (canal.js), or their terminal as before.
+  handle('agents:canal', (on) => { if (typeof on === 'boolean') ctx.prefs.set('canal', on); return ctx.prefs.get('canal') !== false; });
   handle('agents:loginInfo', (agentId, opts) => signIn(agentId, opts));
   // What Brique already knows, shown at once while the pages check again: { claude: { ok, compte, at, perdu? } }.
   // The AI on this PC (../locale.js).

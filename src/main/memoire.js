@@ -66,7 +66,7 @@ function indexText(project, agents, list) {
   const now = agents.filter((a) => a.statut === 'busy' || a.part).slice(0, 5)
     .map((a) => `- ${a.agent} : ${flat(a.part?.quoi || a.demande, 80)}${a.part?.cibles?.length ? ` (${flat(a.part.cibles.join(', '), 70)})` : ''}`);
   const plan = planLine(readText(path.join(project.dir, PLAN)));
-  const rules = souvenirs.rules(project.dir).slice(0, RULES_MAX).map((r) => `- ${flat(r, 200)}`);
+  const rules = souvenirs.allRules(project.dir).slice(0, RULES_MAX).map((r) => `- ${flat(r, 200)}`);
   const before = [...new Map(souvenirs.tasks(project.dir).slice(0, 15).map((e) => [e.request, e])).values()].slice(0, 4).map((e) => `- ${souvenirs.taskText({ ...e, fichiers: [] }, 70, 90)}`);
   const head = [
     '# Mémoire commune', '',
@@ -193,7 +193,7 @@ const ignored = (dir) => { try { const list = JSON.parse(readText(path.join(dir,
 
 function ideas(project, entries = souvenirs.tasks(project.dir).slice(0, 60)) {
   if (project.importedAt) return [];
-  const known = [...souvenirs.rules(project.dir), ...ignored(project.dir)].map((r) => new Set(souvenirs.words(r)));
+  const known = [...souvenirs.allRules(project.dir), ...ignored(project.dir)].map((r) => new Set(souvenirs.words(r)));
   const out = [];
   for (const e of entries) {
     if (/^(?:Brique\b|Tu es une aide)/.test(e.request)) continue;

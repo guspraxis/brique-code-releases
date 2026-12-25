@@ -49,9 +49,11 @@ function register(ctx) {
   // v and file: what the page has already. Only what is new or changed comes back.
   ctx.conversation = async (id, { file: had = null, v = 0 } = {}) => {
     const snap = agent(id);
-    if (!READS.includes(snap.meta.agentId)) return { lisible: false };
-    const at = fileOf(id, snap.meta);
+    const told = ctx.terminals.fil?.(id);
+    if (!READS.includes(snap.meta.agentId) && !told) return { lisible: false };
+    const at = told ? { file: told.file, started: 0 } : fileOf(id, snap.meta);
     let known = open.get(id);
+    if (told && known?.fil !== told) { known = { fil: told, started: 0 }; open.set(id, known); }
     if (at && known?.fil.file !== at.file) {
       known = { fil: new Fil(at.file, { dir: at.dir, agentId: snap.meta.agentId }), started: at.started };
       open.set(id, known);
@@ -63,7 +65,7 @@ function register(ctx) {
     const asking = Boolean(asked) || asks(snap, at, fil);
     const said = (fil?.items || []).slice(-12).filter((x) => x.k === 'texte').map((x) => x.text);
     let writing = ctx.direct.writing(id, said, snap.status === 'ready');
-    if (snap.meta.agentId === 'codex' && snap.status === 'busy' && !asking) {
+    if (snap.meta.agentId === 'codex' && snap.status === 'busy' && !asking && !snap.canal) {
       writing = codexWriting(ctx.terminals.screen(id));
       if (inside(writing.replace(/^… /, ''), said)) writing = '';
     }

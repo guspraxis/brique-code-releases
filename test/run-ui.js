@@ -192,6 +192,21 @@ function serviceUsed(root) {
   return said.includes('delete_note') && said.includes('courses') ? [] : [`the AI got: ${said}`];
 }
 
+// « Skills »: a folder the person chooses, then what a project got.
+const skillFolder = path.join(os.tmpdir(), `brique-skill-${process.pid}`);
+function skillFiles() {
+  fs.mkdirSync(path.join(skillFolder, 'aide'), { recursive: true });
+  fs.writeFileSync(path.join(skillFolder, 'SKILL.md'), '---\nname: vendre\ndescription: Quand la personne veut une page de vente.\n---\n\nCommence par le prix.\n');
+  fs.writeFileSync(path.join(skillFolder, 'aide', 'prix.txt'), '10');
+}
+function skillsGiven(root) {
+  fs.rmSync(skillFolder, { recursive: true, force: true });
+  const wrong = [];
+  for (const f of ['agents/skills/vendre/aide/prix.txt', 'agents/skills/mes-tests/SKILL.md', 'mon-site/.brique/claude/skills/vendre/SKILL.md']) if (!fs.existsSync(path.join(root, f))) wrong.push(`missing: ${f}`);
+  if (!fs.readFileSync(path.join(root, 'mon-site', 'memoire-ia', 'index.md'), 'utf8').includes('Jamais de tableau')) wrong.push('the rule in the project');
+  return wrong;
+}
+
 const tests = [
   { name: 'terminals', script: 'ui-terminals.js' },
   { name: 'tabs', script: 'ui-onglets.js' },
@@ -208,6 +223,7 @@ const tests = [
   { name: 'services', script: 'ui-services.js', envFor: serviceFake, after: serviceUsed, data: { SERVICE: `http://127.0.0.1:${SERVICE_PORT}/mcp` } },
   { name: 'graph', script: 'ui-graphe.js' },
   { name: 'memory', script: 'ui-memoire.js' },
+  { name: 'skills', script: 'ui-skills.js', env: { BRIQUE_FAKE_FOLDER: skillFolder }, setup: skillFiles, after: skillsGiven },
   { name: 'tools', script: 'ui-outils.js' },
   { name: 'eyes', script: 'ui-yeux.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'github', script: 'ui-github.js', envFor: gitHubFake, after: gitHubSent },
@@ -309,6 +325,7 @@ async function run(t) {
     BRIQUE_FAKE_AGENT: path.join(__dirname, 'fake-agent.js'),
     BRIQUE_PROJECTS_ROOT: root,
     BRIQUE_USER_DATA: path.join(root, 'user-data'),
+    BRIQUE_AGENTS: path.join(root, 'agents'), // never the skills of this PC
     BRIQUE_SCREENSHOT: path.join(root, 'ui.png'),
     BRIQUE_SCRIPT: scriptFile(t, root),
     BRIQUE_DELAY: '200',

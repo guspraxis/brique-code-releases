@@ -7,7 +7,7 @@ import { state, update, liveSessions, projectSessions, agentInfo, vue } from './
 import { toast, modal, h, icon } from './ui.js';
 import { disposeTerm, setTrust as showTrust, setAgentSize, writeData } from './xterms.js';
 import { readyToStart } from './helper-window.js';
-import { noteSent, READABLE } from './chat.js';
+import { noteSent, readable } from './chat.js';
 
 const waiting = new Map(); // terminal id -> requests waiting for that agent (the main process's count)
 
@@ -293,7 +293,7 @@ export async function askAgent(text, { sessionId = null, agentId = null, quiet =
   update({ ...(stay ? {} : { tab: 'swarm' }), focusedId: target.id, sessions: state.sessions });
   if (stay) return true;
   // The conversation shows it by itself.
-  if (vue() === 'conversation' && READABLE.includes(target.meta.agentId)) return true;
+  if (vue() === 'conversation' && readable(target)) return true;
   if (res.status !== 'ready' || res.ahead > 0) toast(`Demande envoyée à ${target.meta.name} dès qu’il est prêt.`);
   else toast(`Demande envoyée à ${target.meta.name} #${target.meta.number}.`, 'ok');
   return true;

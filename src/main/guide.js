@@ -35,6 +35,8 @@ ${sharedRules(project)}${commandLines(project.commands)}
 - Va jusqu'au bout, sans rien ajouter. Ne dis « ça marche » qu'après l'avoir lancé (tests ou programme).
 - Ce qui se voit (site, appli) : outil \`apercu\` de \`Brique\`. Ouvre, clique, écris, regarde la photo et les erreurs,
   corrige, avant de dire que c'est fini.
+- Va vite : cherche avant d'ouvrir un gros fichier, lis seulement le passage utile, lance ensemble ce qui est indépendant.
+  Pendant le travail, teste ce que tu touches ; tout, une seule fois, à la fin.
 - Le moins de code possible qui règle tout le problème : ce qui existe déjà dans le projet, puis ce que le langage sait
   faire, puis écrire. Ne rogne jamais sur la sécurité, la gestion des erreurs, l'accessibilité ou les tests.
 - Ici tu es libre : modifie, installe, lance, teste sans demander. Demande avant de toucher au reste du PC (sauf si on te l'a ouvert), de supprimer
@@ -42,7 +44,10 @@ ${sharedRules(project)}${commandLines(project.commands)}
 - GitHub : seulement l'outil \`github\` du serveur MCP \`Brique\`, jamais \`git push\` ni \`gh\`. \`envoyer\` crée le dépôt
   privé s'il manque et envoie tout. Donne ensuite le lien, ou l'erreur exacte.
 - Fichiers donnés par la personne : \`pieces-jointes/\`. Ne modifie pas \`.brique/\`.
-- Un bug qui résiste : skill \`brique-deboguer\`. Un nouvel écran : \`brique-interface\`.
+- Skills à lire au bon moment : un bug qui résiste \`brique-deboguer\`, un nouvel écran \`brique-interface\`, une grosse idée
+  encore floue \`brique-cadrer\`, un projet que tu ne connais pas \`brique-decouvrir\`, du code à nettoyer \`brique-ranger\`,
+  c'est lent \`brique-vitesse\`, connexion, paiement ou mise en ligne \`brique-securite\`.
+- « Fais-en un skill » : écris \`~/.agents/skills/<nom>/SKILL.md\`, en-tête \`name\` et \`description\` (quand s'en servir).
 
 ## Mémoire commune : \`memoire-ia/\`
 

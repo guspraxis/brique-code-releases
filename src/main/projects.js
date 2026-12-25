@@ -239,6 +239,7 @@ function writeAgentFiles(project, home = os.homedir()) {
     writeOwnFiles(dir, made);
     ownFilesWritten.add(dir);
   }
+  require('./competences').forClaude(dir);
   // The chief drops its team requests here (team.js).
   for (const folder of ['demandes', 'rapports']) fs.mkdirSync(path.join(dir, 'equipe', folder), { recursive: true });
   memoire.moveOld(dir, project.linked ? made : null);
@@ -324,14 +325,14 @@ function hooks(hookFile, exe = scriptRunner()) {
   };
 }
 
-// What Claude writes and asks goes to Brique at once (direct.js). The port changes at each start: written with the agent.
+// What Claude writes and asks goes to Brique at once (direct.js), and what a command printed (tri.js). The port changes at each start: written with the agent.
 function liveHooks(port = process.env.BRIQUE_PONT_PORT) {
   if (!port) return {};
-  const hook = (timeout) => [{ hooks: [{
+  const hook = (timeout, matcher) => [{ ...(matcher && { matcher }), hooks: [{
     type: 'http', url: `http://127.0.0.1:${port}/direct`, timeout,
     headers: { 'x-brique-pont': '$BRIQUE_JETON', 'x-brique-terminal': '$BRIQUE_TERM_ID' }, allowedEnvVars: ['BRIQUE_JETON', 'BRIQUE_TERM_ID'],
   }] }];
-  return { MessageDisplay: hook(5), PermissionRequest: hook(24 * 3600) };
+  return { MessageDisplay: hook(5), PostToolUse: hook(5, 'Bash|PowerShell'), PermissionRequest: hook(24 * 3600) };
 }
 
 // A folder name already used: by a game here, or by a deleted one (Codex keeps its conversations, and « Reprendre » in
@@ -464,12 +465,6 @@ function readPlan(id, root = projectsRoot()) {
   try { return fs.readFileSync(path.join(project.dir, memoire.PLAN), 'utf8'); } catch { return ''; }
 }
 
-function writePlan(id, text, root = projectsRoot()) {
-  const project = get(id, root);
-  if (!project) throw new Error('Projet introuvable.');
-  fs.writeFileSync(path.join(project.dir, memoire.PLAN), String(text));
-}
-
 // « Le projet » saves the plan the person typed over `base` (plan.md as the window read it). An agent may have changed
 // plan.md since (it ticks the steps it built): both go in when they touch different lines (plan-merge.js). Read,
 // compared and written at once here, so nothing an agent wrote is lost between the window's read and this write.
@@ -491,5 +486,5 @@ function savePlan(id, text, base, prefer = null, root = projectsRoot()) {
 module.exports = {
   importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
   briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks, liveHooks,
-  readPlan, writePlan, savePlan, writeAgentFiles, claudeMdExcludes, importClaudeMemory, rewriteOwnFiles,
+  readPlan, savePlan, writeAgentFiles, claudeMdExcludes, importClaudeMemory, rewriteOwnFiles,
 };

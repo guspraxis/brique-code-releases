@@ -192,6 +192,8 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   if (ctx.taskLog?.tokens?.has(record.slot)) meta.tokens = ctx.taskLog.tokens.get(record.slot);
   if (team) meta.teamName = teamName(team);
   if (espace) meta.espace = espace;
+  if (seul) meta.seul = true;
+  if (prefs.get('canal') === false) delete command.canal;
   // BRIQUE_SLOT: the game hook notes there which conversation this agent is in (agent-hook.js noteSession).
   // BRIQUE_TAG: the hook gives it to the agent, which signs its requests with it (agent-hook.js noteTerminal).
   command.env = { ...(command.env || {}), BRIQUE_SLOT: record.slot, BRIQUE_TAG: meta.tag, ...(seul ? { BRIQUE_SEUL: '1' } : {}), ...(agentId === 'claude' ? { BRIQUE_JETON: ctx.mcpBridge?.token || '' } : {}) };
@@ -199,7 +201,9 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   // copy sends it, Brique shows « Codex #1 » in the queue).
   if (Array.isArray(command.args) && /^[\w-]+$/.test(meta.tag)) {
     const key = 'mcp_servers.Brique.env={';
-    command.args = command.args.map((a) => (typeof a === 'string' && a.startsWith(key) ? a.replace(key, `${key}BRIQUE_TAG='${meta.tag}',`) : a));
+    const tagged = (args) => args.map((a) => (typeof a === 'string' && a.startsWith(key) ? a.replace(key, `${key}BRIQUE_TAG='${meta.tag}',`) : a));
+    command.args = tagged(command.args);
+    if (command.canal) command.canal.args = tagged(command.canal.args);
   }
   const started = ctx.terminals.start({ command, cwd: placeOf(project, record), cols, rows, meta });
   freshConversation.forget(project.dir, started.id);
@@ -217,7 +221,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
     ...saved.filter((r) => r.slot !== record.slot && (slot || here.has(r.slot) || r.pausedAt || ctx.isResuming?.(projectId))),
     {
       ...(known || {}), slot: record.slot, agentId, role, mode, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace,
-      sessionId: start.sessionId || (agentId === 'codex' && start.resume ? record.sessionId : undefined) || undefined,
+      sessionId: ctx.terminals.conversation?.(started.id) || start.sessionId || (agentId === 'codex' && start.resume ? record.sessionId : undefined) || undefined,
       startedAt, endedAt: undefined, closedAt: undefined, clearedAt: undefined, legacy: undefined, pausedAt: undefined,
     },
     ]);

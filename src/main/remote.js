@@ -30,10 +30,10 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const PC_ONLY = [
   // The PC's clipboard: never read from a device, nor written over (a device copies on itself, xterms.js copyHere).
   /^remote:/, /^secrets:/, /^clipboard:/, /^attach:fromClipboard$/, /^app:openExternal$/,
-  /^projects:(reveal|export|exportAll|import|openFolder)$/, /^agents:locate$/, /^whisper:install$/,
+  /^projects:(reveal|export|exportAll|import|openFolder)$/, /^agents:(locate|canal)$/, /^whisper:install$/,
   // Deleting a game stops its agents and fills the PC's Recycle Bin, clearing its history too: decided in front of the
   // PC (only its Recycle Bin gives them back).
-  /^projects:remove$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai|services):/, /^history:clear$/,
+  /^projects:remove$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai|services|skills):/, /^history:clear$/,
   // Restarting Brique on a new version closes the PC's window and its agents: decided in front of the PC.
   /^update:install$/,
   // Installing programs on the PC (Node.js, Git, the agents) is decided in front of it.

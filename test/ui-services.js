@@ -25,7 +25,7 @@
   check(document.querySelector('.modal'), 'the window stays to correct it');
   document.querySelector('.modal .icon-btn').click();
   await other('Notes', SERVICE);
-  check(await until(() => rows('.services-mine').length === 1 && !document.querySelector('.modal')), 'connected');
+  check(await until(() => rows('.services-mine').length === 1 && !document.querySelector('.service-go')), 'connected');
   check(rows('.services-mine')[0].textContent.includes('Branché'), 'said so');
   // From here the fake AI sees the service (run-ui.js) and asks to delete a note.
   check(await until(() => document.querySelector('.modal h2, .modal h3')?.textContent.includes('Ton accord pour Notes')), 'deleting asks first');

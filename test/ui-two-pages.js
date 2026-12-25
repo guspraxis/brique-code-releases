@@ -19,7 +19,7 @@
   const mine = (id) => { const s = b.termSize(id); return s ? `${s.cols}x${s.rows}` : null; };
 
   const project = await window.brique.projects.create({ name: `Deux pages ${Date.now()}` });
-  const tell = (text) => window.brique.projects.setPlan(project.id, text);
+  const tell = (text) => window.brique.projects.getPlan(project.id).then((now) => window.brique.projects.savePlan(project.id, text, now));
   const tablet = async () => (await window.brique.projects.list()).find((p) => p.id === project.id)?.description || '';
   const tabletSays = (step, ms = 60000) => until(async () => (await tablet()).startsWith(`${step} `), ms);
 

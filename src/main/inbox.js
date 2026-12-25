@@ -120,7 +120,4 @@ class Inbox {
   }
 }
 
-// The agent who wrote a request (its "agent"), for a failure note; else null (Brique then tells the likely writer).
-const writerOf = (data) => (data && typeof data.agent === 'string' && data.agent.trim() ? data.agent.trim().slice(0, 40) : null);
-
-module.exports = { Inbox, writerOf, MAX_BYTES };
+module.exports = { Inbox, MAX_BYTES };

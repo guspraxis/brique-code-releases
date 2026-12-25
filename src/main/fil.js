@@ -416,4 +416,4 @@ async function search(dir, words, { home = os.homedir(), max = 10, until = Date.
   return found;
 }
 
-module.exports = { Fil, search, question, tests, list, titleOf, codexFile };
+module.exports = { command, tool, lines, Fil, search, question, tests, list, titleOf, codexFile };

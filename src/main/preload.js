@@ -52,7 +52,6 @@ contextBridge.exposeInMainWorld('brique', {
     update: (id, changes) => call('projects:update', id, changes),
     reveal: (id) => call('projects:reveal', id),
     getPlan: (id) => call('projects:getPlan', id),
-    setPlan: (id, text) => call('projects:setPlan', id, text),
     savePlan: (id, text, base, prefer) => call('projects:savePlan', id, text, base, prefer),
     exportGame: (id) => call('projects:export', id),
     shareInfo: (id) => call('projects:shareInfo', id),
@@ -64,6 +63,7 @@ contextBridge.exposeInMainWorld('brique', {
     // Sign-in: true / false / null, or { ok, compte, perdu } (loginInfo); opts.fresh checks again now. known: what
     // Brique already knows, at once. onLogin: a sign-in changed; onSignInLost: an agent said its sign-in is gone.
     loginStatus: (agentId, opts) => call('agents:loginStatus', agentId, opts),
+    canal: (on) => call('agents:canal', on),
     loginInfo: (agentId, opts) => call('agents:loginInfo', agentId, opts),
     known: () => call('agents:known'),
     onLogin: (fn) => on('agents:login', fn),
@@ -240,11 +240,23 @@ contextBridge.exposeInMainWorld('brique', {
     // What an AI asks to do on GitHub.
     asks: () => call('depot:asks'),
     answer: (id, yes) => call('depot:answer', id, yes),
-    allowed: (id) => call('depot:allowed', id),
     forget: (id) => call('depot:forget', id),
     // What came of an AI's sending: { projectId, ok, text, page }.
     onDone: (fn) => on('depot:done', fn),
     onAsks: (fn) => on('depot:asks', fn),
+  },
+  // « Skills »: written once for every AI and project (main: competences.js).
+  skills: {
+    page: () => call('skills:page'),
+    read: (id) => call('skills:read', id),
+    save: (skill) => call('skills:save', skill),
+    look: (address) => call('skills:look', address),
+    take: (address, chosen) => call('skills:take', address, chosen),
+    share: (id) => call('skills:share', id),
+    folder: () => call('skills:folder'),
+    remove: (id) => call('skills:remove', id),
+    rule: (text) => call('skills:rule', text),
+    unrule: (text) => call('skills:unrule', text),
   },
   // « Outils »: the services connected for every AI (main: services.js).
   services: {

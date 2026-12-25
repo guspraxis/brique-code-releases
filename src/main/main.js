@@ -26,6 +26,7 @@ const { Apercu } = require('./apercu');
 const { Yeux } = require('./yeux');
 const { Direct } = require('./direct');
 const { freeOutput } = require('./agent-hook');
+const { accord } = require('./accord');
 const { Locale } = require('./locale');
 const { Team, noReportMessage } = require('./team');
 const { Delivery } = require('./delivery');
@@ -358,6 +359,26 @@ app.whenReady().then(() => {
     },
   });
   terminals.on('answered', ({ id }) => ctx.direct.drop(id));
+  terminals.question = (id, question, done) => ctx.direct.ask(id, question, done);
+  terminals.on('terminal', ({ id }) => { const meta = terminals.snapshot(id, { buffer: false })?.meta; if (meta) send('term:meta', { id, meta }); });
+  terminals.on('conversation', ({ id, conversation }) => {
+    const meta = terminals.snapshot(id, { buffer: false })?.meta;
+    if (meta?.slot) agentRecords.patch(projects, meta.projectId, meta.slot, { sessionId: conversation });
+  });
+  // What the other AIs said meanwhile, between two actions (Claude Code reads it from its hooks).
+  terminals.on('pas', async ({ id }) => {
+    const meta = terminals.snapshot(id, { buffer: false })?.meta;
+    const lines = (meta?.projectId && ctx.equipe?.news(meta.projectId, tagOf(meta))) || [];
+    if (lines.length && !(await terminals.glisse(id, lines.join('\n')))) delivery.push(id, lines.join(' '), { quiet: true });
+  });
+  terminals.on('texte', ({ id, ...piece }) => ctx.direct.wrote(id, piece));
+  terminals.rules = (id, action) => {
+    const meta = terminals.snapshot(id, { buffer: false })?.meta;
+    const project = meta && projects.get(meta.projectId);
+    if (!project) return { ask: '' };
+    const askFirst = projects.untrustedImport(project);
+    return accord({ dir: project.dir, place: placeOf(project, meta), tag: tagOf(meta), alone: Boolean(meta.seul), open: prefs.get('partout') === true && !askFirst ? agents.personalFolders() : [], askFirst }, action);
+  };
   ctx.locale = new Locale({ prefs, send });
   require('./agents').setLocalModel(() => ctx.locale.chosen()?.model || null);
   ctx.assemblage = new Assemblage(ctx, new Espaces({ versions }));

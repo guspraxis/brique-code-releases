@@ -21,7 +21,7 @@
 
   const project = await window.brique.projects.create({ name: `Plan Partage ${Date.now()}` });
   const file = () => window.brique.projects.getPlan(project.id);
-  const agentWrites = (text) => window.brique.projects.setPlan(project.id, text);
+  const agentWrites = (text) => window.brique.projects.getPlan(project.id).then((now) => window.brique.projects.savePlan(project.id, text, now));
   const PLAN = '# Plan\n\n- [ ] Base jouable\n- [ ] Boutique\n- [ ] Cadeau du jour\n- [ ] Classement\n';
   await agentWrites(PLAN);
   await b.openProject(project);

@@ -17,7 +17,7 @@ const { placeOf } = require('./espaces');
 
 const MAX_HELPERS = 4;
 const MAX_PAUSED = 8; // agents a paused session brings back
-const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
+const SESSION_ID = /^(?:ses_)?[0-9a-z-]{8,64}$/i;
 // A slot names a file of the game's .brique/sessions (as in the game hook, agent-hook.js sessionFile): no "..", no "\".
 const SLOT = /^[\w-]{1,40}$/;
 const isSlot = (slot) => typeof slot === 'string' && SLOT.test(slot);
@@ -165,14 +165,16 @@ function startSession(project, record, { resume = false, home = os.homedir(), al
     if (id) return { resume: true, sessionId: id };
     return record.role === 'main' ? { resume: true, sessionId: null } : { resume: false, sessionId: null };
   }
+  // Their own channel said which one it was (canal-acp.js).
+  if (['agy', 'opencode'].includes(agentId) && resume && SESSION_ID.test(String(record.sessionId || ''))) return { resume: true, sessionId: record.sessionId };
   if (agentId === 'agy' && resume && (record.role === 'main' || record.espace)) return { resume: true, sessionId: null };
   return { resume: false, sessionId: null };
 }
 
 // An agent's note is named after its slot (newSlot, or ancien-<n> for an old game's list). The hook keeps its notes of
-// each conversation there too (luau-<id>.json, essai-<id>.json): never removed while the conversation may use them.
+// each conversation there too: never removed while it may use them.
 const SLOT_NOTE = /^(?:[0-9a-f]{10}|ancien-\d+)\.json$/;
-const HOOK_NOTE = /^(?:luau|essai)-[\w-]+\.json$/;
+const HOOK_NOTE = /^essai-[\w-]+\.json$/;
 const OLD_HOOK_NOTE_MS = 3 * 24 * 3600 * 1000;
 
 // Removes the hook's notes of agents no longer listed, and its notes of conversations untouched for days (only files
@@ -257,12 +259,6 @@ function paused(projects, projectId, slots, now = Date.now(), home = os.homedir(
   });
 }
 
-// The paused session of a game, for the banner: { count, at, agents } or null.
-function pauseInfo(project) {
-  const list = read(project).filter((r) => r.pausedAt);
-  return list.length ? { count: list.length, at: Math.max(...list.map((r) => r.pausedAt)), agents: list.map((r) => r.agentId) } : null;
-}
-
 // « Supprimer » the paused session: the agents will start fresh (their records stay, without the pause).
 function dropPause(projects, projectId) {
   return change(projects, projectId, (list) => list.map(({ pausedAt, ...r }) => r));
@@ -282,5 +278,5 @@ function cleared(projects, meta, now = Date.now()) {
 
 module.exports = {
   read, newSlot, currentSessionId, claudeTranscript, codexSessionId, resumePlan, startSession, cleanSessions, noteStart, save, change,
-  patch, ended, closed, cleared, paused, pauseInfo, dropPause, NEW_CHAT, MAX_HELPERS, MAX_PAUSED,
+  patch, ended, closed, cleared, paused, dropPause, NEW_CHAT, MAX_HELPERS, MAX_PAUSED,
 };

@@ -1,0 +1,271 @@
+// The official channel of an AI: its own program run without a screen, exchanging JSON lines with Brique. It says when it
+// works, what it writes and what it wants to do, where a terminal only shows a picture of it. For terminals.js it looks like a
+// terminal: what goes on is written there in plain text, and a line typed there is a request.
+// When the channel does not open (an older program), the real terminal takes its place.
+const { spawn } = require('child_process');
+const log = require('./log');
+
+const OPEN_MS = 20000; // to answer « ready », else the terminal
+const HOLD_MS = 20000; // a line being typed there holds the output back, this long at most
+const KEYS = /\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[NO]./g;
+const dim = (t) => `\x1b[2m${t}\x1b[22m`;
+const bold = (t) => `\x1b[1m${t}\x1b[22m`;
+const failed = new Set(); // programs without that channel, until Brique starts again
+const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
+
+class Canal {
+  // command: { file, args, env, canal: { args, … } }. rules(action): { ok }, { refuse: why } or { ask: why } (accord.js).
+  constructor({ command, cwd, env, name = 'IA', terminal, rules = () => ({ ask: '' }), start = spawn }) {
+    Object.assign(this, { command, cwd, env, name, terminal, rules, start, options: command.canal });
+    this.on = { data: [], exit: [], etat: [], texte: [], conversation: [], demande: [], pas: [], terminal: [] };
+    this.calls = new Map(); // what Brique asked the program: id -> { resolve, reject }
+    this.questions = [];
+    this.waiting = []; // requests typed before it is ready
+    this.always = new Set();
+    this.next = 1;
+    this.line = '';
+    this.kept = '';
+    this.fresh = true; // the cursor is at the start of a line
+    this.ready = false;
+    this.busy = false;
+    this.inner = null; // the real terminal, when it took over
+    // After the caller has put its listeners.
+    setImmediate(() => this.open());
+  }
+
+  onData(cb) { this.on.data.push(cb); }
+  onExit(cb) { this.on.exit.push(cb); }
+  // 'etat': it started or stopped working. 'texte' ({ message_id, delta }): what it writes. 'conversation' (id).
+  // 'pas': an action is over, the moment to tell it something (glisse). 'terminal': the real one took over.
+  // 'demande' (question, done): a question for the person; gives back what to call if it no longer waits.
+  ecoute(what, cb) { this.on[what].push(cb); }
+  say(what, ...args) { return this.on[what].map((cb) => cb(...args)); }
+
+  get pid() { return this.inner ? this.inner.pid : this.child?.pid; }
+  etat() { return this.inner ? null : { pret: this.ready, occupe: this.busy }; }
+
+  async open() {
+    if (this.killed) return;
+    const known = `${this.command.file} ${this.options.args[0]}`;
+    if (failed.has(known)) { this.giveUp('déjà essayé'); return; }
+    const late = setTimeout(() => { failed.add(known); this.giveUp('pas de réponse'); }, OPEN_MS);
+    try {
+      this.child = this.start(this.command.file, this.options.args, { cwd: this.cwd, env: { ...this.env, ...this.options.env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      let rest = '';
+      this.child.stdout.setEncoding('utf8');
+      this.child.stdout.on('data', (d) => {
+        const lines = (rest + d).split('\n');
+        rest = lines.pop();
+        for (const l of lines) this.read(l);
+      });
+      this.child.stderr.setEncoding('utf8');
+      this.child.stderr.on('data', (d) => { this.errors = `${this.errors || ''}${d}`.slice(-2000); });
+      this.child.stdin.on('error', () => {});
+      this.child.on('error', (err) => this.giveUp(err.message));
+      this.child.on('close', (code) => this.closed(code));
+      await this.hello();
+      if (this.killed || this.inner) return;
+      this.ready = true;
+      this.changed();
+      this.prompt();
+      for (const text of this.waiting.splice(0)) this.demande(text);
+    } catch (err) { this.giveUp(err.message); } finally { clearTimeout(late); }
+  }
+
+  closed(code) {
+    if (this.killed || this.inner || this.leaving) return;
+    if (!this.ready) { this.giveUp(`arrêté (${code}) ${this.errors || ''}`); return; }
+    this.stop(code ?? 1);
+  }
+
+  stop(exitCode) {
+    if (this.ended) return;
+    this.ended = true;
+    this.release();
+    this.say('exit', { exitCode });
+  }
+
+  // The usual terminal, in the same place.
+  giveUp(why) {
+    if (this.killed || this.inner || this.ready || this.leaving) return;
+    log.warn('canal', { ia: this.name, message: cut(String(why), 300) });
+    this.leaving = true;
+    this.end();
+    try { this.inner = this.terminal(); } catch (err) { this.print(`${err.message}\n`); this.stop(1); return; }
+    this.inner.onData((d) => this.say('data', d));
+    this.inner.onExit((e) => this.say('exit', e));
+    if (this.size) this.inner.resize(...this.size);
+    this.say('terminal');
+    this.changed();
+    if (this.waiting.length) this.inner.write(this.waiting.splice(0).join(' ').replace(/\s*\n\s*/g, ' '));
+  }
+
+  end() {
+    const child = this.child;
+    if (!child) return;
+    try { child.stdin.end(); } catch { /* already gone */ }
+    // On Windows the program runs under the one started: all of them, or it stays and holds these pipes.
+    if (process.platform === 'win32' && child.pid && child.exitCode === null) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill());
+    else child.kill();
+    for (const pipe of [child.stdout, child.stderr]) pipe?.destroy();
+  }
+
+  kill() {
+    if (this.killed) return;
+    this.killed = true;
+    this.release();
+    if (this.inner) this.inner.kill(); else this.end();
+  }
+
+  resize(cols, rows) {
+    this.size = [cols, rows];
+    this.inner?.resize(cols, rows);
+  }
+
+  // ---- The messages ----
+  send(message) {
+    if (this.child?.stdin.writable) this.child.stdin.write(`${JSON.stringify({ ...this.header, ...message })}\n`);
+  }
+
+  call(method, params = {}) {
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      this.calls.set(id, { resolve, reject });
+      this.send({ id, method, params });
+    });
+  }
+
+  read(line) {
+    if (!line.trim() || this.killed || this.inner) return;
+    let m;
+    try { m = JSON.parse(line); } catch { return; }
+    if (m.method && m.id !== undefined) {
+      Promise.resolve().then(() => this.asked(m.method, m.params || {}, m.id)).then((result) => {
+        if (result !== undefined) this.send({ id: m.id, result });
+      }, (err) => this.send({ id: m.id, error: { code: err.code || -32603, message: err.message } }));
+    } else if (m.method) {
+      try { this.told(m.method, m.params || {}); } catch (err) { log.warn('canal', { ia: this.name, message: `${m.method} ${err.message}` }); }
+    } else {
+      const call = this.calls.get(m.id);
+      this.calls.delete(m.id);
+      if (m.error) call?.reject(Object.assign(new Error(m.error.message || 'erreur'), { code: m.error.code, data: m.error.data })); else call?.resolve(m.result);
+    }
+  }
+
+  changed() { this.say('etat'); }
+  working(on) {
+    if (this.busy === on) return;
+    this.busy = on;
+    this.changed();
+    if (!on) this.prompt();
+  }
+
+  // ---- Questions for the person ----
+  // question: like direct.js ({ title, detail, why, options | questions, reply(choice) }). Resolves what reply gives, null when
+  // nobody answers any more.
+  ask(question, key = null) {
+    return new Promise((resolve) => {
+      const q = { ...question, id: key };
+      const done = (output) => {
+        if (!this.questions.includes(q)) return;
+        this.questions = this.questions.filter((x) => x !== q);
+        resolve(output ?? null);
+        q.drop?.();
+      };
+      q.done = done;
+      this.questions.push(q);
+      this.newLine();
+      this.print(`${bold(`${this.name} ${q.title}`)}${q.detail ? `\n${cut(q.detail, 2000)}` : ''}${q.why ? `\n${q.why}` : ''}\n${q.options ? 'o : oui   n : non' : 'Réponds dans la conversation.'}\n`);
+      [q.drop] = this.say('demande', question, done);
+    });
+  }
+
+  resolved(key) { this.questions.find((q) => q.id === key)?.done(null); }
+  release() { for (const q of [...this.questions]) q.done(null); }
+
+  // May it do this? The project's rules first, then the person. → { oui, toujours, message }
+  async allowed(action, { title, detail, always = null, key = null }) {
+    if (always && this.always.has(always)) return { oui: true };
+    const said = this.rules(action);
+    if (said.ok) return { oui: true };
+    if (said.refuse) return { oui: false, message: said.refuse };
+    const answer = await this.ask({
+      title, detail, why: said.ask, options: [['oui', 'Oui'], always && ['toujours', 'Oui, et ne plus demander'], ['non', 'Non']].filter(Boolean),
+      reply: ({ option, text }) => ({ option, text }),
+    }, key);
+    if (!answer) return { oui: false, personne: true };
+    if (answer.option === 'toujours') this.always.add(always);
+    if (answer.option === 'oui' || answer.option === 'toujours') return { oui: true };
+    return { oui: false, sec: !answer.text, message: answer.text ? `La personne a répondu : ${answer.text}` : 'La personne a dit non. Ne contourne pas : propose autre chose, ou demande-lui ce qu’elle veut.' };
+  }
+
+  // ---- The terminal ----
+  print(text) {
+    if (!text) return;
+    if (this.line && Date.now() - this.typedAt < HOLD_MS) { this.kept += text; return; }
+    const all = this.kept + text;
+    this.kept = '';
+    this.fresh = all.endsWith('\n');
+    this.prompted = false;
+    this.say('data', all.replace(/\r?\n/g, '\r\n'));
+  }
+  newLine() { if (!this.fresh) this.print('\n'); }
+  prompt() {
+    if (this.inner || this.ended || this.busy || !this.ready) return;
+    this.newLine();
+    this.print(bold('› '));
+    this.prompted = true;
+  }
+
+  write(data) {
+    if (this.inner) { this.inner.write(data); return; }
+    const pasted = String(data).replace(/\x1b\[200~([\s\S]*?)\x1b\[201~/g, (_, t) => t.replace(/\r\n?|\n/g, '\x00'));
+    if (pasted === '\x1b' || pasted === '\x03') {
+      if (this.line) this.erase(); else this.interrupt();
+      return;
+    }
+    for (const c of pasted.replace(KEYS, '')) {
+      if (c === '\r') {
+        const text = this.line.replace(/\x00/g, '\n').trim();
+        this.line = '';
+        this.print('\n');
+        if (text) this.demande(text, { typed: true }); else if (!this.busy) this.prompt();
+      } else if (c === '\x7f' || c === '\b') {
+        if (this.line) { this.line = this.line.slice(0, -1); this.say('data', '\b \b'); }
+      } else if (c === '\x15') this.erase();
+      else if (this.questions[0]?.options && !this.line && /[oynON1]/.test(c)) this.pick(c);
+      else if (c >= ' ' || c === '\x00') {
+        if (!this.line && this.busy) this.say('data', `${this.fresh ? '' : '\r\n'}${bold('› ')}`);
+        this.line += c;
+        this.typedAt = Date.now();
+        this.fresh = false;
+        this.say('data', c === '\x00' ? ' ' : c);
+      }
+    }
+  }
+
+  erase() {
+    this.say('data', '\b \b'.repeat(this.line.length));
+    this.line = '';
+    this.print(' \b');
+  }
+
+  pick(c) {
+    const q = this.questions[0];
+    q.done(q.reply({ option: /[oy1]/i.test(c) ? 'oui' : 'non' }));
+  }
+
+  // One request. While it works, it reads it at once.
+  demande(text, { typed = false } = {}) {
+    if (this.ended || this.killed) return false;
+    if (this.inner) return null;
+    if (!this.ready) { this.waiting.push(text); return true; }
+    if (!typed) this.print(`${this.prompted ? '' : `${this.fresh ? '' : '\n'}${bold('› ')}`}${bold(text)}\n`);
+    this.request(text).catch((err) => { this.fail(err.message); this.working(false); });
+    return true;
+  }
+
+  fail(message) { this.newLine(); this.print(`\x1b[31m■\x1b[39m ${message}\n`); }
+}
+
+module.exports = { Canal, dim, bold, cut };

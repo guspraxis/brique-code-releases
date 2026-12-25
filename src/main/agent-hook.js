@@ -141,23 +141,6 @@ function tailLines(file, max = 8 * 1024 * 1024) {
   } catch { return []; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
 
-// Dollars of the answers in these lines, after the time `since` (ms). One answer is written several times
-// (one line per content block): count each message id once.
-function linesCost(lines, since = 0) {
-  const seen = new Map();
-  for (const line of lines) {
-    if (!line.includes('"usage"')) continue;
-    let e;
-    try { e = JSON.parse(line); } catch { continue; }
-    const m = e.message;
-    if (e.type !== 'assistant' || !m || !m.usage || (since && Date.parse(e.timestamp) < since)) continue;
-    seen.set(m.id || e.uuid, usageCost(m.model, m.usage));
-  }
-  let total = 0;
-  for (const v of seen.values()) total += v;
-  return total;
-}
-
 // Every transcript under a folder, sub-folders too (Workflow runs keep theirs in subagents/workflows/<run>/).
 function jsonlUnder(dir, out = []) {
   let list = [];
@@ -936,7 +919,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  readLog, run, usageCost, lastRequestCost, linesCost, todayCost, statusLine, money,
+  readLog, run, usageCost, lastRequestCost, todayCost, statusLine, money,
   freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
-  PARTOUT, codexOutput, agentOutput, askReason, freeOutput, unlinkPackages, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
+  PARTOUT, codexOutput, agentOutput, askReason, freeOutput, unlinkPackages, installs, isOutside, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

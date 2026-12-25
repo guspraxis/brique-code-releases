@@ -169,10 +169,11 @@ function codexArgs({ askFirst = false, gameDir = null } = {}) {
 // never the folder's latest (several agents of a game then continued one conversation). Codex: `resume <id>`.
 // resume without an id = the folder's latest (--continue, resume --last): games saved before Brique kept ids, Antigravity.
 function sessionArgs(agentId, { resume = false, sessionId = null } = {}) {
-  const id = /^[0-9a-f-]{8,64}$/i.test(String(sessionId || '')) ? String(sessionId) : null;
+  const id = /^(?:ses_)?[0-9a-z-]{8,64}$/i.test(String(sessionId || '')) ? String(sessionId) : null;
   if (agentId === 'claude') return id ? [resume ? '--resume' : '--session-id', id] : resume ? ['--continue'] : [];
   if (agentId === 'codex') return resume ? ['resume', id || '--last'] : [];
-  if (agentId === 'agy') return resume ? ['--continue'] : [];
+  if (agentId === 'agy') return resume ? (id ? ['--conversation', id] : ['--continue']) : [];
+  if (agentId === 'opencode') return resume && id ? ['--session', id] : [];
   return [];
 }
 
@@ -195,6 +196,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
   const strength = modeArgs(agent.id, mode, { changed: modeChanged });
   let args = [];
   let guard = null;
+  let canal = null;
   const shared = ['equipe', 'pieces-jointes', 'memoire-ia', '.brique/guides', 'node_modules'].map((d) => path.join(project.dir, d)).filter((d) => espace && fs.existsSync(d));
   const open = partout && !require('./projects').untrustedImport(project) ? personalFolders() : [];
   const more = [...shared, ...open];
@@ -224,15 +226,24 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
     for (const [name, { description }] of Object.entries(require('./guide').CODEX_AGENTS)) {
       args.push('-c', `agents.${name}.description=${tomlString(description)}`, '-c', `agents.${name}.config_file=${tomlString(path.join(project.dir, '.brique', 'codex', `${name}.toml`))}`);
     }
+    // Its official channel (canal-codex.js): no hook there, every command is asked to Brique.
+    const plain = args.filter((x, i) => !['-s', '-a'].includes(x) && !['-s', '-a'].includes(args[i - 1])).slice(session.length);
+    canal = { kind: 'codex', args: ['app-server', ...plain], resume: Boolean(session.length), id: session[1] === '--last' ? null : session[1], effort: /model_reasoning_effort="(\w+)"/.exec(strength.join(' '))?.[1] };
     // « Tester mes IA » does without: nobody is there to accept it.
     guard = project.essai ? null : require('./garde').codexGuard({ dir: project.dir, exe: require('./projects').scriptRunner() });
     if (guard) args.push('-c', `hooks.PreToolUse=[{matcher="Bash|PowerShell",hooks=[{type="command",command=${tomlString(guard.command)},timeout=${guard.wait}}]}]`);
   } else if (agent.id === 'agy') {
     args = ['--mode', 'accept-edits', ...strength, ...session];
+    // Google allows a program of its own around it by this channel: https://antigravity.google/docs/faq/
+    canal = { kind: 'acp', args: ['acp'], resume, id: session[1], steer: true, effort: { eco: 'low', fond: 'high' }[mode] };
+  } else if (agent.id === 'opencode') {
+    args = session;
+    canal = { kind: 'acp', args: ['acp'], resume, id: session[1], env: { OPENCODE_PERMISSION: '{"bash":"ask","edit":"ask","external_directory":"ask"}' } };
   } else if (agent.id === 'gemini') {
     args = [...strength, '--approval-mode', 'auto_edit', '--allowed-mcp-server-names', 'Brique', '-e', 'none', ...(espace ? ['--include-directories', shared.join(',')] : [])];
   }
   const command = resolveCommand(agent.bin, args);
+  if (command && canal) command.canal = { ...canal, args: resolveCommand(agent.bin, canal.args).args };
   if (command && agent.id === 'claude') {
     command.env = {
       MCP_TOOL_TIMEOUT: '180000', MCP_TIMEOUT: '30000', MAX_MCP_OUTPUT_TOKENS: '10000',

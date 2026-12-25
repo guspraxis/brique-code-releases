@@ -9,7 +9,8 @@ import { undoLast, CHANGE } from './pane-menu.js';
 import { photo, enlarge } from './regard.js';
 
 // The AIs whose conversation Brique can read (main ipc/fil.js); the others keep their terminal.
-export const READABLE = ['claude', 'codex'];
+const FILES = ['claude', 'codex']; // their program keeps the conversation in a file
+export const readable = (session) => FILES.includes(session?.meta.agentId) || Boolean(session?.meta.canal);
 
 const known = new Map(); // terminal id -> what this page has of its conversation
 const POLL_MS = window.brique.web ? 1500 : 600;
@@ -297,7 +298,7 @@ export function chatView({ onTerminal, onFix, onAgain }) {
 
   function turnEl({ me, items }, { last, done, made, open }) {
     const box = h('div', { class: 'turn' });
-    if (me) box.append(me.brique ? h('details', { class: 'chat-brique' }, h('summary', {}, 'Message de Brique à l’IA'), h('p', {}, me.text)) : h('div', { class: 'me-line' }, h('button', { class: 'icon-btn me-back', title: 'Revenir ici', 'aria-label': 'Revenir ici', onclick: () => askBack(me) }, icon('undo')), h('div', { class: 'me', title: hour(me.at) }, me.text)));
+    if (me) box.append(me.brique ? h('details', { class: 'chat-brique' }, h('summary', {}, 'Message de Brique à l’IA'), h('p', {}, me.text)) : h('div', { class: 'me-line' }, FILES.includes(session()?.meta.agentId) && h('button', { class: 'icon-btn me-back', title: 'Revenir ici', 'aria-label': 'Revenir ici', onclick: () => askBack(me) }, icon('undo')), h('div', { class: 'me', title: hour(me.at) }, me.text)));
     if (last || !done) box.append(...partsOf(items, open));
     else {
       // An earlier request: its answer, the way there folded.

@@ -167,7 +167,7 @@ class Essai {
         return s.status === 'ready' && 'ok';
       });
       if (how !== 'ok') { failed(how, `Pas prêt après ${seconds(this.startMs)}.`); return; }
-      this.say(line, 'ok', `Démarre en ${seconds(Date.now() - at)}.`);
+      this.say(line, 'ok', `Démarre en ${seconds(Date.now() - at)}${now()?.canal ? ', par son canal officiel' : ''}.`);
 
       this.say(line, 'cours', 'Écrit un fichier…');
       at = Date.now();

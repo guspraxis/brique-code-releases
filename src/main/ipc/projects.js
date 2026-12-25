@@ -115,7 +115,6 @@ function register(ctx) {
     return view(await projects.importShared(filePaths[0]));
   });
   handle('projects:getPlan', (id) => projects.readPlan(id));
-  handle('projects:setPlan', (id, text) => projects.writePlan(id, text));
   // « Le projet »: what the person typed, merged with what an agent changed since the window read the plan.
   handle('projects:savePlan', (id, text, base, prefer) => projects.savePlan(id, text, base, prefer));
 

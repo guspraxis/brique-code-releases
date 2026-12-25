@@ -6,6 +6,7 @@ const { EventEmitter } = require('events');
 
 const { Terminal: Screen } = require('@xterm/headless');
 
+const CANAUX = { codex: () => require('./canal-codex').CanalCodex, acp: () => require('./canal-acp').CanalAcp };
 const SCROLLBACK = 400 * 1024; // characters kept to redraw a pane after a view switch
 // Output goes to the pages in batches, all the agents together (one redraw): soon after a quiet moment (keys typed show
 // at once), then 20 times a second at most, once a second while nobody looks (away).
@@ -145,6 +146,7 @@ class Terminals extends EventEmitter {
     this.flushTimer = null;
     this.flushDue = 0;
     this.flushedAt = -Infinity;
+    this.rules = () => ({ ask: '' }); // main.js: what an AI on its official channel may do alone (accord.js)
     this.away = () => false; // main.js: the window is hidden and no tablet is connected
     this.timer = setInterval(() => this.tick(), 500);
     this.timer.unref?.();
@@ -163,14 +165,11 @@ class Terminals extends EventEmitter {
     try { require('./paths').withFreshPath(env); } catch { /* PATH as it was */ }
     // Which Brique terminal runs it: the game hook names its flag files after it (fresh-conversation.js).
     env.BRIQUE_TERM_ID = id;
-    const pty = this.spawnPty(command.file, command.args, {
-      name: 'xterm-256color',
-      cols,
-      rows,
-      cwd: cwd || os.homedir(),
-      env,
-      useConptyDll: false,
-    });
+    const place = cwd || os.homedir();
+    const terminal = () => this.spawnPty(command.file, command.args, { name: 'xterm-256color', cols, rows, cwd: place, env, useConptyDll: false });
+    if (command.canal) meta.canal = true;
+    const pty = command.canal
+      ? new (CANAUX[command.canal.kind]())({ command, cwd: place, env, name: meta.name, terminal, rules: (action) => this.rules(id, action) }) : terminal();
     const session = {
       id, pty, meta, chunks: [], size: 0, pending: '',
       status: 'starting', bornAt: Date.now(), startedAt: Date.now(), lastOutput: Date.now(), lastWorking: 0, lastInput: 0, busySince: 0, exitCode: null,
@@ -184,6 +183,16 @@ class Terminals extends EventEmitter {
     };
     this.sessions.set(id, session);
     pty.onData((data) => { if (!session.killed) this.onData(session, data); });
+    if (pty.ecoute) {
+      const alive = (fn) => (...args) => (session.killed ? null : fn(...args));
+      // Told once the screen has the last words (limites.js reads them there).
+      pty.ecoute('etat', alive(() => { try { session.screen.write('', () => { if (!session.killed) this.look(session); }); } catch { /* closing */ } }));
+      pty.ecoute('texte', alive((piece) => this.emit('texte', { id, ...piece })));
+      pty.ecoute('conversation', alive((conversation) => { session.conversation = conversation; this.emit('conversation', { id, conversation }); }));
+      pty.ecoute('terminal', alive(() => { delete meta.canal; this.emit('terminal', { id }); }));
+      pty.ecoute('pas', alive(() => this.emit('pas', { id })));
+      pty.ecoute('demande', alive((question, done) => this.question?.(id, question, done)));
+    }
     pty.onExit(({ exitCode }) => {
       if (session.killed) return;
       this.flush(session);
@@ -276,48 +285,48 @@ class Terminals extends EventEmitter {
   }
 
   // Busy = the agent's working line is on its screen.
-  tick() {
-    const now = Date.now();
-    for (const s of [...this.sessions.values()]) {
-      if (s.status === 'exited') {
-        if (now - s.exitedAt > EXITED_KEEP_MS) this.sessions.delete(s.id);
-        continue;
-      }
-      // The screen parser is asynchronous, so look at every tick (a few dozen lines, cheap).
-      const shown = screenText(s.screen).replace(/\s+/g, '');
-      // A permission question (ASKING) keeps the agent working; the folder question (TRUST) keeps it starting.
-      const onScreen = ASKING.test(shown);
-      const asking = onScreen || Boolean(s.held);
-      // A question Brique has too (hold), answered in the terminal.
-      if (s.held && s.heldSeen && !onScreen) { s.heldSeen = false; this.emit('answered', { id: s.id }); } else if (s.held && onScreen) s.heldSeen = true;
-      s.working = asking || WORKING.test(shown);
-      if (s.working) { s.lastWorking = now; s.trustDone = true; }
-      const trust = this.asks(s, shown, now);
-      if (trust !== s.trust) {
-        s.trust = trust;
-        // Answered: the CLI now loads (MCP servers...). Ready only after it was quiet a moment, as at start.
-        if (!trust) { s.trustDone = true; s.startedAt = now; s.lastOutput = now; }
-        this.emit('trust', { id: s.id, on: trust });
-      }
-      const drawing = now - s.lastWorking < BUSY_GRACE;
-      const starting = s.status === 'starting' && now - s.startedAt < 12000 && now - s.lastOutput < 2500;
-      const next = s.trust || starting ? 'starting' : drawing ? 'busy' : 'ready';
-      if (next === 'busy' && s.status !== 'busy') s.busySince = now;
-      const askingChanged = asking !== Boolean(s.asking);
-      s.asking = asking;
-      // The keys typed into the question were answers, not the start of a request.
-      if (askingChanged && !asking) { s.draftChars = 0; s.draft = false; }
-      // asking goes with the status (« Attend ta réponse » in the window), always with the status of now.
-      if (next !== s.status) {
-        const longTask = s.status === 'busy' && now - s.busySince > 8000;
-        s.status = next;
-        if (next === 'ready') s.openedIn ??= now - s.bornAt;
-        this.emit('status', { id: s.id, status: next, finished: next === 'ready' && longTask, asking });
-      } else if (askingChanged) {
-        this.emit('asking', { id: s.id, status: next, asking });
-      }
-      this.checkTyping(s, now);
+  tick() { for (const s of [...this.sessions.values()]) this.look(s); }
+
+  look(s, now = Date.now()) {
+    if (s.status === 'exited') {
+      if (now - s.exitedAt > EXITED_KEEP_MS) this.sessions.delete(s.id);
+      return;
     }
+    // On its official channel it says so itself (canal.js); else its screen does.
+    const own = s.pty.etat?.() || null;
+    const shown = own ? '' : screenText(s.screen).replace(/\s+/g, '');
+    // A permission question (ASKING) keeps the agent working; the folder question (TRUST) keeps it starting.
+    const onScreen = ASKING.test(shown);
+    const asking = onScreen || Boolean(s.held);
+    // A question Brique has too (hold), answered in the terminal.
+    if (s.held && s.heldSeen && !onScreen) { s.heldSeen = false; this.emit('answered', { id: s.id }); } else if (s.held && onScreen) s.heldSeen = true;
+    s.working = asking || (own ? own.occupe : WORKING.test(shown));
+    if (s.working) { s.lastWorking = now; s.trustDone = true; }
+    const trust = this.asks(s, shown, now);
+    if (trust !== s.trust) {
+      s.trust = trust;
+      // Answered: the CLI now loads (MCP servers...). Ready only after it was quiet a moment, as at start.
+      if (!trust) { s.trustDone = true; s.startedAt = now; s.lastOutput = now; }
+      this.emit('trust', { id: s.id, on: trust });
+    }
+    const drawing = own ? s.working : now - s.lastWorking < BUSY_GRACE;
+    const starting = own ? !own.pret : s.status === 'starting' && now - s.startedAt < 12000 && now - s.lastOutput < 2500;
+    const next = s.trust || starting ? 'starting' : drawing ? 'busy' : 'ready';
+    if (next === 'busy' && s.status !== 'busy') s.busySince = now;
+    const askingChanged = asking !== Boolean(s.asking);
+    s.asking = asking;
+    // The keys typed into the question were answers, not the start of a request.
+    if (askingChanged && !asking) { s.draftChars = 0; s.draft = false; }
+    // asking goes with the status (« Attend ta réponse » in the window), always with the status of now.
+    if (next !== s.status) {
+      const longTask = s.status === 'busy' && now - s.busySince > 8000;
+      s.status = next;
+      if (next === 'ready') s.openedIn ??= now - s.bornAt;
+      this.emit('status', { id: s.id, status: next, finished: next === 'ready' && longTask, asking });
+    } else if (askingChanged) {
+      this.emit('asking', { id: s.id, status: next, asking });
+    }
+    this.checkTyping(s, now);
   }
 
   // Brique has a question of this agent for the person (direct.js).
@@ -327,6 +336,17 @@ class Terminals extends EventEmitter {
     if (on !== s.held) s.heldSeen = false;
     s.held = on;
     if (on) s.lastWorking = Date.now();
+    if (s.pty.etat?.()) this.look(s);
+  }
+
+  // Its conversation, when its channel is the only one to have it (canal-acp.js).
+  fil(id) { const pty = this.sessions.get(id)?.pty; return (!pty?.inner && pty?.fil) || null; }
+  conversation(id) { return this.sessions.get(id)?.conversation || null; }
+
+  // Tells it something while it works, by its official channel. False: not possible, or it has just ended.
+  async glisse(id, text) {
+    const s = this.sessions.get(id);
+    return Boolean(s && s.pty.etat?.() && await s.pty.glisse?.(text));
   }
 
   // The folder question is on its screen: looked for until it is answered or the agent worked once (its answers may
@@ -450,6 +470,8 @@ class Terminals extends EventEmitter {
   typeLine(id, text, { settle = 120 } = {}) {
     const s = this.sessions.get(id);
     if (!s || s.status === 'exited') return false;
+    const taken = s.pty.demande?.(String(text).trim());
+    if (typeof taken === 'boolean') return taken && Promise.resolve(true);
     const line = String(text).replace(/\s*\r?\n\s*/g, ' ').trim();
     let typed;
     const result = new Promise((resolve) => { typed = resolve; });
@@ -553,7 +575,7 @@ class Terminals extends EventEmitter {
     if (!s) return null;
     const snap = {
       status: s.status, meta: s.meta, draft: Boolean(s.draft), lastInput: s.lastInput, typing: this.isTyping(s), asking: Boolean(s.asking),
-      trust: s.trust, cols: s.cols, rows: s.rows, exitCode: s.exitCode, openedIn: s.openedIn,
+      trust: s.trust, cols: s.cols, rows: s.rows, exitCode: s.exitCode, openedIn: s.openedIn, canal: Boolean(s.pty.etat?.()),
     };
     // What it holds is not sent again after it.
     if (buffer) { this.flush(s); snap.buffer = this.output(s); }
@@ -565,7 +587,7 @@ class Terminals extends EventEmitter {
       .filter((s) => filter(s.meta))
       .map((s) => ({
         id: s.id, status: s.status, meta: s.meta, busySince: s.busySince, trust: s.trust, cols: s.cols, rows: s.rows,
-        typing: this.isTyping(s), asking: Boolean(s.asking), openedIn: s.openedIn,
+        typing: this.isTyping(s), asking: Boolean(s.asking), openedIn: s.openedIn, canal: Boolean(s.pty.etat?.()),
       }));
   }
 

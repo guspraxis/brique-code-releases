@@ -134,7 +134,6 @@ function register(ctx) {
     if (what) all[id] = what; else delete all[id];
     ctx.prefs.set('githubProjets', all);
   };
-  handle('depot:allowed', (id) => Boolean(yes(id)));
   handle('depot:forget', (id) => { allow(id, null); return true; });
   ctx.github = { queue, github, accords, suggest, send, trusted, libre: () => ctx.prefs.get('githubLibre') === true, yes, allow, done: (what) => tell('depot:done', what) };
 }

@@ -101,6 +101,10 @@ export function renderAccounts(root) {
     const rows = [h('label', { class: 'fresh-toggle' }, fresh,
       h('span', {}, h('b', {}, 'Remise à zéro automatique des longues conversations'),
         h('span', { class: 'faint' }, 'Éteint : ta conversation reste. Allumé : quand elle devient longue, Claude note l’essentiel dans la mémoire du projet et repart à neuf, ce qui use moins ta limite.')))];
+    const canal = h('input', { type: 'checkbox', checked: await window.brique.agents.canal().catch(() => true) });
+    canal.addEventListener('change', () => window.brique.agents.canal(canal.checked).then(() => toast('Choix enregistré, pour les prochaines IA ouvertes.', 'ok'), (err) => toast(err.message, 'error')));
+    if (!window.brique.web) rows.push(h('label', { class: 'fresh-toggle' }, canal, h('span', {}, h('b', {}, 'Parler à Codex, Antigravity et OpenCode par leur canal officiel'),
+      h('span', { class: 'faint' }, 'Plus rapide et plus fiable. Si l’une d’elles se comporte mal, décoche : elle s’ouvre dans son terminal, comme avant.'))));
     if (claude.key) {
       const costs = await window.brique.agents.costs().catch(() => ({}));
       const limit = h('input', { class: 'input', type: 'number', min: '0', max: '1000', step: '0.5', value: String(claude.limiteJour || 0), style: { width: '90px' } });

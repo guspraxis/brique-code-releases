@@ -7,7 +7,7 @@ import { micButton, settleDictation } from './voice-ui.js';
 import { copyText, toDecide } from './changes.js';
 import { modeMenu } from './modes.js';
 import { paneMenu, showTokens } from './pane-menu.js';
-import { chatView, READABLE } from './chat.js';
+import { chatView, readable } from './chat.js';
 import { regardView } from './regard.js';
 import { askCompare, compareLine } from './compare.js';
 import { savedRequests } from './saved-requests.js';
@@ -316,7 +316,7 @@ export function renderSwarm(root) {
     }
     // « Conversation »: the AI being looked at, alone. One whose conversation cannot be read shows its terminal.
     const talking = vue() === 'conversation' && n ? sessions.find((s) => s.id === state.focusedId) || sessions[0] : null;
-    const reading = talking && READABLE.includes(talking.meta.agentId);
+    const reading = talking && readable(talking);
     chat.el.style.display = chatHead.style.display = reading ? '' : 'none';
     if (reading) renderHead(talking);
     const mode = reading ? head.mode : n ? null : nextMode;

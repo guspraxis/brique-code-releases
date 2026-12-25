@@ -26,4 +26,12 @@ jobs:
       - run: npm ci
       - run: npm test || npm test
         if: matrix.part == 1
+      # The real Codex and OpenCode, with a small model of our own instead of an account.
+      - run: |
+          npm install -g --no-audit --no-fund --allow-scripts=opencode-ai --prefix ../reel @openai/codex@0.180.0 opencode-ai@1.19.6
+          node --test --test-force-exit --test-reporter=tap test/reel.test.js
+        if: matrix.part == 1
+        timeout-minutes: 8
+        env:
+          BRIQUE_REEL: ../reel
       - run: npm run test:ui -- ${{ matrix.part }}/3
