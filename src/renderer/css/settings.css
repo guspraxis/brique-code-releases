@@ -58,3 +58,22 @@
 .remove-status { display: flex; align-items: center; gap: 8px; min-height: 20px; color: var(--muted); }
 .remove-status:empty { display: none; }
 .remove-error { color: var(--red); }
+
+/* Connexions */
+.plugs-tabs { height: 38px; margin: 0 0 18px -10px; border-bottom: 1px solid var(--border); }
+.plugs-tabs svg { width: 15px; height: 15px; }
+.plugs-panel .view-head { align-items: center; }
+.more-none { width: 28px; }
+.steps { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--muted); }
+.key-form { display: grid; gap: 12px; }
+.key-form p { margin: 0; }
+.key-form .btn { justify-self: start; }
+.key-form details .key-form, .key-form details .input { margin-top: 8px; }
+.key-where { display: grid; gap: 6px; }
+.key-where:empty { display: none; }
+.key-note { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--panel); }
+.key-note > div { flex: 1; min-width: 0; }
+.key-note span { display: block; }
+.folder-list { min-height: 260px; }
+.plugs-panel > .form-card:first-child, .plugs-panel > p + .form-card { margin-top: 0 !important; padding-top: 0; border-top: 0; }
+.setup-dot.later { background: none; border: 1px solid var(--border-2); }

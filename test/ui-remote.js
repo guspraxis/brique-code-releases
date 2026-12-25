@@ -1,4 +1,4 @@
-// UI test: « Accès depuis la tablette » in Comptes IA: turn on, one-time code, turn off.
+// UI test: « Accès depuis la tablette » in Réglages: turn on, one-time code, turn off.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
@@ -8,7 +8,7 @@
   const button = (re, root = document) => [...root.querySelectorAll('button')].find((x) => re.test(x.textContent) && !x.disabled);
   const press = async (re) => { if (await until(() => button(re))) button(re).click(); else errors.push(`no button ${re}`); };
 
-  b.update({ view: 'accounts' });
+  b.update({ view: 'settings' });
   check(await until(() => /Accès depuis la tablette/.test(document.body.textContent)), 'remote section');
   await press(/Allumer l’accès/);
   check(await until(() => document.querySelector('.remote-code b')), 'code shown after turning on');

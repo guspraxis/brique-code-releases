@@ -64,7 +64,7 @@ test('hook: a long conversation gets one note to write in MEMOIRE.md and a flag,
   assert.strictEqual(hook.freshStop({ transcript_path: short }, { env, dir: game }), null);
   assert.ok(!fs.existsSync(fresh.flagFile(game, 't7')));
 
-  // The threshold comes from BRIQUE_FRESH_AT: 0 = turned off in Comptes IA, nothing written.
+  // The threshold comes from BRIQUE_FRESH_AT: 0 = turned off in Réglages, nothing written.
   assert.match(hook.freshStop({ transcript_path: short }, { env: { ...env, BRIQUE_FRESH_AT: '40000' }, dir: game }), /50 K tokens/);
   fs.rmSync(fresh.flagFile(game, 't7'));
   assert.strictEqual(hook.freshStop({ transcript_path: long }, { env: { ...env, BRIQUE_FRESH_AT: '0' }, dir: game }), null);
@@ -84,7 +84,7 @@ test('hook: a long conversation gets one note to write in MEMOIRE.md and a flag,
   assert.strictEqual(hook.lastAnswer(lines), 'La boutique est prête : trois produits.');
 });
 
-test('hook: turned off in Comptes IA while the agent runs, it stops asking at once (budget file), not at its next start', () => {
+test('hook: turned off in Réglages while the agent runs, it stops asking at once (budget file), not at its next start', () => {
   const dir = tmpDir();
   const game = tmpDir();
   const costs = tmpDir();
@@ -152,7 +152,7 @@ test('hook: the copy in a game folder writes its flag in that game, whatever fol
     return r.stdout ? JSON.parse(r.stdout) : {};
   };
   const flagFile = fresh.flagFile(p.dir, 't9');
-  // Turned off (BRIQUE_FRESH_AT=0 from Comptes IA): the cost line only.
+  // Turned off (BRIQUE_FRESH_AT=0 from Réglages): the cost line only.
   assert.strictEqual(run({ transcript_path: file }, { BRIQUE_FRESH_AT: '0' }).decision, undefined);
   assert.ok(!fs.existsSync(flagFile));
   // Turned off after this agent started: the budget file Brique keeps next to the games says so.
@@ -248,7 +248,7 @@ test('Brique types /clear once the note is written, keeps the last answer, and n
   assert.deepStrictEqual(typed[3] && [typed[3].id, typed[3].text], ['t4', '/clear']);
   assert.strictEqual(metas.t4.lastWords, 'Boutique faite : trois produits.');
 
-  // Turned off in Comptes IA while it ran: the flag is dropped, nothing typed (even with a draft).
+  // turned off in Réglages while it ran: the flag is dropped, nothing typed (even with a draft).
   on = false;
   drafts.t1 = true;
   become('t1', 'ready');
@@ -299,7 +299,7 @@ test('terminals: each one tells its agent its id (BRIQUE_TERM_ID), and a request
   }
 });
 
-test('Comptes IA › Claude: the automatic fresh conversation is off by default, can be turned on, and reaches the agent env and the running agents', () => {
+test('Réglages: the automatic fresh conversation is off by default, can be turned on, and reaches the agent env and the running agents', () => {
   const data = {};
   const handlers = new Map();
   const ctx = {

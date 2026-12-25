@@ -29,8 +29,9 @@ function register(ctx) {
     ctx.github?.suivre?.(project);
     return view(projects.get(project.id) || project);
   });
-  // « Ouvrir un dossier »: a code folder of the person, where it is (linked.js). UI tests give the folder themselves.
-  handle('projects:openFolder', async () => {
+  // « Ouvrir un dossier »: a code folder of the person, where it is (linked.js). UI tests give the folder themselves. dir: one Brique found, or dropped on the page.
+  handle('projects:openFolder', async (dir) => {
+    if (dir) return view(projects.openFolder(String(dir)));
     const fake = process.env.BRIQUE_FAKE_FOLDER;
     const { canceled, filePaths } = fake ? { canceled: false, filePaths: [fake] } : await dialog.showOpenDialog(ctx.win, {
       title: 'Ouvrir un dossier de code', properties: ['openDirectory'],

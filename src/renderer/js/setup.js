@@ -3,19 +3,19 @@
 // agent's own sign-in), and goes on alone once it turns green. Every step but the last can be left for later.
 import { h, icon, clear, toast } from './ui.js';
 import { state, update, subscribe } from './store.js';
-import { refreshCatalog } from './accounts.js';
+import { refreshCatalog, plug } from './brancher.js';
+import { accountBox } from './git-ui.js';
 import { installWhisper } from './voice-ui.js';
-import { helperWindow as termWindow } from './helper-window.js';
-import { connect } from './connect.js';
 
 const STEPS = [
   { id: 'pc', title: 'Ton PC', short: 'Vérifier ton PC' },
   { id: 'ia', title: 'Ton IA', short: 'Installer et connecter ton IA' },
+  { id: 'github', title: 'GitHub', short: 'Garder tes projets en ligne (facultatif)' },
   { id: 'voice', title: 'Dictée', short: 'Parler au lieu d’écrire (facultatif)' },
   { id: 'ready', title: 'Prêt', short: 'Créer ton premier projet' },
 ];
 
-// The three agents offered here; the others stay in Comptes IA.
+// The three agents offered here; the others stay in Connexions.
 const CHOICES = [
   { id: 'claude', tag: 'Recommandé', text: 'Conseillé pour le code.', plan: 'Abonnement Claude Pro ou Max' },
   { id: 'codex', tag: null, text: 'Si tu as déjà ChatGPT.', plan: 'Abonnement ChatGPT Plus ou Pro' },
@@ -29,7 +29,7 @@ const pref = {
 };
 
 export function renderSetup(root, { done }) {
-  const facts = { prereqs: null, pc: null, version: '', logins: {}, comptes: {}, whisper: null, loaded: false };
+  const facts = { prereqs: null, pc: null, version: '', logins: {}, comptes: {}, github: null, whisper: null, loaded: false };
   let step = null; // index in STEPS
   let moved = false; // the person chose a step: the end of the first checks never takes them elsewhere
   let chosen = pref.get('agent');
@@ -45,11 +45,12 @@ export function renderSetup(root, { done }) {
   const open = (url) => window.brique.openExternal(url).catch((err) => toast(err.message, 'error'));
   const agent = (id) => state.catalog.find((a) => a.id === id) || null;
   const signedIn = () => state.catalog.filter((a) => a.installed && facts.logins[a.id] === true);
-  const missingPrereqs = (a) => (a?.needs || []).filter((p) => facts.prereqs && facts.prereqs[p] && !facts.prereqs[p].installed);
+  const missingPrereqs = (a) => (a?.needs || []).filter((p) => facts.prereqs?.[p] && !facts.prereqs[p].installed);
 
   function isOk(id) {
     if (id === 'pc') return Boolean(facts.pc) && facts.pc.verdict !== 'bad';
     if (id === 'ia') return signedIn().length > 0;
+    if (id === 'github') return Boolean(facts.github) || pref.get('github') === 'non';
     if (id === 'voice') return Boolean(facts.whisper?.installed) || pref.get('voice') === 'non';
     return true;
   }
@@ -90,10 +91,10 @@ export function renderSetup(root, { done }) {
       return [ok(`${names} ${ready.length > 1 ? 'sont connectés' : 'est connecté'}`, 'Ton IA utilise ton propre abonnement : Brique ne voit jamais ton mot de passe.'),
         // A free Claude account signs in, but Claude Code works only with Pro or Max (or an API key).
         facts.comptes.claude === 'Claude gratuit'
-          ? h('div', { class: 'setup-todo' }, h('b', {}, 'Claude Code demande un abonnement'), h('p', {}, 'Ton compte Claude est gratuit : Claude Code marche avec Claude Pro ou Max (ou une clé API, dans Comptes IA).'),
+          ? h('div', { class: 'setup-todo' }, h('b', {}, 'Claude Code demande un abonnement'), h('p', {}, 'Ton compte Claude est gratuit : Claude Code marche avec Claude Pro ou Max (ou une clé API, dans Connexions).'),
             h('div', { class: 'row' }, button('Voir les abonnements', 'external', () => open('https://claude.com/pricing'), 'subtle small')))
           : null,
-        h('div', { class: 'row' }, button('Ajouter une autre IA', 'user', () => update({ view: 'accounts' }), 'subtle small'))];
+        h('div', { class: 'row' }, button('Ajouter une autre IA', 'user', () => update({ view: 'accounts', branche: 'ia' }), 'subtle small'))];
     }
     const a = agent(chosen);
     if (!a) {
@@ -101,42 +102,36 @@ export function renderSetup(root, { done }) {
         h('p', {}, 'Choisis ta première IA. Tu pourras en ajouter d’autres après. Elle marche avec ton abonnement à toi (pas de clé à copier).'),
         h('div', { class: 'setup-choices' }, ...CHOICES.map((c) => {
           const x = agent(c.id);
-          return h('button', { class: `setup-choice ${c.tag ? 'best' : ''}`, onclick: () => { chosen = c.id; pref.set('agent', c.id); render(); next(c.id); } },
+          return h('button', { class: `setup-choice ${c.tag ? 'best' : ''}`, onclick: () => { chosen = c.id; pref.set('agent', c.id); render(); } },
             c.tag ? h('span', { class: 'badge ok' }, c.tag) : null,
             h('b', {}, x?.name || c.id), h('span', { class: 'faint' }, x?.maker || ''),
             h('p', {}, c.text), h('p', { class: 'faint' }, c.plan),
             x?.installed ? h('span', { class: 'faint' }, 'Déjà installé') : null);
         })),
-        h('p', { class: 'faint' }, 'Gemini (clé API) et OpenCode sont dans Comptes IA. Tu peux en ajouter d’autres plus tard.'),
+        h('p', { class: 'faint' }, 'Gemini (clé API) et OpenCode sont dans Connexions. Tu peux en ajouter d’autres plus tard.'),
       ];
     }
-    const missing = missingPrereqs(a);
-    const rows = [];
-    for (const p of a.needs || []) {
-      const info = facts.prereqs?.[p];
-      if (!info) continue;
-      rows.push(info.installed ? ok(`${info.name} est installé`)
-        : h('div', { class: 'setup-todo' }, h('b', {}, `Installer ${info.name}`),
-          h('p', {}, `${a.name} en a besoin. Brique l’installe depuis la source officielle (Windows peut demander ton autorisation : clique sur « Oui »).`),
-          h('div', { class: 'row' }, facts.prereqs.winget ? button(`Installer ${info.name}`, 'download', () => installPrereq(p)) : null,
-            button('Site officiel', 'external', () => open(info.url), facts.prereqs.winget ? 'subtle small' : 'primary'))));
-    }
-    if (!missing.length) {
-      rows.push(a.installed ? ok(`${a.name} est installé`)
-        : h('div', { class: 'setup-todo' }, h('b', {}, `Installer ${a.name}`),
-          h('p', {}, `Brique installe l’outil officiel de ${a.maker}. Une minute environ. Si tu as déjà l’appli, elle reste.`),
-          h('div', { class: 'row' }, button(`Installer ${a.name}`, 'download', () => installAgent(a)))));
-    }
-    if (!missing.length && a.installed) {
-      rows.push(h('div', { class: 'setup-todo' }, h('b', {}, `Te connecter à ${a.name}`),
-        h('p', {}, 'Ton navigateur s’ouvre sur la page d’autorisation : accepte, et Brique le voit tout seul.'),
-        h('div', { class: 'row' }, button('Se connecter', 'key', () => login(a)),
-          button('Revérifier', 'refresh', recheck, 'subtle small'))));
-    }
+    // What the one button will do, said before.
+    const todo = [...missingPrereqs(a).map((p) => `Installer ${facts.prereqs[p].name}, dont ${a.name} a besoin`), a.installed ? null : `Installer ${a.name}, l’outil officiel de ${a.maker}`].filter(Boolean);
     return [
       h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('p', { style: { margin: 0 } }, h('b', {}, a.name), h('span', { class: 'faint' }, ` · ${a.plan}`)),
         h('button', { class: 'btn subtle small', onclick: () => { chosen = null; pref.set('agent', ''); render(); } }, 'Changer d’IA')),
-      ...rows,
+      a.installed ? ok(`${a.name} est installé`) : null,
+      h('div', { class: 'setup-todo' },
+        todo.length ? h('ol', { class: 'steps' }, todo.map((t) => h('li', {}, t)), h('li', {}, 'Ouvrir la page de ton compte : tu acceptes, Brique le voit tout seul')) : h('p', {}, 'Ton navigateur s’ouvre sur la page d’autorisation : accepte, et Brique le voit tout seul.'),
+        todo.length ? h('p', { class: 'faint' }, 'Si Windows demande ton autorisation, clique sur « Oui ». Si tu as déjà l’appli, elle reste.') : null,
+        h('div', { class: 'row' }, button(todo.length ? 'Installer et connecter' : 'Se connecter', todo.length ? 'download' : 'key', () => begin(a)),
+          button('Revérifier', 'refresh', recheck, 'subtle small'))),
+    ];
+  }
+
+  let github = null;
+  function githubStep() {
+    if (facts.github) return [ok(`GitHub est connecté (${facts.github})`, 'Tes IA peuvent créer un dépôt, envoyer et récupérer ton code.')];
+    github ||= accountBox();
+    return [
+      h('p', {}, 'GitHub garde ton code en ligne : tu le retrouves sur un autre PC, et tes IA peuvent l’envoyer pour toi. Un compte gratuit suffit.'),
+      github, h('div', { class: 'row' }, button('Pas maintenant', null, () => { pref.set('github', 'non'); go(step + 1); }, 'subtle')),
     ];
   }
 
@@ -150,35 +145,24 @@ export function renderSetup(root, { done }) {
 
   function readyStep() {
     const lines = STEPS.slice(0, STEPS.length - 1).map((s, i) => h('div', { class: `setup-sum ${isOk(s.id) ? 'ok' : 'warn'}` },
-      h('div', { class: `setup-dot ${isOk(s.id) ? 'ok' : 'warn'}` }, isOk(s.id) ? icon('check') : '!'),
-      h('span', {}, s.short), isOk(s.id) ? null : h('button', { class: 'btn subtle small', onclick: () => go(i) }, 'Régler')));
+      h('div', { class: `setup-dot ${isOk(s.id) ? 'ok' : ['voice', 'github'].includes(s.id) ? 'later' : 'warn'}` }, isOk(s.id) ? icon('check') : ['voice', 'github'].includes(s.id) ? '' : '!'),
+      h('span', {}, s.short), isOk(s.id) ? null : h('button', { class: 'btn subtle small', onclick: () => go(i) }, 'Faire maintenant')));
     const all = isOk('pc') && isOk('ia');
     return [
       h('h2', { style: { margin: '0 0 6px' } }, all ? 'Tout est prêt !' : 'Presque prêt'),
-      h('p', {}, all ? 'Décris ton projet, tes IA travaillent dessus ensemble.' : 'Tu peux commencer, et régler ce qui manque quand tu veux (accueil › « Vérifier mon installation »).'),
+      h('p', {}, all ? 'Décris ton projet, tes IA travaillent dessus ensemble.' : 'Tu peux commencer, et régler ce qui manque quand tu veux (Connexions).'),
       ...lines,
       h('p', { class: 'faint', style: { marginTop: '12px' } }, 'Brique ne remplace pas ton abonnement IA : c’est lui qui fait travailler tes IA, payé chez son éditeur (Anthropic, OpenAI ou Google). Il n’y a aucun crédit à acheter dans Brique.'),
     ];
   }
 
   // ---- actions ----
-  async function installPrereq(id) {
-    const code = await helperWindow('prereq', id, `Installer ${facts.prereqs[id].name}`, 'Brique installe le programme officiel avec winget (outil de Windows). Si Windows demande l’autorisation, clique sur « Oui ».');
-    await loadPrereqs();
-    if (code === 0 && facts.prereqs[id]?.installed) toast(`${facts.prereqs[id].name} est installé.`, 'ok');
+  // The person's one click: everything missing, then the sign-in page.
+  async function begin(a) {
+    if (busy) return;
+    busy = true;
     render();
-    next(chosen);
-  }
-
-  async function installAgent(a) {
-    const code = await helperWindow('install', a.id, `Installer ${a.name}`, 'Brique installe l’outil officiel. Ça prend une minute.');
-    await refreshCatalog();
-    render();
-    if (code === 0 && agent(a.id)?.installed) next(a.id);
-  }
-
-  async function login(a) {
-    await connect(a.id);
+    try { await plug(a.id, { onStep: (f) => { if (f?.prereqs) facts.prereqs = f.prereqs; render(); } }); } finally { busy = false; }
     await recheck();
   }
 
@@ -200,26 +184,12 @@ export function renderSetup(root, { done }) {
     if (alive) render();
   }
 
-  // After a choice or an install: the next missing install starts by itself. Signing in is always the person's click.
-  function next(id) {
-    const a = agent(id);
-    if (!a || busy || !facts.loaded || facts.logins[a.id] === true) return;
-    const missing = missingPrereqs(a);
-    if (missing.length) return;
-    if (!a.installed) installAgent(a);
-  }
-
   async function whisper() {
     const status = await window.brique.whisper.status().catch(() => null);
     const ok = await installWhisper(status);
     facts.whisper = await window.brique.whisper.status().catch(() => facts.whisper);
     if (ok || facts.whisper?.installed) await window.brique.whisper.engine('whisper').catch(() => {});
     render();
-  }
-
-  // A terminal in a window, for an install or a sign-in (helper-window.js). Resolves with the exit code.
-  function helperWindow(kind, id, title, hint) {
-    return termWindow({ kind, id, title, hint, onBusy: (on) => { busy = on; if (on) render(); } });
   }
 
   // ---- navigation ----
@@ -237,7 +207,7 @@ export function renderSetup(root, { done }) {
   function render() {
     if (!alive) return;
     if (step === null) {
-      const todo = STEPS.findIndex((s) => !isOk(s.id) && s.id !== 'voice');
+      const todo = STEPS.findIndex((s) => !isOk(s.id) && !['voice', 'github'].includes(s.id));
       step = todo < 0 ? STEPS.length - 1 : todo;
     }
     const current = STEPS[step];
@@ -252,7 +222,7 @@ export function renderSetup(root, { done }) {
     stepper.replaceChildren(...STEPS.map((s, i) => h('button', { class: `setup-step ${i === step ? 'current' : ''} ${isOk(s.id) && s.id !== 'ready' ? 'ok' : ''}`, onclick: () => go(i) },
       h('span', { class: 'setup-num' }, isOk(s.id) && s.id !== 'ready' ? icon('check') : String(i + 1)),
       h('span', {}, h('b', {}, s.title), h('small', {}, s.short)))));
-    const body = { pc: pcStep, ia: iaStep, voice: voiceStep, ready: readyStep }[current.id]();
+    const body = { pc: pcStep, ia: iaStep, github: githubStep, voice: voiceStep, ready: readyStep }[current.id]();
     card.replaceChildren(h('div', { class: 'setup-card-head' }, h('span', { class: 'faint' }, `Étape ${step + 1} sur ${STEPS.length}`), h('h2', {}, current.short)), ...[body].flat(2).filter(Boolean));
     footer.replaceChildren(
       step > 0 ? h('button', { class: 'btn subtle', onclick: () => go(step - 1) }, 'Retour') : '',
@@ -284,11 +254,13 @@ export function renderSetup(root, { done }) {
     await loadPrereqs();
     facts.whisper = await window.brique.whisper.status().catch(() => null);
     render();
-    await readLogins();
+    await Promise.all([readLogins(), readGithub()]);
     facts.loaded = true;
     if (!moved) step = null;
     render();
   })();
+  async function readGithub() { facts.github = (await window.brique.depot.account().catch(() => null))?.login || null; }
+  const offGithub = window.brique.depot.onAccount(() => { readGithub().then(render); });
   // A sign-in made outside (or in its window) is seen here every 6 s.
   const timer = setInterval(async () => {
     if (!polling && alive && STEPS[step]?.id === 'voice' && !facts.whisper?.installed) {
@@ -305,5 +277,5 @@ export function renderSetup(root, { done }) {
     render();
   }, 6000);
   const unsub = subscribe((_s, changes) => { if ('catalog' in changes) render(); });
-  return () => { alive = false; clearInterval(timer); unsub?.(); };
+  return () => { alive = false; clearInterval(timer); unsub?.(); offGithub?.(); };
 }

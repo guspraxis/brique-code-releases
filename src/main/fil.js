@@ -277,6 +277,7 @@ function tool(name, x) {
     return { kind: 'apercu', what: cut(steps.join(', '), 160), detail: '' };
   }
   if (/^brique$/i.test(server) && own === 'outils') return { kind: 'outil', what: [x.service || 'un service', x.outil && String(x.outil).replace(/[_-]/g, ' ')].filter(Boolean).join(' · '), detail };
+  if (/^brique$/i.test(server) && own === 'cles') return { kind: 'outil', what: ['Clés', { voir: 'celles du projet', demander: `demande ${x.nom || x.service || ''}`, appeler: `essaie ${x.nom || ''}` }[x.action]].filter(Boolean).join(' · '), detail };
   if (/^brique$/i.test(server) && own === 'memoire') return { kind: 'memoire', what: x.action || '', detail };
   return { kind: 'outil', what: server ? `${own.replace(/_/g, ' ')} (${server})` : own.replace(/_/g, ' '), detail };
 }

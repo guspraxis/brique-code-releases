@@ -1,4 +1,4 @@
-// « IA sur ton PC » in « Comptes IA » (main: locale.js).
+// « IA sur ton PC » in « Connexions » (main: locale.js).
 import { h, icon, toast } from './ui.js';
 
 export function localBox({ installed, onChange }) {

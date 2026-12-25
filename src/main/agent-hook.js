@@ -252,7 +252,7 @@ function overBudget(input, now = Date.now()) {
   const current = input && input.transcript_path ? lastRequestCost(input.transcript_path) : null;
   const spent = todayCost(costDir(), now, { keyOnly: true, except: current && current.id }) + (current ? current.usd : 0);
   if (spent < limit) return null;
-  return `Brique : ta limite du jour est atteinte (${money(spent)} sur ${money(limit)}, clé API). Arrête-toi ici : change la limite dans Brique › Comptes IA › Réglages avancés, ou reviens demain.`;
+  return `Brique : ta limite du jour est atteinte (${money(spent)} sur ${money(limit)}, clé API). Arrête-toi ici : change la limite dans Brique › Réglages, ou reviens demain.`;
 }
 
 // A request ended without its Stop (Esc, Pause, a closed terminal, an API error): counted when the next one starts.
@@ -293,7 +293,7 @@ function costMessage(input) {
 
 // ---- Fresh conversation ----
 // Every action re-sends the whole conversation. Past BRIQUE_FRESH_AT tokens (default 90K; 0 = off, set by Brique
-// from Comptes IA › Claude), the agent first notes in decisions.md what the next conversation needs, then Brique sends
+// from Réglages), the agent first notes in decisions.md what the next conversation needs, then Brique sends
 // /clear once it is ready (main process, fresh-conversation.js). The flag, named after Brique's terminal
 // (BRIQUE_TERM_ID), says where it stands: "memoire" = note asked (first stop), "pret" = answered (second stop).
 // The env is the setting when the agent started; turned off since, the budget file says "fresh": false.
@@ -454,7 +454,7 @@ function promptOutput(input, now = Date.now()) {
   if (limit > 0 && here().ANTHROPIC_API_KEY) {
     const spent = todayCost(costDir(), now, { keyOnly: true });
     if (spent >= limit) {
-      return JSON.stringify({ decision: 'block', reason: `Brique : ta limite du jour est atteinte (${money(spent)} sur ${money(limit)}, clé API). Change-la dans Brique › Comptes IA › Réglages avancés, ou reviens demain.` });
+      return JSON.stringify({ decision: 'block', reason: `Brique : ta limite du jour est atteinte (${money(spent)} sur ${money(limit)}, clé API). Change-la dans Brique › Réglages, ou reviens demain.` });
     }
   }
   const lines = noteTerminal(input, { now });
@@ -491,7 +491,7 @@ function contextGauge(ctx = {}, env = here()) {
   return Math.min(100, Math.round((100 * used) / Math.max(1, cap - COMPACT_MARGIN)));
 }
 
-// How much of the subscription is used, for « Comptes IA » (limites.js). Written when it changes.
+// How much of the subscription is used, for « Connexions » (limites.js). Written when it changes.
 function noteLimits(input, now = Date.now()) {
   const one = (w) => (w && Number.isFinite(Number(w.used_percentage)) ? { used: Number(w.used_percentage), until: Number(w.resets_at) || Date.parse(w.resets_at) || null } : null);
   const five = one(input.rate_limits && input.rate_limits.five_hour);

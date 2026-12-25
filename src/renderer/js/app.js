@@ -9,11 +9,13 @@ import { renderWorkspace, PAGES } from './workspace.js';
 import { initPalette } from './help.js';
 import { initSidebar } from './sidebar.js';
 import { initHud } from './hud.js';
-import { renderAccounts, refreshCatalog, helpers } from './accounts.js';
+import { renderConnexions, tabNow } from './connexions.js';
+import { renderSettings } from './reglages.js';
+import { refreshCatalog } from './brancher.js';
+import { helpers } from './helper-window.js';
 import { initVoice } from './voice-ui.js';
 import { renderSetup } from './setup.js';
 import { initAsks } from './asks-ui.js';
-import { renderServices } from './services-ui.js';
 import { renderSkills } from './skills-ui.js';
 import { initDeleteGame } from './delete-game.js';
 import { initFreshConversation } from './fresh-conversation.js';
@@ -42,15 +44,15 @@ function route() {
 
 function page() {
   if (state.view === 'workspace' && state.project) return renderWorkspace(app, { top, share: shareGame });
-  if (state.view === 'accounts') return renderAccounts(app);
+  if (state.view === 'accounts') return renderConnexions(app);
+  if (state.view === 'settings') return renderSettings(app);
   if (state.view === 'skills' && !window.brique.web) return renderSkills(app);
-  if (state.view === 'services' && !window.brique.web) return renderServices(app);
   if (state.view === 'setup') return renderSetup(app, { done: () => update({ view: state.project ? 'workspace' : 'home' }) });
   return renderHome(app, { openProject });
 }
 
 function viewKey() {
-  return `${state.view}:${state.project?.id || ''}`;
+  return `${state.view}:${state.project?.id || ''}:${state.view === 'accounts' ? tabNow() : ''}`;
 }
 
 // Two games clicked one after the other: only the last one asked for opens (the first answer can come back last).
@@ -163,7 +165,7 @@ async function init() {
   initFreshConversation();
   initIdeas();
   subscribe((_s, changes) => {
-    if ('view' in changes || 'project' in changes) route();
+    if ('view' in changes || 'project' in changes || 'branche' in changes) route();
   });
   await refreshCatalog();
   // First launch: show the checklist before anything else.

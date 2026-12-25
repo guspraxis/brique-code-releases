@@ -4,13 +4,14 @@ const { app, shell, clipboard } = require('electron');
 const { projectsRoot, findOnPath } = require('../paths');
 const projects = require('../projects');
 const log = require('../log');
+const { openPage } = require('../ouvrir');
 const { isMode } = require('../modes');
 
 function register(ctx) {
   const { handle, prefs } = ctx;
 
   handle('app:info', () => ({ version: app.getVersion(), projectsRoot: projectsRoot(), platform: process.platform }));
-  // « Copier le journal » (Comptes IA): Brique's log and the end of the MCP logs of the Claude agents of the game the
+  // « Copier le journal » (Réglages): Brique's log and the end of the MCP logs of the Claude agents of the game the
   // asking page shows, as one text to paste to whoever helps. The page says which game: the PC window
   // and a tablet may each show another one. Keys and tokens are masked (log.js).
   handle('app:log', (projectId) => log.report({ version: app.getVersion(), game: typeof projectId === 'string' && projectId ? projects.get(projectId) : null }));
@@ -48,7 +49,7 @@ function register(ctx) {
   handle('setup:done', (value = true) => { prefs.set('setupDone', Boolean(value)); return true; });
   handle('app:openExternal', (url) => {
     if (!/^https:\/\//.test(url)) throw new Error('Lien refusé.');
-    return shell.openExternal(url);
+    return openPage(url);
   });
 
   // « Demandes enregistrées »: the person's usual requests, the same in every project.

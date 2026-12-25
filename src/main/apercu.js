@@ -60,8 +60,9 @@ function serve(folder) {
 }
 
 class Apercu {
-  constructor({ send = () => {} } = {}) {
-    this.send = send;
+  // keys(project): the API keys its program gets (cles.js). hide(text): the same text without them.
+  constructor({ send = () => {}, keys = () => ({}), hide = (t) => t } = {}) {
+    Object.assign(this, { send, keys, hide });
     this.running = new Map(); // project id -> { url, command, output, child | server }
   }
 
@@ -86,9 +87,9 @@ class Apercu {
         r.port = await freePort();
         what.command += ` -- --remote-debugging-port=${r.port}`;
       }
-      r.child = spawn(what.command, { cwd: project.dir, shell: true, windowsHide: true, env: { ...cleanEnv(), BROWSER: 'none' }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      r.child = spawn(what.command, { cwd: project.dir, shell: true, windowsHide: true, env: { ...cleanEnv(), ...this.keys(project), BROWSER: 'none' }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
       const said = (d) => {
-        r.output = (r.output + String(d).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-TAIL);
+        r.output = this.hide(r.output + String(d).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-TAIL);
         if (!r.url) r.url = ADDRESS.exec(r.output)?.[0].replace(/\/\/(0\.0\.0\.0|\[::1?\])/, '//localhost') || null;
         clearTimeout(r.timer);
         r.timer = setTimeout(() => this.changed(project.id), 150);

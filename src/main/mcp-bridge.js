@@ -24,8 +24,8 @@ class McpBridge {
   // file: where the port and token are written. notify(ask, project): the desktop notification.
   // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
   // agentIn(project, folder): the tag of the AI that works alone in that folder.
-  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, yeux = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
-    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, yeux, droits, direct, said, onMemory, file, log });
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, cles = null, yeux = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, cles, yeux, droits, direct, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
     this.afterWork = new Map(); // `${project id}/${tag}` -> what to send once that agent's copy is in the project
     this.githubWait = 150 * 1000;
@@ -129,6 +129,7 @@ class McpBridge {
 
   // The messages that wait for this AI go with any answer.
   withNews(answer, { jeu, agent } = {}) {
+    if (this.cles) answer = { ...answer, content: answer.content.map((c) => (c.type === 'text' ? { ...c, text: this.cles.hide(c.text) } : c)) };
     let news = [];
     try { news = this.equipe?.news(String(jeu || ''), agent) || []; } catch { /* the answer alone */ }
     return news.length ? { ...answer, content: [...answer.content, { type: 'text', text: news.join('\n') }] } : answer;
@@ -157,6 +158,10 @@ class McpBridge {
       return text(res.text, !res.ok);
     }
     if (tool === 'apercu') return this.apercuTool(project, args, tag);
+    if (tool === 'cles') {
+      const res = await this.clesTool(project, args, tag, agent);
+      return text(res.text, !res.ok);
+    }
     if (tool === 'outils') {
       if (this.projects.untrustedImport?.(project)) throw new Error('Ce projet vient d’une autre personne : pas de service avant qu’elle ait cliqué « J’ai regardé ce projet ».');
       return this.services.tool(project, args, { tag, agent, alone: Boolean(this.refuses?.(project.id, tag, 'equipe')) });
@@ -175,6 +180,31 @@ class McpBridge {
     const answer = text(res.text, res.failed);
     if (res.jpeg) answer.content.push({ type: 'image', data: res.jpeg.toString('base64'), mimeType: 'image/jpeg' });
     return answer;
+  }
+
+  // The person's API keys: their names, never their value (cles.js).
+  async clesTool(project, args = {}, tag = null, agent = null) {
+    if (!this.cles) return { ok: false, text: 'Les clés ne sont pas prêtes dans Brique.' };
+    if (this.projects.untrustedImport?.(project)) return { ok: false, text: 'Ce projet vient d’une autre personne : pas de clé avant qu’elle ait cliqué « J’ai regardé ce projet ».' };
+    try {
+      if (args.action === 'demander') {
+        const said = await this.cles.ask({ projectId: project.id, project: project.name, agent, nom: args.service, variable: args.nom, pourquoi: args.pourquoi, page: args.page, hotes: args.hote ? [args.hote] : [], entete: args.entete });
+        if (said === false) return { ok: true, text: 'La personne ne veut pas donner cette clé. Ne redemande pas : continue sans, et dis-lui ce qui ne marchera pas.' };
+        if (said === null) return { ok: true, text: 'La fenêtre est ouverte, elle n’a pas encore répondu. Continue ce qui n’en dépend pas, puis regarde avec "voir".' };
+        return { ok: true, text: 'La clé est là. Le programme la reçoit au prochain lancement : outil apercu, première étape « relancer ».' };
+      }
+      if (args.action === 'appeler') {
+        const looks = /^(GET|HEAD)$/i.test(args.methode || 'GET');
+        const droits = this.droits?.(project.id, tag);
+        if (!looks && droits === 'plan') return { ok: false, text: PLAN };
+        if (!looks && droits === 'demander' && !(await this.githubAsk({ projectId: project.id, project: project.name, agent, titre: 'Essayer ce service ?', texte: `Envoyer une requête à ${String(args.url).slice(0, 200)} avec ta clé ${args.nom}.`, detail: JSON.stringify(args.corps ?? '', null, 2).slice(0, 2000) }))) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };
+        return await this.cles.call(project.id, this.agentDir?.(project, tag) || project.dir, args);
+      }
+      const mine = this.cles.all().filter((k) => k.projets.includes(project.id));
+      const rest = this.cles.all().filter((k) => !mine.some((m) => m.variable === k.variable));
+      return { ok: true, text: [mine.length ? `Dans ce projet : ${mine.map((k) => `${k.variable} (${k.name}${k.hosts.length ? `, ${k.hosts.join(', ')}` : ''})`).join(' ; ')}.` : 'Pas encore de clé dans ce projet.',
+        rest.length ? `La personne en a d’autres, à demander : ${[...new Set(rest.map((k) => k.variable))].join(', ')}.` : ''].filter(Boolean).join('\n') };
+    } catch (err) { return { ok: false, text: this.cles.hide(`ERREUR : ${err.message}`) }; }
   }
 
   memoireTool(project, args = {}) {
@@ -313,7 +343,7 @@ class McpBridge {
   async githubCompte(project, args, agent) {
     const { github, trusted, done } = this.github;
     trusted(project.id);
-    if (!(await github.account())) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui d’aller dans Comptes IA › GitHub › Se connecter, puis réessaie.' };
+    if (!(await github.account())) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui d’aller dans Connexions › GitHub › Se connecter, puis réessaie.' };
     if (args.action === 'lire') return { ok: true, text: await compte.lire(github, args.chemin) };
     const plan = compte.plan(args);
     const asked = { projectId: project.id, project: project.name, agent, texte: plan.texte, detail: compte.detail(plan) };

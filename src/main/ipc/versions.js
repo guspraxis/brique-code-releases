@@ -64,12 +64,12 @@ function register(ctx) {
     const work = await versions().lastWork(project, meta.slot);
     if (work?.does !== 'annule') throw new Error('Rien à relire : cette IA n’a rien changé dans le projet.');
     const reader = ctx.assemblage.reader(project, meta.agentId, { same: true });
-    if (!reader) throw new Error('Aucune IA prête à relire : connecte-en une autre dans « Comptes IA » (Claude, Codex ou Gemini).');
+    if (!reader) throw new Error('Aucune IA prête à relire : connecte-en une autre dans « Connexions » (Claude, Codex ou Gemini).');
     const patches = [];
     for (const hash of [...work.commits].reverse()) patches.push((await versions().changes(project, hash)).patch);
     const by = `${byId(reader.by).name}${reader.by === meta.agentId ? ' (conversation neuve)' : ''}`;
     const remarks = await relecture.ask(reader.by, project.dir, relecture.prompt(work.message, patches.join('\n')), { env: reader.env });
-    if (remarks == null) throw new Error(`${by} n’a pas répondu : essaie « Tester mes IA » dans « Comptes IA ».`);
+    if (remarks == null) throw new Error(`${by} n’a pas répondu : essaie « Tester mes IA » dans « Connexions ».`);
     return { by, remarks };
   });
   handle('versions:undoPlan', async (id) => {

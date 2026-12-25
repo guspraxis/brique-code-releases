@@ -193,7 +193,7 @@ function gitHubSent(root) {
   return errors;
 }
 
-// « Outils » test: a small service, and an AI that asks to delete something there once the person has connected it.
+// « Services » test: a small service, and an AI that asks to delete something there once the person has connected it.
 const SERVICE_PORT = 47750 + (process.pid % 200);
 let service = null;
 function serviceFake(root) {
@@ -213,6 +213,32 @@ function serviceUsed(root) {
   service?.kill();
   const said = fs.readFileSync(path.join(root, 'reponse.txt'), 'utf8');
   return said.includes('delete_note') && said.includes('courses') ? [] : [`the AI got: ${said}`];
+}
+
+// « Clés » test: an AI that asks for a key, and what it is told.
+function keyFake(root) {
+  const ai = async (bridge, out) => {
+    const read = () => { try { return JSON.parse(require('fs').readFileSync(bridge, 'utf8')); } catch { return null; } };
+    const dir = require('path').join(require('path').dirname(bridge), '..', 'mon-site');
+    for (let i = 0; i < 300 && !(read() && require('fs').existsSync(dir)); i += 1) await new Promise((r) => setTimeout(r, 200));
+    const file = (name, text) => require('fs').writeFileSync(require('path').join(dir, name), text);
+    file('serveur.js', "console.log('cle', process.env.TRUC_API_KEY); require('http').createServer((q, r) => r.end('ok')).listen(process.env.PORT || 4519, '127.0.0.1');");
+    file('package.json', '{"scripts":{"start":"node serveur.js"}}');
+    file('.env', '\n');
+    file('a.js', '\n');
+    const { port, token } = read();
+    const tool = (args) => fetch(`http://127.0.0.1:${port}/outil/cles`, { method: 'POST', headers: { 'x-brique-pont': token }, body: JSON.stringify({ jeu: 'mon-site', args }) }).then((r) => r.text());
+    const said = await tool({ action: 'demander', nom: 'TRUC_API_KEY', service: 'Truc', pourquoi: 'Lire les voix', hote: 'api.truc.example' });
+    require('fs').writeFileSync(out, `${said}\n${await tool({ action: 'voir' })}`);
+  };
+  spawn(process.execPath, ['-e', `(${ai})(...process.argv.slice(1)).catch(() => {})`, path.join(root, 'user-data', 'pont-mcp.json'), path.join(root, 'reponse.txt')], { stdio: 'ignore' });
+  return {};
+}
+function keyKept(root) {
+  const said = fs.readFileSync(path.join(root, 'reponse.txt'), 'utf8');
+  const wrong = said.includes('La clé est là') && said.includes('TRUC_API_KEY') && !said.includes('cle-de-test') ? [] : [`the AI got: ${said}`];
+  for (const f of fs.readdirSync(path.join(root, 'user-data')).filter((x) => /\.json$|\.log$/.test(x))) if (fs.readFileSync(path.join(root, 'user-data', f), 'utf8').includes('cle-de-test')) wrong.push(`the key is in ${f}`);
+  return wrong;
 }
 
 // « Skills »: a folder the person chooses, then what a project got.
@@ -247,6 +273,7 @@ const tests = [
   { name: 'services', script: 'ui-services.js', envFor: serviceFake, after: serviceUsed, data: { SERVICE: `http://127.0.0.1:${SERVICE_PORT}/mcp` } },
   { name: 'graph', script: 'ui-graphe.js' },
   { name: 'memory', script: 'ui-memoire.js' },
+  { name: 'keys', script: 'ui-cles.js', envFor: keyFake, after: keyKept },
   { name: 'skills', script: 'ui-skills.js', env: { BRIQUE_FAKE_FOLDER: skillFolder }, setup: skillFiles, after: skillsGiven },
   { name: 'tools', script: 'ui-outils.js' },
   { name: 'eyes', script: 'ui-yeux.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
@@ -265,7 +292,7 @@ const tests = [
   // The PC window and a tablet page on the same game (the tablet: a second browser, test/tablet-browser.js).
   // BRIQUE_UI_TABLET_PORT, or the port after BRIQUE_UI_REMOTE_PORT: several copies of the tests may run at once on this PC.
   { name: 'two pages', script: 'ui-two-pages.js', tablet: 'ui-two-pages-tablet.js', env: { BRIQUE_REMOTE_LOCAL: '1', BRIQUE_REMOTE_PORT: process.env.BRIQUE_UI_TABLET_PORT || (process.env.BRIQUE_UI_REMOTE_PORT ? String(Number(process.env.BRIQUE_UI_REMOTE_PORT) + 1) : '47840') }, setup: pairedTablet },
-  { name: 'open folder', script: 'ui-open-folder.js', env: { BRIQUE_FAKE_FOLDER: codeFolder }, setup: codeFolderFiles, after: codeFolderKept },
+  { name: 'open folder', script: 'ui-open-folder.js', env: { BRIQUE_FAKE_FOLDER: codeFolder, BRIQUE_FAKE_HOME: path.dirname(codeFolder) }, setup: codeFolderFiles, after: codeFolderKept },
   { name: 'journal', script: 'ui-journal.js' },
   // A second Brique started 8 s after the first, on the same settings folder: it quits at once (single-instance lock).
   { name: 'one brique at a time', script: 'ui-single.js', second: 8000 },
@@ -275,7 +302,7 @@ const tests = [
   voiceWav ? { name: 'voice + clipboard', script: 'ui-voice-clipboard.js', data: { englishVoice }, env: { BRIQUE_VOICE_WAV: voiceWav } }
     : { name: 'voice + clipboard', skip: 'no Windows text-to-speech voice to record the sentence' },
   micWav ? { name: 'whisper dictation', script: 'ui-whisper.js', env: { BRIQUE_FAKE_MIC: micWav, BRIQUE_WHISPER_DIR: path.join(process.env.APPDATA, 'Brique Code', 'whisper') } }
-    : { name: 'whisper dictation', skip: 'Whisper not downloaded on this PC (Comptes › Dictée)' },
+    : { name: 'whisper dictation', skip: 'Whisper not downloaded on this PC (Réglages › Dictée)' },
 ];
 
 // « Reprendre » test: a game whose chief and two helpers were open when Brique closed (one helper still had its team

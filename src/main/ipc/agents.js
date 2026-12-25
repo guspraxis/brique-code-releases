@@ -1,4 +1,4 @@
-// « Comptes IA »: the agents Brique knows, where they are, sign-in, API keys, Claude settings and what agents cost.
+// « Connexions »: the agents Brique knows, where they are, sign-in, API keys, Claude settings and what agents cost.
 const path = require('path');
 const { dialog } = require('electron');
 const agents = require('../agents');

@@ -22,13 +22,13 @@ export function siteButton(pid) {
 
   async function ask() {
     const { login } = await window.brique.depot.account().catch(() => ({}));
-    const go = h('button', { class: 'btn primary site-yes', onclick: () => { m.close(); if (login) put(); else update({ view: 'accounts' }); } }, login ? 'Mettre en ligne' : 'Ouvrir Comptes IA');
+    const go = h('button', { class: 'btn primary site-yes', onclick: () => { m.close(); if (login) put(); else update({ view: 'accounts', branche: 'github' }); } }, login ? 'Mettre en ligne' : 'Ouvrir Connexions');
     const m = modal({
       title: 'Mettre ce site en ligne ?',
       body: login ? [
         h('p', { style: { margin: 0 } }, h('b', {}, 'Tout le monde pourra le voir'), ', avec son adresse. C’est gratuit, sur ton compte GitHub ', h('b', {}, login), '.'),
         h('p', { class: 'faint', style: { margin: 0 } }, 'Brique y envoie le site fini, dans un dépôt public à part. Ton projet, ta mémoire et tes conversations n’y vont pas. Une app qui a besoin d’un serveur ou d’une base de données ne marchera pas.'),
-      ] : h('p', { style: { margin: 0 } }, 'Le site va sur ton compte GitHub, gratuitement. Connecte-toi d’abord à GitHub dans « Comptes IA ».'),
+      ] : h('p', { style: { margin: 0 } }, 'Le site va sur ton compte GitHub, gratuitement. Connecte-toi d’abord à GitHub dans « Connexions ».'),
       footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Annuler'), go],
     });
   }

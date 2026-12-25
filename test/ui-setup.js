@@ -11,16 +11,16 @@
   const btn = (re, root = document) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent) && !b.disabled);
 
   check(await until(() => document.querySelector('.setup-steps')), 'the guide opens at first launch');
-  check(document.querySelectorAll('.setup-step').length === 4, 'four steps');
-  check(await until(() => /Étape 2 sur 4/.test(card())), `goes to « Ton IA » by itself: ${card()}`);
+  check(document.querySelectorAll('.setup-step').length === 5, 'five steps');
+  check(await until(() => /Étape 2 sur 5/.test(card())), `goes to « Ton IA » by itself: ${card()}`);
   check(document.querySelectorAll('.setup-step.ok').length >= 1, 'the PC step is green');
   // « Ton PC »: the fake PC has little memory (a warning, not a block) and says so in words.
   document.querySelectorAll('.setup-step')[0].click();
-  check(await until(() => /Étape 1 sur 4/.test(card()) && /Mémoire/.test(card())), `the PC step: ${card()}`);
+  check(await until(() => /Étape 1 sur 5/.test(card()) && /Mémoire/.test(card())), `the PC step: ${card()}`);
   check(/3,2 Go/.test(card()) && /Ce PC peut suffire/.test(card()), `low memory said, not blocking: ${card()}`);
   check(btn(/Copier le diagnostic/), 'copy the diagnostic');
   document.querySelectorAll('.setup-step')[1].click();
-  check(await until(() => /Étape 2 sur 4/.test(card())), 'back to « Ton IA »');
+  check(await until(() => /Étape 2 sur 5/.test(card())), 'back to « Ton IA »');
   check(document.querySelectorAll('.setup-choice').length === 3, 'three AIs to choose from');
   check(/Recommandé/.test(document.querySelector('.setup-choice.best')?.textContent || ''), 'Claude is recommended');
 
@@ -40,15 +40,16 @@
   check(await until(() => document.querySelectorAll('.setup-choice').length === 3), 'back to the choice');
   // Codex needs Node.js: one click installs it; once signed in the step goes on alone.
   [...document.querySelectorAll('.setup-choice')].find((c) => /Codex/.test(c.textContent))?.click();
-  check(await until(() => btn(/^Installer Node\.js$/)), `Node.js asked for Codex: ${card()}`);
-  check(!document.querySelector('.modal'), 'nothing starts before Node.js');
-  btn(/^Installer Node\.js$/).click();
+  check(await until(() => btn(/^Installer et connecter$/)), `one button for all: ${card()}`);
+  check(/Installer Node\.js/.test(card()) && !document.querySelector('.modal'), 'says what it will do, starts nothing before the click');
+  btn(/^Installer et connecter$/).click();
   check(await until(() => /Installer Node\.js/.test(modalText())), 'the install window');
-  check(await until(() => /Node\.js est installé/.test(card()) && btn(/^Se connecter$/), 15000), `Node.js installed, sign-in offered: ${card()}`);
-  btn(/^Se connecter$/)?.click();
-  check(await until(() => /Étape 3 sur 4/.test(card())), `signed in: goes on to dictation by itself: ${card()}`);
+  // The rest follows alone, up to the next step.
+  check(await until(() => /Étape 3 sur 5/.test(card())), `signed in: goes on to GitHub by itself: ${card()}`);
   btn(/Pas maintenant/)?.click();
-  check(await until(() => /Étape 4 sur 4/.test(card())), 'dictation left for later');
+  check(await until(() => /Étape 4 sur 5/.test(card())), `then to dictation: ${card()}`);
+  btn(/Pas maintenant/)?.click();
+  check(await until(() => /Étape 5 sur 5/.test(card())), 'dictation left for later');
   check(/Tout est prêt/.test(card()), `all ready: ${card()}`);
   btn(/Créer mon premier projet/)?.click();
   check(await until(() => !document.querySelector('.setup-steps')), 'the guide closes');

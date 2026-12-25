@@ -5,6 +5,7 @@ import { startAgent } from './agents.js';
 import { openPalette, showHelp } from './help.js';
 import { gameMenu, confirmForget } from './delete-game.js';
 import { lieuIcon, lieuText } from './lieu-ui.js';
+import { onAsks } from './cles-ui.js';
 
 const short = { claude: 'Claude' };
 const MAX = 12;
@@ -15,15 +16,15 @@ export function initSidebar(el, { openProject }) {
   const talks = h('div', { class: 'side-list side-talks' });
   const plus = h('button', { class: 'side-item side-new', onclick: newTalk });
   const item = (id, name, label, run, cls = '') => h('button', { class: `side-item ${cls}`, id, onclick: run }, icon(name), h('span', {}, label));
-  const accounts = item('open-accounts', 'user', 'Comptes IA', () => update({ view: 'accounts' }));
+  const accounts = item('open-accounts', 'plug', 'Connexions', () => update({ view: 'accounts' }));
   const skills = window.brique.web ? null : item('open-skills', 'bolt', 'Skills', () => update({ view: 'skills' }));
-  const services = window.brique.web ? null : item('open-services', 'box', 'Outils', () => update({ view: 'services' }));
+  const settings = item('open-settings', 'gear', 'Réglages', () => update({ view: 'settings' }));
   el.append(
     h('button', { class: 'brand', id: 'go-home', title: 'Accueil', onclick: () => update({ view: 'home' }) }, h('span', { class: 'brand-mark' }), 'Brique Code'),
     plus,
     h('button', { class: 'side-item side-find', onclick: openPalette }, icon('search'), h('span', {}, 'Rechercher'), h('kbd', {}, 'Ctrl K')),
     h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau dossier, dossier du PC ou dépôt GitHub', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
-    h('div', { class: 'side-foot' }, skills, services, accounts, item('open-help', 'help', 'Aide', showHelp)));
+    h('div', { class: 'side-foot' }, accounts, skills, settings, item('open-help', 'help', 'Aide', showHelp)));
   // A narrow window: the column opens over the page, and leaves once something is picked in it.
   el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .side-new, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
   document.addEventListener('pointerdown', (e) => { if (!el.contains(e.target)) el.classList.remove('open'); });
@@ -116,8 +117,17 @@ export function initSidebar(el, { openProject }) {
     plus.replaceChildren(icon('plus'), h('span', {}, 'Nouvelle conversation'), state.project ? h('kbd', {}, 'Ctrl N') : '');
     accounts.classList.toggle('on', state.view === 'accounts');
     skills?.classList.toggle('on', state.view === 'skills');
-    services?.classList.toggle('on', state.view === 'services');
+    settings.classList.toggle('on', state.view === 'settings');
   }
+
+  // A dot when something there waits for the person: a key asked for, an AI whose sign-in is gone.
+  const care = h('span', { class: 'dot yellow', hidden: true });
+  accounts.append(care);
+  const lost = new Set();
+  let keys = 0;
+  const drawCare = () => { care.hidden = !lost.size && !keys; };
+  window.brique.agents.onLogin?.((c) => { if (c.perdu) lost.add(c.agentId); else if (c.ok) lost.delete(c.agentId); drawCare(); });
+  if (!window.brique.web) onAsks((all) => { keys = all.length; drawCare(); });
 
   drawPlace();
   loadProjects();

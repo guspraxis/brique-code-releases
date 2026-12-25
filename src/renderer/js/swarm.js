@@ -494,7 +494,7 @@ function renderEmpty(box) {
       }, h('span', { class: 'mark' }), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
       : h('div', { style: { marginTop: '20px' } },
         h('p', { class: 'muted' }, 'Aucune IA n’est installée sur ce PC.'),
-        h('button', { class: 'btn primary', onclick: () => document.getElementById('open-accounts').click() }, icon('user'), 'Connecter mon IA')),
+        h('button', { class: 'btn primary', onclick: () => update({ view: 'accounts', branche: 'ia' }) }, icon('plug'), 'Connecter mon IA')),
     !state.nouvelle && state.project?.agents?.length
       ? h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn subtle', onclick: () => resumeAgents() }, icon('history'), 'Reprendre là où j’en étais'))
       : null));

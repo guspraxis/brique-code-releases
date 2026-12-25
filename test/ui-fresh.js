@@ -31,8 +31,8 @@
   const journal = async (re) => until(async () => re.test(await window.brique.journal.text()), 15000);
   const lookedTwice = (id, why) => journal(new RegExp(`nouvelle-conversation-attend : .*terminal=${id} · raison=${why} · regard=2`));
 
-  // 1. The setting in Comptes IA › Claude, off by default.
-  b.update({ view: 'accounts' });
+  // 1. The setting in Réglages, off by default.
+  b.update({ view: 'settings' });
   const box = () => document.querySelector('.fresh-toggle input');
   check(await until(() => box()), 'setting shown');
   check(box()?.checked === false, 'off by default');

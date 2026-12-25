@@ -51,15 +51,26 @@
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
   check(await until(() => document.querySelector('.palette-item')), 'Ctrl+K');
   const items = [...document.querySelectorAll('.palette-item b')].map((x) => x.textContent);
-  for (const label of ['Conversation', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Mémoire', 'Carte', 'À valider', 'Versions et tâches', 'GitHub', 'Comptes IA', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
+  for (const label of ['Conversation', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Mémoire', 'Carte', 'À valider', 'Versions et tâches', 'GitHub', 'Connexions', 'Clés API', 'Réglages', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
   const input = document.querySelector('.palette-input');
   input.value = 'carte';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check(document.querySelector('.graph'), 'gone there');
+  // A word of a file: found from anywhere, opened at its line.
+  await window.brique.files.write(one.id, 'panier.js', 'const a = 1;\nconst panierPlein = 2;\n');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+  await until(() => document.querySelector('.palette-item'));
+  const again = document.querySelector('.palette-input');
+  again.value = 'panierplein';
+  again.dispatchEvent(new Event('input', { bubbles: true }));
+  const hit = () => [...document.querySelectorAll('.palette-item')].find((x) => x.textContent.includes('panier.js:2'));
+  check(await until(hit), 'a word of a file');
+  hit()?.click();
+  check(await until(() => document.querySelector('.file-name')?.textContent === 'panier.js'), 'its file is open');
 
   // « Réglages avancés »: folded, the daily limit only with an API key.
-  b.update({ view: 'accounts' });
+  b.update({ view: 'settings' });
   check(await until(() => document.querySelector('.advanced .fresh-toggle')), 'long conversations');
   check(!document.querySelector('.advanced').open && !document.querySelector('.day-limit'), 'folded, no daily limit');
   return { ok: errors.length === 0, errors };

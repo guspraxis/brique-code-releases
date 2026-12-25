@@ -1,4 +1,4 @@
-// « Outils » (../services.js).
+// « Services » (../services.js).
 function register(ctx) {
   const { handle } = ctx;
   handle('services:list', () => ctx.services.list());

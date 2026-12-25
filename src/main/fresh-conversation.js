@@ -1,4 +1,4 @@
-// « Remise à zéro automatique des longues conversations » (Comptes IA › Claude). Every action re-sends the whole
+// « Remise à zéro automatique des longues conversations » (Réglages). Every action re-sends the whole
 // conversation, so a long one costs a lot at each step. The game hook (agent-hook.js, stop) asks a long Claude
 // conversation for a short note in the shared memory and leaves .brique/nouvelle-conversation/<terminal id>: "memoire" while
 // the agent writes it, "pret" once it has answered. When that agent is ready again, Brique types the CLI's own command

@@ -67,8 +67,8 @@
   await click('.modal .btn.danger');
   check(await until(() => document.querySelector('.site-put')), 'off the web');
 
-  // « Comptes IA » and the home page.
-  b.update({ view: 'accounts' });
+  // « Connexions » and the home page.
+  b.update({ view: 'accounts', branche: 'github' });
   const account = () => document.querySelector('.git-account');
   check(await until(() => account()?.querySelector('.badge')?.textContent === 'moi'), 'the account is shown');
   account().querySelector('input').click();

@@ -2,7 +2,7 @@
 // by `claude auth login`; `claude auth status` says the same: subscriptionType "max", planTier "max_20x"). Nothing is
 // sent anywhere and no secret is read: only the account's plan words.
 // Pro's limit (every 5 hours and every week, shared with the Claude app) is about 20 times smaller than Max 20x's
-// (claude.com/pricing): Comptes IA then shows the settings that make it last (accounts.js).
+// (claude.com/pricing): Réglages then shows the settings that make it last (accounts.js).
 'use strict';
 const fs = require('fs');
 const os = require('os');

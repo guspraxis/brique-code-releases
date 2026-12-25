@@ -1,5 +1,5 @@
 // Brique's own log (<user data>/logs/brique-AAAA-MM-JJ.log): what went wrong in the main process (agents that
-// stopped, requests that failed), so « Copier le journal » (Comptes IA) gives the
+// stopped, requests that failed), so « Copier le journal » (Réglages) gives the
 // person, or Claude, the reason. One JSON line per event; 7 days kept, 5 Mo per day at most (the older half of a full
 // day is kept in brique-AAAA-MM-JJ.1.log). Keys and tokens are masked before anything is written.
 const fs = require('fs');

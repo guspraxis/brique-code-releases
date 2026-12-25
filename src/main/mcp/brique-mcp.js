@@ -116,6 +116,29 @@ const TOOLS = [
     },
   },
   {
+    name: 'cles',
+    description: 'Les clés API de la personne (ElevenLabs, OpenAI…). Brique les garde, tu ne les vois jamais : ne les demande pas dans la conversation, n’en écris aucune dans un fichier. Dans le code, lis la variable (process.env.ELEVENLABS_API_KEY) côté serveur, jamais dans une page web. Brique la donne au programme quand il le lance (bouton « Lancer », outil apercu), pas à ton terminal. "voir" : celles du projet. "demander" : une fenêtre s’ouvre, la personne colle la clé. "appeler" : une requête d’essai au service ; {cle} y est remplacé par la clé, ou l’en-tête habituel est mis tout seul.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['voir', 'demander', 'appeler'] },
+        nom: { type: 'string', description: 'La variable : ELEVENLABS_API_KEY.' },
+        service: { type: 'string', description: 'demander : le nom du service.' },
+        pourquoi: { type: 'string', description: 'demander : à quoi elle sert dans ce projet, en une phrase simple.' },
+        page: { type: 'string', description: 'demander : l’adresse https où la personne crée sa clé.' },
+        hote: { type: 'string', description: 'demander : l’hôte de l’API, comme api.elevenlabs.io.' },
+        entete: { type: 'string', description: 'demander : comment la clé s’envoie, comme « Authorization: Bearer {cle} ».' },
+        methode: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        url: { type: 'string' },
+        entetes: { type: 'object', additionalProperties: { type: 'string' } },
+        corps: { type: 'object', additionalProperties: true },
+        fichier: { type: 'string', description: 'appeler : où ranger la réponse dans le projet (un son, une image).' },
+      },
+      required: ['action'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'outils',
     description: 'Les services que la personne a branchés dans Brique : {services}. Avec "service" seul : ce qu’on peut y faire. Avec "outil" : ce qu’il attend. Avec "args" : le fait. Ce qui efface ou envoie attend son accord.',
     inputSchema: {

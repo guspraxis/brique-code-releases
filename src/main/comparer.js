@@ -11,6 +11,7 @@ const ALONE = {
   equipe: 'Tu travailles seul, dans ta copie : rien à prendre ni à dire. Continue.',
   memoire: 'Pas maintenant : la personne compare ton travail à celui d’une autre IA. Continue.',
   github: 'Pas maintenant : la personne compare ton travail à celui d’une autre IA, rien ne part avant son choix. Continue.',
+  cles: 'Pas maintenant : la personne compare ton travail à celui d’une autre IA. Lis la variable dans le code et continue.',
 };
 
 class Comparer {

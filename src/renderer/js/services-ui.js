@@ -1,4 +1,4 @@
-// « Outils »: the services connected once for every AI (main: services.js).
+// « Services »: the services connected once for every AI (main: services.js).
 import { h, icon, clear, toast, modal } from './ui.js';
 
 const api = window.brique.services;
@@ -6,7 +6,6 @@ const api = window.brique.services;
 export function renderServices(root) {
   const mine = h('div', { class: 'accounts services-mine' });
   const more = h('div', { class: 'accounts services-more' });
-  const none = h('p', { class: 'muted' }, 'Rien de branché pour l’instant.');
 
   async function connect(spec, name) {
     try {
@@ -45,11 +44,29 @@ export function renderServices(root) {
     setTimeout(() => name.focus(), 50);
   }
 
+  // A service that gives a key on this PC, and how to find it.
+  function withKey(s) {
+    const key = h('input', { class: 'input', type: 'password', placeholder: 'Colle la clé ici', autocomplete: 'off' });
+    const go = h('button', { class: 'btn primary service-go', onclick: async () => {
+      go.disabled = true;
+      const ok = await connect({ id: s.id, key: key.value }, s.name);
+      go.disabled = false;
+      if (ok) m.close();
+    } }, 'Brancher');
+    const m = modal({
+      title: `Brancher ${s.name}`,
+      body: [h('ol', { class: 'steps' }, s.steps.map((x) => h('li', {}, x))), key, h('p', { class: 'faint', style: { margin: 0 } }, 'Elle reste chiffrée sur ce PC, tes IA ne la voient pas.')],
+      footer: [s.page ? h('button', { class: 'btn subtle', onclick: () => window.brique.openExternal(s.page).catch((err) => toast(err.message, 'error')) }, icon('external'), 'Ouvrir la page') : null, h('div', { class: 'spacer' }), go].filter(Boolean),
+    });
+    setTimeout(() => key.focus(), 50);
+  }
+  const plug = (s) => (s.steps ? withKey(s) : connect({ id: s.id }, s.name));
+
   function row(s) {
     const act = s.signing ? [h('span', { class: 'faint' }, 'Termine dans ton navigateur…'), h('button', { class: 'btn subtle small', onclick: () => api.cancel() }, 'Annuler')]
-      : s.on ? [s.again ? h('button', { class: 'btn primary small', onclick: () => connect({ id: s.id }, s.name) }, 'Reconnecter') : h('span', { class: 'badge ok' }, icon('check'), 'Branché'),
+      : s.on ? [s.again ? h('button', { class: 'btn primary small', onclick: () => plug(s) }, 'Reconnecter') : h('span', { class: 'badge ok' }, icon('check'), 'Branché'),
         h('button', { class: 'btn subtle small', onclick: () => remove(s) }, 'Débrancher')]
-        : [h('button', { class: 'btn small', onclick: () => connect({ id: s.id }, s.name) }, 'Brancher')];
+        : [h('button', { class: 'btn small', onclick: () => plug(s) }, 'Brancher')];
     return h('div', { class: 'account', 'data-id': s.id }, h('div', { class: 'meta' }, h('b', {}, s.name), h('span', {}, s.what)), h('div', { class: 'spacer' }), act);
   }
 
@@ -57,16 +74,13 @@ export function renderServices(root) {
     const on = list.filter((s) => s.on);
     mine.replaceChildren(...(on.length ? on.map(row) : []));
     mine.hidden = !on.length;
-    none.hidden = Boolean(on.length);
     more.replaceChildren(...list.filter((s) => !s.on).map(row));
   };
 
-  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap', style: { maxWidth: '820px' } },
-    h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, 'Outils'),
-      h('p', {}, 'Branche un service une fois : toutes tes IA peuvent s’en servir. Elles te demandent avant d’effacer ou d’envoyer quelque chose.'))),
-    none, mine,
-    h('div', { class: 'view-head', style: { marginTop: '28px' } }, h('h2', {}, 'À brancher'), h('button', { class: 'btn small service-other', onclick: other }, icon('plus'), 'Autre service')),
-    more)));
+  clear(root).append(
+    h('div', { class: 'view-head' }, h('p', {}, 'Branche un service une fois : toutes tes IA peuvent s’en servir. Elles te demandent avant d’effacer, d’envoyer ou de dépenser.'),
+      h('button', { class: 'btn small service-other', onclick: other }, icon('plus'), 'Autre service')),
+    mine, more);
   api.list().then(draw, (err) => toast(err.message, 'error'));
   return api.onChange(draw);
 }

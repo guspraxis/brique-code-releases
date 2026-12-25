@@ -43,7 +43,7 @@ function follow(box, draw) {
   draw();
 }
 
-// « Comptes IA » › GitHub: the account, and what the AIs may do with it.
+// « Connexions » › GitHub: the account, and what the AIs may do with it.
 export function accountBox() {
   const box = h('div', { class: 'form-card git-account', style: { marginTop: '14px' } }, h('b', {}, 'GitHub'));
   let drawn = 0;

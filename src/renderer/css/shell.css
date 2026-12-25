@@ -45,7 +45,7 @@
 .topbar, .brand { -webkit-app-region: drag; }
 .topbar button, .topbar a, .brand { -webkit-app-region: no-drag; }
 .topbar { display: flex; align-items: center; gap: 2px; height: 44px; flex: none; padding: 0 146px 0 16px; border-bottom: 1px solid var(--border); }
-[data-view=home] .topbar, [data-view=accounts] .topbar, [data-view=services] .topbar, [data-view=setup] .topbar { border-color: transparent; }
+[data-view=home] .topbar, [data-view=accounts] .topbar, [data-view=settings] .topbar, [data-view=skills] .topbar, [data-view=setup] .topbar { border-color: transparent; }
 .head-menu { display: none; }
 .head-name { max-width: 190px; margin-right: 10px; overflow: hidden; font: 600 14px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
 .tabs { display: flex; align-self: stretch; }
@@ -114,3 +114,8 @@ html.grand-ecran .big-exit { display: inline-flex; }
 .subtab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); }
 .subtab:hover { color: var(--text); }
 .subtab.on { background: var(--panel-2); color: var(--text); font-weight: 600; }
+
+.home-missing { display: grid; gap: 6px; margin-top: 12px; color: var(--muted); }
+.home-missing:empty { display: none; }
+.page.drop .composer { border-color: var(--accent); }
+.side-item > .dot { margin-left: auto; }

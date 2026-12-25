@@ -41,6 +41,7 @@ const freshConversation = require('./fresh-conversation');
 const agentRecords = require('./agent-records');
 const { createPrefs } = require('./prefs');
 const log = require('./log');
+const { openPage } = require('./ouvrir');
 const { Updater } = require('./updater');
 
 const BG = '#18191b';
@@ -325,6 +326,8 @@ const ctx = createContext({
 });
 
 app.whenReady().then(() => {
+  // The UI tests on Linux have no keyring.
+  if (process.platform === 'linux' && (process.env.BRIQUE_FAKE_AGENT || process.env.BRIQUE_SCRIPT)) safeStorage.setUsePlainTextEncryption(true);
   secrets = new Secrets(app.getPath('userData'), safeStorage);
   require('./paths').setCustomPaths(prefs.get('agentPaths') || {});
   voice = new Voice();
@@ -344,7 +347,11 @@ app.whenReady().then(() => {
   ctx.taches = new Taches(ctx);
   ctx.taches.start();
   ctx.comparer = new Comparer(ctx);
-  ctx.apercu = new Apercu({ send });
+  ctx.apercu = new Apercu({
+    send, hide: (text) => ctx.cles?.hide(text) ?? text,
+    // An AI's copy (« projet/claude-2 ») gets the keys of its project.
+    keys: ({ id }) => { const p = projects.get(String(id).split('/')[0]); return p && !projects.untrustedImport(p) ? ctx.cles?.env(p.id) || {} : {}; },
+  });
   ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
   // A shared project not looked at yet always asks (accord.js).
   const droitsOf = (id) => {
@@ -554,7 +561,7 @@ app.whenReady().then(() => {
     }
   });
 
-  // A long Claude conversation whose memory note is written starts again (Comptes IA › Claude). Brique typed /clear:
+  // A long Claude conversation whose memory note is written starts again (Réglages). Brique typed /clear:
   // « Reprendre » must not reopen the long conversation (agent-records.js cleared).
   freshConversation.watch({
     terminals, getProject: (id) => projects.get(id), enabled: () => claudeSettings(ctx).fresh, busy: (id) => Boolean(delivery?.active(id)),
@@ -593,15 +600,16 @@ app.whenReady().then(() => {
   ctx.asks.on('update', ({ projectId }) => send('asks:update', { projectId }));
   registerAll(ctx);
   ctx.services = new Services({
-    prefs, secrets, send, open: (url) => shell.openExternal(url), onList: () => mcpBridge?.write(),
+    prefs, secrets, send, open: openPage, onList: () => mcpBridge?.write(),
     ask: (asked) => {
       const yes = ctx.github.accords.ask(asked);
       notifyDesktop(`${asked.agent || 'Une IA'} attend ton accord.`);
       return yes;
     },
   });
+  ctx.cles.on('asked', (a) => notifyDesktop(`${a.agent || 'Une IA'} a besoin de ta clé ${a.name}.`));
   mcpBridge = new McpBridge({
-    projects, equipe, log, services: ctx.services, yeux: ctx.yeux, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
+    projects, equipe, log, services: ctx.services, cles: ctx.cles, yeux: ctx.yeux, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
     agentName: (projectId, tag) => {
       const s = terminals.list((m) => m.kind === 'agent' && m.projectId === projectId).find((x) => tagOf(x.meta) === tag);
       return s ? `${s.meta.name} #${s.meta.number}` : null;
@@ -655,7 +663,7 @@ function startRemote() {
   const tell = (body) => {
     if (Notification.isSupported()) new Notification({ title: 'Brique Code', body }).show();
   };
-  remote.on('paired', (device) => tell(`Nouvel appareil connecté à Brique : ${device.name}. Si ce n’est pas toi, retire-le dans Comptes.`));
+  remote.on('paired', (device) => tell(`Nouvel appareil connecté à Brique : ${device.name}. Si ce n’est pas toi, retire-le dans Réglages.`));
   remote.on('alert', tell);
   // Tailscale may start after Brique: keep trying while the setting is on.
   const tryStart = () => {

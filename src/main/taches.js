@@ -140,7 +140,7 @@ class Taches {
     // Recheck after login. Reserve the slot synchronously before starting the terminal.
     if (this.find(projectId, id) !== task || task.state !== 'a-faire') return;
     if (this.running(projectId).length >= MAX_RUNNING) throw new Error('Trois tâches sont déjà en cours. Attends qu’une se termine.');
-    if (!agentId) throw new Error(task.agentId ? 'Cette IA n’est pas prête (pas connectée, ou à sa limite).' : 'Aucune IA prête : connecte-en une dans « Comptes IA », ou attends la fin de sa limite.');
+    if (!agentId) throw new Error(task.agentId ? 'Cette IA n’est pas prête (pas connectée, ou à sa limite).' : 'Aucune IA prête : connecte-en une dans « Connexions », ou attends la fin de sa limite.');
     Object.assign(task, { state: 'en-cours', by: agentId, hold: false, note: null, term: null, copy: null });
     this.save(projectId);
     try {

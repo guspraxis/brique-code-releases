@@ -1,4 +1,4 @@
-// « Ça marche pas ? » (Comptes IA): checks the agents, the internet, the disk and the project folder, repairs what it
+// « Ça marche pas ? » (Réglages): checks the agents, the internet, the disk and the project folder, repairs what it
 // can, and says in plain words what the person still has to do.
 // Each check: { id, label, state: 'ok' | 'warn' | 'bad', detail, repaired?: text }.
 const fs = require('fs');
@@ -16,12 +16,12 @@ const online = () => Promise.any(HOSTS.map((h) => dns.promises.lookup(h))).then(
 async function agentCheck(agents) {
   const check = { id: 'agents', label: 'Agents IA' };
   const list = (agents.catalog() || []).filter((a) => a.installed);
-  if (!list.length) return { ...check, state: 'bad', detail: 'Aucune IA n’est installée : dans Comptes IA, installe Claude Code (conseillé) et connecte ton compte.' };
+  if (!list.length) return { ...check, state: 'bad', detail: 'Aucune IA n’est installée : dans Connexions, installe Claude Code (conseillé) et connecte ton compte.' };
   const signed = await Promise.all(list.map(async (a) => [a.name, await withTimeout(agents.loginStatus(a.id), 10000, null)]));
   const ok = signed.filter(([, v]) => v === true).map(([name]) => name);
   const out = signed.filter(([, v]) => v === false).map(([name]) => name);
-  if (ok.length) return { ...check, state: out.length ? 'warn' : 'ok', detail: `Prêt : ${ok.join(', ')}.${out.length ? ` Pas connecté : ${out.join(', ')} (bouton « Se connecter » dans Comptes IA).` : ''}` };
-  if (out.length) return { ...check, state: 'bad', detail: `Installé mais pas connecté : ${out.join(', ')}. Clique « Se connecter » dans Comptes IA.` };
+  if (ok.length) return { ...check, state: out.length ? 'warn' : 'ok', detail: `Prêt : ${ok.join(', ')}.${out.length ? ` Pas connecté : ${out.join(', ')} (bouton « Se connecter » dans Connexions).` : ''}` };
+  if (out.length) return { ...check, state: 'bad', detail: `Installé mais pas connecté : ${out.join(', ')}. Clique « Se connecter » dans Connexions.` };
   return { ...check, state: 'ok', detail: `Installé : ${list.map((a) => a.name).join(', ')}.` };
 }
 

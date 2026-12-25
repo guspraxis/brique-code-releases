@@ -1,5 +1,5 @@
 // Automatic updates (main: updater.js): a message when a new version is downloaded, with « Redémarrer », and a card
-// in Comptes IA that says which version is installed and looks for a new one on request.
+// in Réglages that says which version is installed and looks for a new one on request.
 import { h, icon, toast, modal } from './ui.js';
 import { state } from './store.js';
 

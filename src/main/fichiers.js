@@ -9,8 +9,10 @@ const HIDDEN = new Set(['.git', '.brique', 'node_modules', '.venv', 'venv', '__p
 function place(dir, rel) {
   const root = fs.realpathSync(dir);
   const wanted = path.resolve(root, String(rel || '.'));
-  let real = wanted;
-  try { real = fs.realpathSync(wanted); } catch { real = path.join(fs.realpathSync(path.dirname(wanted)), path.basename(wanted)); }
+  // Not there yet: from the nearest folder that is.
+  let there = wanted;
+  while (!fs.existsSync(there) && path.dirname(there) !== there) there = path.dirname(there);
+  const real = path.join(fs.realpathSync(there), path.relative(there, wanted));
   const inside = path.relative(root, real);
   if (inside.startsWith('..') || path.isAbsolute(inside)) throw new Error('Ce fichier n’est pas dans le projet.');
   if (/^(\.git|\.brique)(\/|\\|$)/i.test(inside)) throw new Error('Ce dossier est réservé à Git et à Brique.');

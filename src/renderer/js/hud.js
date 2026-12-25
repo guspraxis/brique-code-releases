@@ -5,7 +5,7 @@ import { state, update, subscribe } from './store.js';
 export function initHud(el) {
   const status = h('button', { class: 'hud-item', id: 'titlebar-status', title: 'Voir les IA', onclick: () => state.project && update({ view: 'workspace', tab: 'swarm' }) });
   const folder = h('span', { class: 'hud-folder' });
-  const usages = h('button', { class: 'hud-item hud-usages', onclick: () => update({ view: 'accounts' }) });
+  const usages = h('button', { class: 'hud-item hud-usages', onclick: () => update({ view: 'accounts', branche: 'ia' }) });
   const big = h('button', { class: 'icon-btn', id: 'big-screen', title: 'Grand écran : rien que le travail (pratique sur tablette)' }, icon('expand'));
   el.replaceChildren(status, folder, h('span', { class: 'spacer' }), usages, big);
 

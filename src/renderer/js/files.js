@@ -6,9 +6,11 @@ import { askAgent } from './agents.js';
 const opened = new Map(); // project id -> { file, folders }
 
 // From another tab: this file, open there.
-export function openInFiles(path) {
+let here = null; // the page shown now
+export function openInFiles(path, line = null) {
+  if (here?.pid === state.project.id) { here.open(path, line); return; }
   const pid = state.project.id;
-  opened.set(pid, { folders: new Set(), ...opened.get(pid), file: path });
+  opened.set(pid, { folders: new Set(), ...opened.get(pid), file: path, line });
   update({ tab: 'files' });
 }
 
@@ -145,12 +147,14 @@ export function renderFiles(root) {
     h('section', {}, h('div', { class: 'row file-head' }, title, h('span', { class: 'spacer' }), ask, save), why, editor)));
   draw();
   folder('', tree, 0);
-  if (memory.file) open(memory.file);
+  here = { pid, open };
+  if (memory.file) open(memory.file, memory.line);
+  memory.line = null;
   // The project changed (an AI's work came in): the list, and the open file when nothing was typed in it.
   const off = window.brique.versions.onChanged((info) => {
     if (info?.projectId !== pid) return;
     if (!search.value) folder('', tree, 0);
     if (doc && !dirty()) open(doc.path);
   });
-  return () => { if (dirty()) memory.draft = { path: doc.path, text: text.value, at: doc.at }; off?.(); clearTimeout(timer); };
+  return () => { here = null; if (dirty()) memory.draft = { path: doc.path, text: text.value, at: doc.at }; off?.(); clearTimeout(timer); };
 }

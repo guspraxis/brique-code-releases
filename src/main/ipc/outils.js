@@ -1,5 +1,5 @@
 // The person's own tools on a project: its files (../fichiers.js), its site (../apercu.js), its Git (../depot.js).
-const { shell, clipboard } = require('electron');
+const { clipboard } = require('electron');
 const projects = require('../projects');
 const fichiers = require('../fichiers');
 const depot = require('../depot');
@@ -9,6 +9,7 @@ const { projectsRoot } = require('../paths');
 const { GitHub, Accords, PAGE } = require('../github');
 const { depotDe, surGithub, setAccepted } = require('../lieu');
 const log = require('../log');
+const { openPage } = require('../ouvrir');
 const site = require('../site');
 
 function register(ctx) {
@@ -35,9 +36,9 @@ function register(ctx) {
   handle('apercu:photo', (name) => ctx.yeux.photo(name));
   // « La main partout »: only the person turns it on, for their own projects (agents.js launchCommand).
   handle('apercu:partout', (on) => { if (typeof on === 'boolean') ctx.prefs.set('partout', on); return ctx.prefs.get('partout') === true; });
-  handle('apercu:browser', (id) => {
+  handle('apercu:browser', async (id) => {
     const { url } = ctx.apercu.state(id);
-    if (url) shell.openExternal(url);
+    if (url) await openPage(url);
     return Boolean(url);
   });
 
@@ -85,7 +86,7 @@ function register(ctx) {
   github.on('code', (code, page) => {
     if (process.env.BRIQUE_FAKE_GH) return;
     clipboard.writeText(code);
-    shell.openExternal(page).catch(() => {});
+    openPage(page).catch(() => {});
   });
   accords.on('change', (list) => tell('depot:asks', list));
 
@@ -93,7 +94,7 @@ function register(ctx) {
     const { versions = [] } = (await ctx.versions?.list(p).catch(() => null)) || {};
     return log.mask(await depot.suggest(p.dir, versions));
   };
-  const send = (p, message, who) => github.send(p.dir, p.name, message, who);
+  const send = async (p, message, who) => { await ctx.cles.guard(p.dir); return github.send(p.dir, p.name, message, who); };
   git('depot:info', (dir) => depot.info(dir));
   git('depot:connect', async (dir, url) => { await depot.start(dir); await depot.connect(dir, url); });
   git('depot:pull', (dir) => github.pull(dir));
@@ -107,7 +108,7 @@ function register(ctx) {
   handle('site:state', (id) => sites()[id] || null);
   handle('site:publish', async (id) => {
     const p = trusted(id);
-    const done = await site.publish(p, github, sites()[id], { say: (text) => tell('site:step', { projectId: id, text }), ...(process.env.BRIQUE_FAKE_GH ? { pause: 100 } : {}) });
+    const done = await site.publish(p, github, sites()[id], { say: (text) => tell('site:step', { projectId: id, text }), guard: (dir) => ctx.cles.guard(dir), ...(process.env.BRIQUE_FAKE_GH ? { pause: 100 } : {}) });
     ctx.prefs.set('sites', { ...sites(), [id]: { repo: done.repo, url: done.url, at: Date.now() } });
     return done;
   });

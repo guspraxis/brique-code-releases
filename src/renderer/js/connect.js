@@ -82,12 +82,23 @@ function card(c) {
     h('div', { class: 'row' }, h('b', {}, name), h('div', { class: 'spacer' }), h('button', { class: 'btn subtle icon small', title: 'Annuler', onclick: () => run(api.cancel(c.agentId)) }, icon('x'))), ...body);
 }
 
+// The maker's program did not manage to open the browser: Brique's window still has the focus, so Brique opens the page.
+const tried = new Set();
+function makeSure(c) {
+  if (c.etat !== 'page' || !c.lien || tried.has(c.lien)) return;
+  tried.add(c.lien);
+  setTimeout(() => {
+    if (document.hasFocus() && list.some((x) => x.lien === c.lien && x.etat === 'page')) window.brique.openExternal(c.lien).catch(() => toast('Ton navigateur ne s’ouvre pas : clique sur « Copier le lien » et colle-le dedans.', 'error', 12000));
+  }, 4000);
+}
+
 function draw(next) {
   const before = new Map(list.map((c) => [c.agentId, JSON.stringify(c)]));
   list = next;
   // Only what changed is drawn again: a code being pasted stays.
   for (const el of [...box.children]) if (!list.some((c) => c.agentId === el.dataset.agent)) el.remove();
   for (const c of list) {
+    makeSure(c);
     const old = [...box.children].find((el) => el.dataset.agent === c.agentId);
     if (old && before.get(c.agentId) === JSON.stringify(c)) continue;
     if (old) old.replaceWith(card(c)); else box.append(card(c));

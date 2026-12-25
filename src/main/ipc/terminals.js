@@ -183,12 +183,12 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
     droits: projects.untrustedImport(project) ? 'demander' : droits,
     resume: start.resume, sessionId: start.sessionId, mode, modeChanged: Boolean(known?.mode && known.mode !== mode), fresh: claudeSettings(ctx).fresh, espace, partout: prefs.get('partout') === true,
   });
-  if (!command) throw new Error(`${agents.byId(agentId)?.name || 'Cet agent'} n’est pas installé. Va dans « Comptes IA ».`);
+  if (!command) throw new Error(`${agents.byId(agentId)?.name || 'Cet agent'} n’est pas installé. Va dans « Connexions ».`);
   if (agentId === 'gemini' && !process.env.BRIQUE_FAKE_AGENT) {
     // Google no longer accepts personal sign-in for Gemini CLI ("IneligibleTierError ... migrate to Antigravity"):
     // only the saved API key works (also as GOOGLE_API_KEY, which wins over GEMINI_API_KEY if set elsewhere). The game folder is Brique's own: trust it, or Gemini CLI ignores its
     // .gemini/settings.json (API key auth) and falls back to the refused Google sign-in.
-    if (!ctx.secrets.get('gemini')) throw new Error('Gemini a besoin de ta clé API : « Comptes IA » › Gemini › Ajouter ma clé (gratuite sur Google AI Studio). Avec ton compte Google, Antigravity marche sans clé.');
+    if (!ctx.secrets.get('gemini')) throw new Error('Gemini a besoin de ta clé API : « Connexions » › Gemini › Ajouter ma clé (gratuite sur Google AI Studio). Avec ton compte Google, Antigravity marche sans clé.');
     command.env = { ...(command.env || {}), ...keysFor(ctx, 'gemini') };
   }
   if (agentId === 'opencode') command.env = { ...(command.env || {}), ...ctx.locale?.env() };
@@ -731,7 +731,7 @@ function register(ctx) {
       const why = waits(plan.missing) ? 'ne démarre pas dans ce projet partagé tant que la personne ne l’a pas regardé'
         : !isInstalled(plan.missing) ? 'n’est pas installé'
           : limited(plan.missing) ? 'a atteint la limite de son abonnement'
-          : 'n’est pas connecté à son compte sur ce PC (la personne le connecte dans « Comptes IA »)';
+          : 'n’est pas connecté à son compte sur ce PC (la personne le connecte dans « Connexions »)';
       toChief(`${agents.byId(plan.missing)?.name || plan.missing} ${why} : l’aide « ${request.nom} » est ${helper.meta.name} #${helper.meta.number}.`);
     }
     assign({ projectId, helperId: helper.id, request, chief, reused: Boolean(plan.reuse) });

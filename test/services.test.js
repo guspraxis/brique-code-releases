@@ -131,3 +131,17 @@ test('what is asked first', () => {
   assert.ok(!looks(t('execute_sql'), { query: 'create table a (id int)' }));
   assert.deepStrictEqual(split('npx -y truc "un dossier"'), ['npx', '-y', 'truc', 'un dossier']);
 });
+
+test('a service paid with credits asks once, for good', async (t) => {
+  const service = await fake.start({ auth: false });
+  const w = setup();
+  t.after(() => { w.s.stop(); service.stop(); });
+  const { id } = await w.s.connect({ name: 'Notes', url: service.url });
+  const paid = { ...w.prefs.get('services')[0], id: 'elevenlabs' };
+  w.prefs.set('services', [paid]);
+  await w.s.tool(PROJECT, { service: 'Notes', outil: 'add_note', args: { text: 'a' } });
+  await w.s.tool(PROJECT, { service: 'Notes', outil: 'add_note', args: { text: 'b' } });
+  assert.strictEqual(w.asked.length, 1);
+  assert.match(w.asked[0].texte, /crédits/);
+  assert.ok(id);
+});

@@ -39,7 +39,7 @@ ${lieuText(project)}
 - Une petite demande se fait tout de suite, sans plan ni équipe.
 - Va jusqu'au bout, sans rien ajouter. Ne dis « ça marche » qu'après l'avoir lancé (tests ou programme).
 - Un nouvel écran, une refonte, un autre style : skill \`brique-interface\`, montre d'abord une maquette cliquable (outil
-  \`presenter\` de \`Brique\`) et attends son oui. Une petite retouche se fait directement.
+  \`presenter\` de \`Brique\`) et attends son oui.
 - Ce qui se voit : outil \`apercu\`. Ouvre, clique, écris, regarde la photo et les erreurs, avant de dire que c'est fini.
 - Va vite : cherche avant d'ouvrir un gros fichier, lance ensemble ce qui est indépendant. Teste ce que tu touches ; tout,
   une seule fois, à la fin.
@@ -49,6 +49,7 @@ ${lieuText(project)}
   ou de supprimer beaucoup.
 - GitHub : seulement l'outil \`github\` du serveur MCP \`Brique\`, jamais \`git push\` ni \`gh\`. \`envoyer\` crée le dépôt
   privé s'il manque et envoie tout. Ne demande pas la permission : Brique s'en occupe. Donne le lien, ou l'erreur exacte.
+- Une clé API : outil \`cles\`. Jamais de clé dans le chat ni le code.
 - Fichiers donnés par la personne : \`pieces-jointes/\`. Ne modifie pas \`.brique/\`.
 - Skills à lire au bon moment : un bug qui résiste \`brique-deboguer\`, une grosse idée encore floue \`brique-cadrer\`, un projet que tu ne connais pas \`brique-decouvrir\`, du code à nettoyer \`brique-ranger\`,
   c'est lent \`brique-vitesse\`, connexion, paiement ou mise en ligne \`brique-securite\`.

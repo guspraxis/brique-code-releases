@@ -33,7 +33,7 @@ const PC_ONLY = [
   /^projects:(reveal|export|exportAll|import|openFolder)$/, /^agents:(locate|canal)$/, /^whisper:install$/,
   // Deleting a game stops its agents and fills the PC's Recycle Bin, clearing its history too: decided in front of the
   // PC (only its Recycle Bin gives them back).
-  /^projects:remove$/, /^fil:supprimer$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai|services|skills):/, /^history:clear$/,
+  /^projects:remove$/, /^fil:supprimer$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai|services|skills|cles|dossiers):/, /^history:clear$/,
   // Restarting Brique on a new version closes the PC's window and its agents: decided in front of the PC.
   /^update:install$/,
   // Installing programs on the PC (Node.js, Git, the agents) is decided in front of it.
@@ -97,6 +97,8 @@ function apiMap(preloadSource) {
       on: (channel) => { last = { kind: 'on', channel, args: [] }; },
       removeListener: () => {},
     },
+    // Answered in the page itself: nothing for a tablet.
+    webUtils: { getPathForFile: () => { last = { kind: 'here' }; } },
   };
   vm.runInNewContext(preloadSource, { require: (m) => { if (m === 'electron') return electron; throw new Error(m); } });
   const map = {};
@@ -108,6 +110,7 @@ function apiMap(preloadSource) {
       last = null;
       value(...marks);
       if (!last) throw new Error(`${name} : aucun canal`);
+      if (last.kind === 'here') continue;
       if (last.kind !== 'on' && (last.args.length !== marks.length || last.args.some((a, i) => a !== marks[i]))) {
         throw new Error(`${name} : les arguments ne passent pas tels quels`);
       }

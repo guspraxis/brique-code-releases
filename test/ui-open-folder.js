@@ -12,6 +12,13 @@
 
   check(await until(() => document.querySelector('.open-folder')), 'open button');
   document.querySelector('.open-folder')?.click();
+  // The folders Brique found, searched by name; « Parcourir » for another one.
+  check(await until(() => document.querySelector('.folder-row')), 'the folders of this PC');
+  const find = document.querySelector('.folder-search');
+  find.value = 'zzz';
+  find.dispatchEvent(new Event('input', { bubbles: true }));
+  check(!document.querySelector('.folder-row'), 'searched');
+  document.querySelector('.folder-browse').click();
   // Chosen, not opened: the request goes there.
   check(await until(() => document.querySelector('.open-folder.on')), `folder chosen: ${toasts()}`);
   check(b.state.view === 'home', 'still on the home page');

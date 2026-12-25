@@ -13,6 +13,8 @@ const domains = [
   require('./taches'),
   require('./comparer'),
   require('./services'),
+  require('./cles'),
+  require('./dossiers'),
   require('./competences'),
   require('./outils'),
   require('./graphe'),

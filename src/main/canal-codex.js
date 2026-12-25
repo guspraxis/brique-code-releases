@@ -20,7 +20,7 @@ class CanalCodex extends Canal {
     await this.call('initialize', { clientInfo: { name: 'brique-code', title: 'Brique Code', version: require('../../package.json').version }, capabilities: null });
     this.send({ method: 'initialized' });
     const { account, requiresOpenaiAuth } = await this.call('account/read', {});
-    if (!account && requiresOpenaiAuth) this.fail('Codex n’est pas connecté (not signed in). Va dans « Comptes IA ».');
+    if (!account && requiresOpenaiAuth) this.fail('Codex n’est pas connecté (not signed in). Va dans « Connexions ».');
     const { resume, id, effort } = this.options;
     let thread = resume ? id : null;
     if (resume && !id) thread = (await this.call('thread/list', { cwd: this.cwd, limit: 1 }).catch(() => null))?.data?.[0]?.id;

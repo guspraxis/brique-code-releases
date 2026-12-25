@@ -98,7 +98,7 @@ function planRequest(request, { live, chief = null, installed, preferred = [], s
   const start = kinds.find((id) => id && installed(id) && (id === chief?.meta.agentId || !signedOut(id)));
   if (!start) {
     return { error: kinds.some((id) => id && installed(id))
-      ? 'Aucun agent IA connecté pour aider le chef : la personne doit en connecter un dans « Comptes IA ».'
+      ? 'Aucun agent IA connecté pour aider le chef : la personne doit en connecter un dans « Connexions ».'
       : 'Aucun agent IA installé pour aider le chef.' };
   }
   return { start, missing: wanted && wanted !== start ? wanted : null };

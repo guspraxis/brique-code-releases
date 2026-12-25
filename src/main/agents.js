@@ -97,7 +97,7 @@ function byId(id) {
   return AGENTS.find((a) => a.id === id) || null;
 }
 
-// That agent's command-line tool is on this PC (« Comptes IA » says « Pas installé » otherwise).
+// That agent's command-line tool is on this PC (« Connexions » says « Pas installé » otherwise).
 function installed(agentId) {
   const a = byId(agentId);
   return Boolean(a && (process.env.BRIQUE_FAKE_AGENT || findOnPath(a.bin)));
@@ -187,7 +187,7 @@ function personalFolders(home = os.homedir()) {
 }
 
 // Command that starts an agent inside a project. Its files (.brique/) are written by projects.js before.
-// fresh: « Remise à zéro automatique des longues conversations » (Comptes IA › Claude). mode: modes.js.
+// fresh: « Remise à zéro automatique des longues conversations » (Réglages). mode: modes.js.
 function launchCommand(agentId, project, { resume = false, sessionId = null, mode = 'normal', modeChanged = false, fresh = true, espace = null, partout = false, droits = 'auto' } = {}) {
   const agent = byId(agentId);
   if (!agent) return null;
@@ -347,7 +347,7 @@ function normal(r) {
 // A positive answer stays valid 5 minutes: the checks take from 0.4 s (Claude) to 5 s (agy models) and run before each
 // drawing and each agent start.
 const signedInCache = new Map();
-// The last answer of each agent's check (« Comptes IA », « Connecte ton IA »...), « not signed in » too, kept until the
+// The last answer of each agent's check (« Connexions », « Connecte ton IA »...), « not signed in » too, kept until the
 // next check: a chief's helper of another kind does not start into its sign-in menu (ipc/terminals.js teamRequest), and
 // the pages show it at once while they check again. agentId -> { ok, compte, at, perdu? }
 const lastLogin = new Map();
@@ -560,7 +560,7 @@ module.exports = {
   personalFolders,
   userCodexServers, codexArgs, AGENTS, byId, installed, catalog, launchCommand,
   loginCommand, installCommand, loginStatus, knownLoginStatus, sessionArgs, CLAUDE_OFF_TOOLS, CLAUDE_IDLE_TOOLS, claudeOffTools, CLAUDE_FLAGS_FILE,
-  // Sign-in (Comptes IA, « Bien démarrer », « Connecte ton IA », an agent whose sign-in is gone).
+  // Sign-in (Connexions, « Bien démarrer », « Connecte ton IA », an agent whose sign-in is gone).
   loginInfo, knownLogins, onLoginChange, markSignedOut, signInDone, forgetLost, loginAdvice, signedOutIn, watchSignIns,
   claudeStatus, codexStatus, agyStatus, opencodeStatus, setLocalModel,
 };

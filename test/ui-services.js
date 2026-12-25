@@ -1,4 +1,4 @@
-// UI test: a service is connected on the page « Outils », an AI uses it, deleting asks the person, then it is unplugged.
+// UI test: a service is connected on the page « Services », an AI uses it, deleting asks the person, then it is unplugged.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(150); } return false; };
@@ -9,7 +9,8 @@
   const toastSays = (re) => [...document.querySelectorAll('.toast')].some((t) => re.test(t.textContent));
 
   await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
-  document.getElementById('open-services').click();
+  document.getElementById('open-accounts').click();
+  document.querySelector('.plugs-tabs [data-tab=services]').click();
   check(await until(() => rows('.services-more').some((r) => r.textContent.includes('Supabase'))), 'the known services');
   check(!rows('.services-mine').length, 'none connected');
 

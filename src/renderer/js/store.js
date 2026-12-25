@@ -3,7 +3,8 @@
 const listeners = new Set();
 
 export const state = {
-  view: 'home', // home | workspace | accounts
+  view: 'home', // home | workspace | accounts | settings | skills | setup
+  branche: 'ia', // the open tab of « Connexions »
   project: null,
   tab: 'swarm',
   catalog: [],

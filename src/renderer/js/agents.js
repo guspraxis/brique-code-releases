@@ -84,7 +84,7 @@ export async function startAgent(agentId, { resume = false, slot = null, role = 
   if (!project) return null;
   const info = agentInfo(agentId);
   if (!info.installed) {
-    toast(`${info.name} n’est pas installé. Ouvre « Comptes IA » pour l’installer.`, 'error');
+    toast(`${info.name} n’est pas installé. Ouvre « Connexions » pour l’installer.`, 'error');
     return null;
   }
   // Not signed in: « Connecte ton IA » first (once per agent while Brique runs), or « Lancer quand même ».
@@ -270,7 +270,7 @@ export async function askAgent(text, { sessionId = null, agentId = null, fresh =
   if (!target || fresh || (agentId && target.meta.prete && target.meta.agentId !== agentId)) {
     const who = agentId || preferredAgent();
     if (!who) {
-      toast('Aucune IA installée. Ouvre « Comptes IA » pour en ajouter une.', 'error');
+      toast('Aucune IA installée. Ouvre « Connexions » pour en ajouter une.', 'error');
       return false;
     }
     const id = await startFirstAgent(who);

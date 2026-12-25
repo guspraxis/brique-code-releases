@@ -1,4 +1,4 @@
-// UI test for Brique's log (log.js): a failed request is written down, Comptes IA shows « Journal de Brique » with
+// UI test for Brique's log (log.js): a failed request is written down, Réglages shows « Journal de Brique » with
 // « Copier le journal », and the text to paste starts with who and when. The clipboard itself is not touched here.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,8 +25,8 @@
   b.update({ project, view: 'home' });
   check(!document.getElementById('app').textContent.includes('Cet écran a planté'), 'home again');
 
-  // Comptes IA: the card and its buttons.
-  b.update({ view: 'accounts' });
+  // Réglages: the card and its buttons.
+  b.update({ view: 'settings' });
   check(await until(() => [...document.querySelectorAll('.form-card b')].some((x) => x.textContent === 'Journal de Brique')), 'journal card');
   const buttons = [...document.querySelectorAll('.form-card button')].map((x) => x.textContent);
   check(buttons.some((t) => t.includes('Copier le journal')), 'copy button');

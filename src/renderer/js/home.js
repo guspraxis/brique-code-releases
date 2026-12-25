@@ -1,6 +1,6 @@
 // Home: a new conversation, in a new folder, a folder of the PC or a GitHub repository; and the projects.
 import { h, icon, toast, timeAgo, clear, moreMenu } from './ui.js';
-import { state, subscribe } from './store.js';
+import { state, update, subscribe } from './store.js';
 import { askAgent, preferredAgent } from './agents.js';
 import { ACCEPT, mention, saveFiles } from './attach.js';
 import { droitsMenu } from './modes.js';
@@ -37,6 +37,24 @@ export function renderHome(root, { openProject }) {
   const picker = h('input', { type: 'file', multiple: true, accept: ACCEPT, style: { display: 'none' }, onchange: () => { add(picker.files); picker.value = ''; } });
   input.addEventListener('paste', (e) => { if (e.clipboardData?.files.length) { e.preventDefault(); add(e.clipboardData.files); } });
 
+  // What is not connected yet, one line, gone once it is or once put aside.
+  const missing = h('div', { class: 'home-missing' });
+  const aside = 'brique.github.plus-tard';
+  async function drawMissing() {
+    if (window.brique.web) return;
+    const [known, github] = await Promise.all([window.brique.agents.known().catch(() => ({})), window.brique.depot.account().catch(() => null)]);
+    const line = (text, branche, off = null) => h('div', { class: 'row' }, h('span', { class: 'dot yellow' }), h('span', {}, text),
+      h('button', { class: 'btn small', 'data-plug': branche, onclick: () => update({ view: 'accounts', branche }) }, 'Connecter'), off ? h('button', { class: 'icon-btn', title: 'Plus tard', onclick: off }, icon('x')) : null);
+    const ready = state.catalog.some((a) => a.installed && known?.[a.id]?.ok !== false);
+    let later = false;
+    try { later = localStorage.getItem(aside) === '1'; } catch { /* private window */ }
+    missing.replaceChildren(...[
+      state.catalog.length && !ready ? line('Aucune IA n’est connectée.', 'ia') : null,
+      ready && github && !github.login && !later ? line('GitHub n’est pas connecté.', 'github', () => { try { localStorage.setItem(aside, '1'); } catch { /* private window */ } drawMissing(); }) : null,
+    ].filter(Boolean));
+  }
+  drawMissing();
+
   // Nothing is made on the PC before this.
   async function start() {
     if (send.disabled) return;
@@ -68,17 +86,28 @@ export function renderHome(root, { openProject }) {
       h('div', { class: 'composer' }, input, chips,
         h('div', { class: 'send-tools' },
           h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), who, droits.el,
-          h('span', { class: 'spacer' }), micButton(input), send), picker)),
+          h('span', { class: 'spacer' }), micButton(input), send), picker), missing),
     h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), more.el),
     list));
 
+  // A folder dropped here is opened, a picture goes with the message.
+  page.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); page.classList.add('drop'); } });
+  page.addEventListener('dragleave', (e) => { if (!page.contains(e.relatedTarget)) page.classList.remove('drop'); });
+  page.addEventListener('drop', (e) => {
+    e.preventDefault();
+    page.classList.remove('drop');
+    const folder = window.brique.web ? null : [...(e.dataTransfer?.items || [])].find((x) => x.webkitGetAsEntry?.()?.isDirectory)?.getAsFile();
+    if (folder) lieu.set(() => window.brique.projects.openFolder(window.brique.projects.pathOf(folder)));
+    else if (e.dataTransfer?.files.length) add(e.dataTransfer.files);
+  });
   clear(root).append(page);
   loadProjects(list, openProject);
   setTimeout(() => input.focus(), 50);
-  const offCatalog = subscribe((_s, changes) => { if ('catalog' in changes) drawWho(); });
+  const offCatalog = subscribe((_s, changes) => { if ('catalog' in changes) { drawWho(); drawMissing(); } });
   // A project deleted, here or in another window: its card goes.
   const offRemoved = window.brique.deleteGame.onRemoved(() => loadProjects(list, openProject));
-  return () => { offCatalog(); offRemoved?.(); };
+  const offGithub = window.brique.web ? null : window.brique.depot.onAccount(drawMissing);
+  return () => { offCatalog(); offRemoved?.(); offGithub?.(); };
 }
 
 // A .zip made by « Partager ce projet » on another PC becomes a new game here. Its memory was written by someone else:

@@ -34,7 +34,8 @@
 .git-box .row, .git-account .row { flex-wrap: wrap; }
 .git-box { border-top: 0; }
 .git-repos { display: grid; max-height: 50vh; overflow: auto; }
-.git-repo { width: 100%; text-align: left; }
+.git-repo { width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; }
+.git-repo:hover, .git-repo:focus-visible { background: var(--panel-2); }
 .git-box .input { flex: 1; min-width: 200px; }
 .git-files { max-height: 200px; font: 12px/1.6 var(--mono); overflow: auto; }
 .git-box .btn.primary { flex: none; }

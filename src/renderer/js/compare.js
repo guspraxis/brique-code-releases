@@ -15,7 +15,7 @@ export async function askCompare(text) {
   const pid = state.project.id;
   let ready;
   try { ready = await api.ready(pid); } catch (err) { failed(err); return false; }
-  if (ready.length < 2) { toast('Il faut deux IA prêtes. Connecte-en une autre dans « Comptes IA ».', 'error', 7000); return false; }
+  if (ready.length < 2) { toast('Il faut deux IA prêtes. Connecte-en une autre dans « Connexions ».', 'error', 7000); return false; }
   return new Promise((resolve) => {
     const boxes = ready.map((id, i) => h('input', { type: 'checkbox', value: id, checked: i < 2 }));
     const go = h('button', { class: 'btn primary compare-go', onclick: async () => {

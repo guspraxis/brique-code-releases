@@ -1,5 +1,5 @@
 // Safe bridge between the window and the main process.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 async function call(channel, ...args) {
   const res = await ipcRenderer.invoke(channel, ...args);
@@ -16,7 +16,7 @@ function on(channel, fn) {
 contextBridge.exposeInMainWorld('brique', {
   info: () => call('app:info'),
   openExternal: (url) => call('app:openExternal', url),
-  // « Copier le journal » (Comptes IA): what went wrong in Brique or an agent, as text to paste, with
+  // « Copier le journal » (Réglages): what went wrong in Brique or an agent, as text to paste, with
   // the agents' logs of the game this page shows (projectId).
   journal: {
     text: (projectId) => call('app:log', projectId),
@@ -46,7 +46,9 @@ contextBridge.exposeInMainWorld('brique', {
     exportAll: () => call('projects:exportAll'),
     create: (data) => call('projects:create', data),
     open: (id) => call('projects:open', id),
-    openFolder: () => call('projects:openFolder'),
+    openFolder: (dir) => call('projects:openFolder', dir),
+    // Where a folder dropped on the page is.
+    pathOf: (file) => webUtils.getPathForFile(file),
     // The game this page shows now (after opening it, or back online): the PC follows each page's game.
     shown: (id) => ipcRenderer.send('projects:shown', id),
     update: (id, changes) => call('projects:update', id, changes),
@@ -262,13 +264,32 @@ contextBridge.exposeInMainWorld('brique', {
     rule: (text) => call('skills:rule', text),
     unrule: (text) => call('skills:unrule', text),
   },
-  // « Outils »: the services connected for every AI (main: services.js).
+  // « Services »: the services connected for every AI (main: services.js).
   services: {
     list: () => call('services:list'),
     connect: (spec) => call('services:connect', spec),
     cancel: () => call('services:cancel'),
     remove: (id) => call('services:remove', id),
     onChange: (fn) => on('services:change', fn),
+  },
+  // The code folders of this PC (main: trouver.js).
+  dossiers: { list: (opts) => call('dossiers:list', opts) },
+  // « Clés » (main: cles.js).
+  cles: {
+    list: () => call('cles:list'),
+    known: () => call('cles:known'),
+    add: (spec, value, projectId) => call('cles:add', spec, value, projectId),
+    replace: (id, value) => call('cles:replace', id, value),
+    link: (id, projectId, on) => call('cles:link', id, projectId, on),
+    remove: (id) => call('cles:remove', id),
+    check: (id) => call('cles:check', id),
+    copy: (id) => call('cles:copy', id),
+    env: (projectId) => call('cles:env', projectId),
+    shelter: (projectId) => call('cles:shelter', projectId),
+    asks: () => call('cles:asks'),
+    answer: (id, given) => call('cles:answer', id, given),
+    onChange: (fn) => on('cles:change', fn),
+    onAsks: (fn) => on('cles:asks', fn),
   },
   // « Mettre en ligne » (main: site.js).
   site: {

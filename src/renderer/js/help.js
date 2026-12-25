@@ -4,19 +4,23 @@
 import { h, icon, toast, modal } from './ui.js';
 import { state, update, newTalk } from './store.js';
 import { startAgent } from './agents.js';
+import { openInFiles } from './files.js';
+import { keyWindow } from './cles-ui.js';
+import { folderWindow, readFolders } from './lieu-ui.js';
 
 const GLOSSARY = [
   ['IA', 'Claude Code, Codex, Antigravity… Chacune travaille dans ton projet avec ton abonnement. Une IA peut en lancer d’autres pour l’aider : ses aides.'],
   ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Terminaux », en haut, les montre toutes côte à côte.'],
   ['Mémoire commune', '« … » › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
+  ['Clé API', 'Le mot de passe d’un service (ElevenLabs, OpenAI…) pour ton projet. Rangée dans Connexions › Clés : ton projet s’en sert, tes IA ne la voient pas.'],
   ['MCP', 'Le « câble » qui laisse tes IA parler à Brique : savoir qui fait quoi, te poser une question.'],
   ['Tokens', 'Les morceaux de texte que l’IA lit et écrit. Plus une conversation est longue, plus chaque action en use.'],
 ];
 
 const SHORTCUTS = [
   ['Ctrl + N', 'Nouvelle conversation'],
-  ['Ctrl + K', 'Aller à un projet ou une page, retrouver une phrase dite à une IA'],
+  ['Ctrl + K', 'Tout retrouver : projet, page, fichier, dossier du PC, phrase dite à une IA'],
   ['F8', 'Parler au lieu d’écrire (dictée)'],
   ['Entrée / Maj + Entrée', 'Envoyer / aller à la ligne'],
   ['Échap', 'Fermer une fenêtre, sortir du plein écran d’une IA'],
@@ -56,7 +60,7 @@ export function showHelp() {
         what, happened,
         h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
           h('button', { class: 'btn primary small help-report', onclick: report }, icon('copy'), 'Copier le rapport'),
-          window.brique.web ? null : h('button', { class: 'btn subtle small', onclick: () => { m.close(); update({ view: 'accounts' }); } }, icon('check'), 'Vérifier ce qui marche (Comptes IA › Ça marche pas ?)'))),
+          window.brique.web ? null : h('button', { class: 'btn subtle small', onclick: () => { m.close(); update({ view: 'settings' }); } }, icon('check'), 'Vérifier ce qui marche (Réglages › Ça marche pas ?)'))),
       section('Les mots à connaître', h('dl', { class: 'help-glossary' }, ...GLOSSARY.flatMap(([w, d]) => [h('dt', {}, w), h('dd', {}, d)]))),
       section('Raccourcis', h('div', { class: 'help-keys' }, ...SHORTCUTS.flatMap(([k, d]) => [h('kbd', {}, k), h('span', {}, d)]))),
       window.brique.web ? null : h('button', { class: 'btn subtle small', onclick: () => { m.close(); update({ view: 'setup' }); } }, icon('play'), 'Rejouer « Bien démarrer »'),
@@ -96,17 +100,25 @@ export async function openPalette() {
     ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ game: 'Plan · ', historique: 'Historique · ' }[p.in] || ''}${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
     ...games.map((g) => ({ label: g.name, hint: 'Ouvrir ce projet', icon: 'folder', run: () => window.__brique.openProject(g) })),
     { label: 'Accueil', hint: 'Tes projets', icon: 'home', run: go({ view: 'home' }) },
-    { label: 'Comptes IA', hint: 'Tes IA, la tablette, le journal', icon: 'key', run: go({ view: 'accounts' }) },
+    { label: 'Connexions', hint: 'Tes IA, GitHub, tes services, tes clés', icon: 'plug', run: go({ view: 'accounts' }) },
+    ...(window.brique.web ? [] : [
+      { label: 'GitHub', hint: 'Connexions · ton compte', icon: 'branch', run: go({ view: 'accounts', branche: 'github' }) },
+      { label: 'Services', hint: 'Connexions · Supabase, Notion, ElevenLabs, Obsidian…', icon: 'box', run: go({ view: 'accounts', branche: 'services' }) },
+      { label: 'Clés API', hint: 'Connexions · pour tes projets, jamais montrées aux IA', icon: 'key', run: go({ view: 'accounts', branche: 'cles' }) },
+      { label: 'Ajouter une clé', hint: 'API, token', icon: 'plus', run: () => keyWindow() },
+      { label: 'Ouvrir un dossier du PC', hint: 'Un projet que tu as déjà', icon: 'folder', run: async () => { const p = await folderWindow(); if (p) window.__brique.openProject(p); } },
+    ]),
+    { label: 'Nouvelle conversation', hint: 'Ctrl N', icon: 'plus', run: newTalk },
+    { label: 'Réglages', hint: 'La tablette, les mises à jour, le journal', icon: 'gear', run: go({ view: 'settings' }) },
     ...(window.brique.web ? [] : [{ label: 'Skills', hint: 'Des façons de faire et des règles, pour toutes tes IA', icon: 'bolt', run: go({ view: 'skills' }) }]),
-    ...(window.brique.web ? [] : [{ label: 'Outils', hint: 'Supabase, Notion, Figma… pour toutes tes IA', icon: 'box', run: go({ view: 'services' }) }]),
     { label: 'Bien démarrer', hint: 'Vérifier l’installation', icon: 'check', run: go({ view: 'setup' }) },
     { label: 'Aide', hint: 'Glossaire, signaler un problème', icon: 'help', run: showHelp },
   ];
-  const input = h('input', { class: 'input palette-input', placeholder: 'Un projet, une page, ou une phrase dite à une IA', autocomplete: 'off' });
+  const input = h('input', { class: 'input palette-input', placeholder: 'Un projet, un fichier, un dossier du PC, une phrase dite à une IA', autocomplete: 'off' });
   const list = h('div', { class: 'palette-list' });
-  const MAX = 40;
+  const MAX = 60;
   let shown = items;
-  let said = []; // the conversations where the phrase was said
+  let said = []; // the conversations where the phrase was said, the project's files, the PC's folders
   let timer = null;
   let at = 0;
   const box = h('div', { class: 'palette' }, input, list);
@@ -130,12 +142,25 @@ export async function openPalette() {
     const words = input.value.trim();
     if (words.length < 3) return;
     timer = setTimeout(async () => {
-      const found = await window.brique.fil.search(words).catch(() => []);
-      if (input.value.trim() !== words || !backdrop.isConnected) return;
-      timer = null;
-      said = found.map((c) => ({ label: c.title, hint: `${c.project} · ${c.text}`, icon: 'chat', run: () => reopen(c, games) }));
-      draw();
-    }, 250);
+      const pc = !window.brique.web;
+      const got = [[], [], []];
+      const show = (n) => (list) => {
+        if (input.value.trim() !== words || !backdrop.isConnected) return;
+        got[n] = list;
+        said = got.flat();
+        draw();
+      };
+      await Promise.all([
+        pc && state.project ? window.brique.files.search(state.project.id, words).then((all) => all.slice(0, 14).map((f) => ({
+          label: f.line ? `${f.path.split('/').pop()}:${f.line}` : f.path.split('/').pop(), hint: f.text || f.path, icon: 'file', run: () => { update({ view: 'workspace' }); openInFiles(f.path, f.line); },
+        }))).then(show(0), () => {}) : null,
+        window.brique.fil.search(words).then((all) => all.map((c) => ({ label: c.title, hint: `${c.project} · ${c.text}`, icon: 'chat', run: () => reopen(c, games) }))).then(show(1), () => {}),
+        pc ? readFolders().then((all) => all.filter((f) => fold(f.name).includes(fold(words)) && !games.some((g) => g.dir === f.dir)).slice(0, 8).map((f) => ({
+          label: f.name, hint: f.dir, icon: 'folder', run: () => window.brique.projects.openFolder(f.dir).then((p) => window.__brique.openProject(p)).catch((err) => toast(err.message, 'error', 8000)),
+        }))).then(show(2), () => {}) : null,
+      ]);
+      if (input.value.trim() === words) { timer = null; draw(); }
+    }, 200);
   }
   input.addEventListener('input', () => { at = 0; look(); draw(); });
   input.addEventListener('keydown', (e) => {

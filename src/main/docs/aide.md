@@ -4,15 +4,16 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 ## Les écrans
 
-- **Bien démarrer** : au premier lancement, 4 étapes : ton PC, ton IA, la dictée, prêt. On le revoit avec « Vérifier
+- **Bien démarrer** : au premier lancement, 5 étapes : ton PC, ton IA, GitHub et la dictée (facultatifs), prêt. On le revoit avec « Vérifier
   mon installation » sur l'accueil.
 - **Accueil** : écris ta demande et envoie. Au-dessus, choisis où l'IA travaille : « Nouveau dossier » (créé à ton premier
   message, pas avant), « Dossier du PC » ou « Dépôt GitHub ». L'IA sait toujours où elle est.
-- **Dossier du PC** : pour un projet que tu as déjà. Il reste à sa place, et Brique ne change aucun de tes
+- **Dossier du PC** : pour un projet que tu as déjà. Brique trouve tout seul les projets de code de ton PC, le dernier
+  utilisé en premier : tape un bout du nom, ou « Parcourir ». Tu peux aussi déposer un dossier sur l'accueil. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste ; coche la case pour mettre aussi le dossier à la Corbeille.
 - **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » (Ctrl+N) : écris
-  ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime. En bas, « Skills », « Outils », « Comptes IA » et « Aide ».
+  ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime. En bas, « Connexions », « Skills », « Réglages » et « Aide ». Un point jaune sur « Connexions » : quelque chose t'y attend.
 - **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
   l'app, « GitHub » envoie son code.
 - **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
@@ -35,7 +36,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   choisies.
 - **IA prête d'avance** : quand tu ouvres un projet, ta dernière IA (Claude ou Codex) démarre toute seule. Ton premier
   message part tout de suite. Si tu ne lui dis rien, elle s'arrête quand tu changes de projet. Ça n'use pas l'abonnement.
-  À éteindre dans « Comptes IA ».
+  À éteindre dans « Réglages ».
 - **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. « Modifier en
   cliquant » : clique une chose de la page, écris « plus gros, en bleu », et l'IA sait de laquelle tu parles.
   « Montrer » : une photo de la page, tu entoures ce qui ne va pas, tu écris un mot, et l'IA reçoit la photo. Le crayon d'une
@@ -57,15 +58,21 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   dans un dossier. Un skill qu'une seule IA avait se partage d'un clic. Brique en donne sept, que tes IA
   lisent au bon moment. En bas de la page, tes règles pour tous tes projets. Une IA déjà
   ouverte voit un nouveau skill après « Relancer ». Tu peux aussi dire à une IA « fais-en un skill ».
-- **Outils** : branche un service une fois (Supabase, Notion, Figma…), et toutes tes IA s'en servent. « Brancher » ouvre la
-  page du service dans ton navigateur : accepte, c'est tout. Brique garde la connexion, chiffrée sur ce PC : les IA ne la voient
-  pas. Elles te demandent avant d'effacer, d'envoyer ou de payer. « Autre service » prend l'adresse ou la commande MCP que donne le
-  service. Une IA déjà ouverte voit un nouveau service après « Relancer ». Pas pour un projet reçu de quelqu'un.
-- **Comptes IA** : installer et connecter chaque IA, la dictée, la tablette, le journal. « Tester mes IA » essaie chaque
-  IA et GitHub pour de vrai, et donne l'erreur exacte si l'une ne marche pas. « Se connecter » ouvre la page
-  d'autorisation dans ton navigateur : accepte, et Brique le voit tout seul.
-- **Rechercher** (Ctrl+K) : tape quelques lettres pour aller à un projet ou une page, ou une phrase dite dans une
-  conversation avec Claude ou Codex, dans n'importe quel projet : un clic la rouvre.
+- **Connexions** : tout ce qui se branche, sur une page.
+  - **IA** : « Connecter » installe ce qu'il faut et ouvre la page de ton compte : accepte, et Brique le voit tout seul. Le reste
+    (changer de compte, clé API) est dans « … ». « Tester mes IA » essaie chaque IA et GitHub pour de vrai, et donne l'erreur exacte.
+  - **GitHub** : ton compte, une fois pour toutes.
+  - **Services** : branche un service une fois (Supabase, Notion, Figma, ElevenLabs, Higgsfield, Obsidian…), et toutes tes
+    IA s'en servent. Elles te demandent avant d'effacer ou d'envoyer. Un service payé avec tes crédits demande un seul oui.
+    « Autre service » prend l'adresse ou la commande MCP que donne le service. Pas pour un projet reçu de quelqu'un.
+  - **Clés** : les clés API de tes projets (ElevenLabs, OpenAI, Stripe…). Tu en colles une, ou l'IA te la demande dans une
+    fenêtre quand un projet en a besoin, avec le lien pour la créer. Elle est chiffrée sur ce PC. Brique la donne au projet quand
+    il le lance (« Lancer », Aperçu) : l'IA ne voit que son nom, et si la clé s'affiche quelque part, Brique la cache.
+    Une clé collée dans la conversation, ou déjà dans un fichier .env : Brique propose de la ranger. Une clé écrite dans le code :
+    rien ne part sur GitHub. Pour un site en ligne ailleurs, « … » › « Copier » la donne à ton hébergeur.
+- **Réglages** : les mises à jour, la tablette, le journal, « Ça marche pas ? », ce que Brique fait tout seul.
+- **Rechercher** (Ctrl+K) : un projet, une page, un fichier ou un mot dans le projet ouvert, un dossier du PC, ou une phrase dite
+  dans une conversation avec Claude ou Codex, dans n'importe quel projet : un clic l'ouvre.
 
 ## Travailler à plusieurs IA
 
@@ -116,7 +123,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   - Les fiches sont dans le dossier `memoire-ia`, qui s'ouvre aussi dans Obsidian.
 - **Limite d'abonnement** : quand une IA l'atteint, elle se met en pause et reprend toute seule à la remise à zéro
   (laisse Brique ouvert). « Passer à… » donne la suite tout de suite à une autre IA, avec un court résumé. Pour que ce
-  soit automatique : Comptes IA, « Passer la suite à une autre IA ». Les jauges de Claude et Codex sont au même endroit.
+  soit automatique : Réglages, « Passer la suite à une autre IA ». Les jauges de Claude et Codex sont au même endroit.
 - **Reprendre** : après une fermeture, « Reprendre » rouvre les IA dans leur conversation.
 - **Arrêter une IA** : « Arrêter » pendant qu'elle travaille, la croix en haut pour fermer la conversation.
 
@@ -139,28 +146,34 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 ## Coûts et tokens
 
-- **IA sur ton PC** (Comptes IA) : sans abonnement ni limite, avec OpenCode et Ollama (ou LM Studio). Brique propose des
+- **IA sur ton PC** (Connexions › IA) : sans abonnement ni limite, avec OpenCode et Ollama (ou LM Studio). Brique propose des
   modèles, les télécharge et les règle. C'est moins fort que Claude ou Codex : bien pour les petites tâches, ou pour
   prendre la suite quand un abonnement est à sa limite.
 - **Tokens d'une IA** : le petit nombre en haut de son terminal, mis à jour à la fin de chaque demande. Passe la souris
   dessus pour le détail. Rien ne s'affiche pour Antigravity, Gemini et OpenCode, qui ne le donnent pas.
 - **Abonnement** : Brique utilise l'abonnement de chaque IA, payé chez son éditeur. Les prix affichés montrent ce que le
   même travail coûterait à l'usage : ils ne sont pas facturés.
-- **Clé API** : Claude Code peut aussi marcher avec une clé Anthropic, payée à l'usage. Une limite par jour bloque alors
+- **Clé API Claude** : Claude Code peut aussi marcher avec une clé Anthropic, payée à l'usage. Une limite par jour bloque alors
   les nouvelles demandes.
 - **Longue conversation** : elle coûte plus cher à chaque demande. Pour un autre sujet, prends une nouvelle conversation.
-  Claude peut aussi repartir à zéro tout seul : Comptes IA, « Réglages avancés » (éteint par défaut).
+  Claude peut aussi repartir à zéro tout seul : Réglages, « Réglages avancés » (éteint par défaut).
+
+## Ce que les IA peuvent toucher
+
+Les IA sont des programmes sur ton PC, lancés avec ta session Windows. Brique leur donne comme règle de rester dans le dossier du
+projet : en « Auto », elles demandent pour en sortir. « La main partout » ouvre plus, « Bypass » ne demande rien. Ce sont des
+règles, pas un coffre fermé : garde « Auto », et « Demander » pour un projet que tu ne connais pas.
 
 ## Le reste
 
-- **Dictée** : F8 pour parler au lieu d'écrire. Avec Whisper (Comptes IA), tout reste sur le PC.
+- **Dictée** : F8 pour parler au lieu d'écrire. Avec Whisper, tout reste sur le PC.
 - **Fichiers joints** : colle ou dépose une image ou un document dans la barre du bas.
-- **GitHub** (Comptes IA, ou Historique) : « Se connecter à GitHub » copie un code et ouvre la page de GitHub : colle-le et
+- **GitHub** (Connexions, ou Historique) : « Se connecter à GitHub » copie un code et ouvre la page de GitHub : colle-le et
   accepte. Rien à installer. « Dépôt GitHub », sur l'accueil, copie un de tes dépôts sur ce PC : l'IA sait qu'elle travaille
   sur GitHub et envoie chaque travail fini. Cette case (« Travailler sur GitHub ») se change dans l'onglet GitHub du projet.
   La première fois qu'une IA veut écrire sur GitHub, elle te demande. Un seul oui, valable tout le temps et pour toutes tes
   IA (une fois par dépôt public). Brique te demande encore pour rendre public, donner un accès, supprimer ou effacer un
-  historique. Tu peux tout retirer dans Comptes IA. Supprimer un dépôt et changer tes clés se fait seulement sur github.com.
+  historique. Tu peux tout retirer dans Connexions. Supprimer un dépôt et changer tes clés se fait seulement sur github.com.
   « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. « Rendre public » laisse tout le monde lire ton
   code. Un fichier qui ressemble à une clé reste sur le PC.
 - **Mettre en ligne** (Aperçu) : ton site a une adresse que tout le monde peut ouvrir, gratuitement, avec GitHub Pages.
@@ -168,6 +181,6 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   croix le retire. Pour un site seulement : une app avec un serveur ou une base de données ne marche pas là.
 - **Partager** : « … » à droite des onglets fait un .zip sans clé ni compte. « Ouvrir un projet partagé » est sur l'accueil.
   Tant que tu ne l'as pas regardé, les IA demandent avant d'agir.
-- **Tablette** : Comptes IA, « Accès depuis la tablette ». Le PC reste allumé, il faut Tailscale sur les deux appareils.
-- **Ça marche pas ?** : Comptes IA, « Vérifier et réparer ». Sinon « Copier le journal » pour demander de l'aide : les
+- **Tablette** : Réglages, « Accès depuis la tablette ». Le PC reste allumé, il faut Tailscale sur les deux appareils.
+- **Ça marche pas ?** : Réglages, « Vérifier et réparer ». Sinon « Copier le journal » pour demander de l'aide : les
   clés n'y sont pas. Un écran qui plante se recharge tout seul : tes IA continuent.

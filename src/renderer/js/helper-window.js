@@ -1,4 +1,4 @@
-// The small terminal window of an install (« Bien démarrer », Comptes IA), and the
+// The small terminal window of an install (« Bien démarrer », Connexions), and the
 // box that catches an agent started before it is signed in.
 import { h, icon, toast, modal } from './ui.js';
 import { state, update } from './store.js';
@@ -64,7 +64,7 @@ export function signInLost(info = {}) {
   // The next start of an agent of this kind asks first again (« Connecte ton IA »).
   checked.delete(info.agentId);
   if (window.brique.web || !agent) {
-    toast(`${who} n’est plus connecté : reconnecte ${name} sur le PC (Comptes IA).`, 'error', 10000);
+    toast(`${who} n’est plus connecté : reconnecte ${name} sur le PC (Connexions).`, 'error', 10000);
     return;
   }
   if (lostShown.has(info.agentId)) return;
@@ -81,14 +81,14 @@ export function signInLost(info = {}) {
         ? `${who} dit que ta clé API est refusée (expirée, supprimée ou sans crédit). Sans clé qui marche, il ne peut plus rien faire.`
         : `${who} dit que sa connexion à ton compte a expiré ou a été refusée. Sans connexion, il ne peut plus rien faire.`),
       h('p', { class: 'faint', style: { margin: 0 } }, key
-        ? 'Mets une clé qui marche dans Comptes IA, puis clique sur « Relancer » sur le terminal de l’IA : sa conversation est gardée.'
+        ? 'Mets une clé qui marche dans Connexions, puis clique sur « Relancer » sur le terminal de l’IA : sa conversation est gardée.'
         : 'Ton navigateur s’ouvre, tu te reconnectes, puis tu cliques sur « Relancer » sur le terminal de l’IA : sa conversation est gardée.'),
     ],
     footer: [
       h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Plus tard'),
       h('div', { class: 'spacer' }),
       key
-        ? h('button', { class: 'btn primary', onclick: () => { m.close(); update({ view: 'accounts' }); } }, icon('key'), 'Changer la clé')
+        ? h('button', { class: 'btn primary', onclick: () => { m.close(); update({ view: 'accounts', branche: 'ia' }); } }, icon('key'), 'Changer la clé')
         : h('button', { class: 'btn primary signin-again', onclick: again }, icon('key'), 'Me reconnecter'),
     ],
     onClose: () => lostShown.delete(info.agentId),

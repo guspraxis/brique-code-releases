@@ -62,13 +62,14 @@ function copy(from, to, built) {
 }
 
 // known: what was put online before, { repo }. Returns { repo, url, ready }.
-async function publish(project, github, known, { say = () => {}, wait = WAIT, pause = 4000 } = {}) {
+async function publish(project, github, known, { say = () => {}, guard = async () => {}, wait = WAIT, pause = 4000 } = {}) {
   const user = await github.account();
   if (!user) throw new Error('Connecte-toi d’abord à GitHub.');
   const { folder, built } = await finished(project.dir, say);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brique-site-'));
   try {
     copy(folder, dir, built);
+    await guard(dir);
     say('Envoi sur GitHub…');
     const git = (args, opts) => depot.must(dir, args, opts);
     await git(['init', '-q', '-b', 'main']);
