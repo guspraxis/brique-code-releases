@@ -185,10 +185,11 @@ class Canal {
 
   // May it do this? The project's rules first, then the person. → { oui, toujours, message }
   async allowed(action, { title, detail, always = null, key = null }) {
-    if (always && this.always.has(always)) return { oui: true };
     const said = this.rules(action);
-    if (said.ok) return { oui: true };
     if (said.refuse) return { oui: false, message: said.refuse };
+    // « Demander »: the changes of the project's files, all at once.
+    always ||= said.ask === '' && action.files?.length && !action.lire ? 'fichiers' : null;
+    if (said.ok || (always && this.always.has(always))) return { oui: true };
     const answer = await this.ask({
       title, detail, why: said.ask, options: [['oui', 'Oui'], always && ['toujours', 'Oui, et ne plus demander'], ['non', 'Non']].filter(Boolean),
       reply: ({ option, text }) => ({ option, text }),

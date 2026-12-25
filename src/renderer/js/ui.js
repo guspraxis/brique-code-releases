@@ -48,6 +48,7 @@ const PATHS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
   monitor: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   external: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
@@ -101,6 +102,32 @@ export function moreMenu(items, title = 'Plus') {
   }
   const el = h('span', { class: 'more' }, button, menu);
   return { el, menu };
+}
+
+// A choice kept in view: the button says what is chosen, the list says what each one does. items(): what it holds when it
+// opens, [{ icon, label, hint, on, cls, run }], null for a line between two.
+export function pickMenu({ title, cls = '', items }) {
+  const menu = h('div', { class: 'pane-menu pick-menu', role: 'menu', hidden: true });
+  const button = h('button', { class: `pick-btn ${cls}`, title, 'aria-haspopup': 'menu', onclick: () => (menu.hidden ? open() : close()) });
+  const el = h('span', { class: 'more' }, button, menu);
+  const outside = (e) => { if (!el.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); button.focus(); } };
+  function close() {
+    menu.hidden = true;
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', key, true);
+  }
+  function open() {
+    menu.replaceChildren(...items().map((x) => (x ? h('button', { role: 'menuitem', class: `${x.cls || ''}${x.on ? ' on' : ''}`, onclick: () => { close(); x.run(); } },
+      icon(x.icon), h('span', {}, h('b', {}, x.label), x.hint ? h('small', {}, x.hint) : null), x.on ? icon('check') : null) : h('hr'))));
+    menu.hidden = false;
+    const r = button.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${r.top - menu.offsetHeight - 6 > 8 ? r.top - menu.offsetHeight - 6 : Math.min(r.bottom + 6, innerHeight - menu.offsetHeight - 8)}px`;
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', key, true);
+  }
+  return { el, button, show: (name, text) => button.replaceChildren(icon(name), h('span', {}, text), h('i', { class: 'pick-arrow' })) };
 }
 
 export function toast(message, kind = 'info', ms = 4200) {

@@ -65,13 +65,17 @@ export async function confirmRemove(project) {
   await window.brique.term.list(project.id)
     .then((list) => { running = list.filter((s) => s.meta?.kind === 'agent' && s.status !== 'exited').length; }, () => {});
   const status = h('div', { class: 'remove-status' });
-  const go = h('button', { class: 'btn danger strong', onclick: remove }, icon('trash'), project.linked ? 'Retirer de Brique' : 'Mettre à la Corbeille');
+  const go = h('button', { class: 'btn danger strong', onclick: remove });
+  const too = h('input', { type: 'checkbox', class: 'remove-folder', onchange: name });
+  function name() { go.replaceChildren(icon('trash'), project.linked && !too.checked ? 'Retirer de Brique' : 'Mettre à la Corbeille'); }
+  name();
   const cancel = h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Annuler');
   const m = modal({
     title: `${project.linked ? 'Retirer' : 'Supprimer'} « ${project.name} » ?`,
     body: project.linked ? h('div', { class: 'remove-body' },
-      h('p', {}, 'Le projet quitte la liste de Brique. ', h('b', {}, 'Ton dossier et tous ses fichiers restent à leur place'), ' : tu pourras le rouvrir.'),
-      h('p', { class: 'faint' }, 'Seules les copies du jour faites à la main, gardées par Brique, partent dans la Corbeille.'),
+      h('p', {}, 'Le projet quitte la liste de Brique. ', h('b', {}, 'Ton dossier et tous ses fichiers restent à leur place'), ', sauf si tu coches :'),
+      h('label', { class: 'relay-toggle' }, too, h('span', {}, h('b', {}, 'Mettre aussi le dossier à la Corbeille'), h('span', { class: 'faint' }, project.dir))),
+      project.depot ? h('p', { class: 'faint' }, `Le dépôt ${project.depot} sur GitHub ne change pas.`) : null,
       running ? h('p', { class: 'remove-warn' }, 'Les IA ouvertes dans ce projet seront arrêtées avant.') : null,
       status) : h('div', { class: 'remove-body' },
       h('p', {}, 'Brique met à la Corbeille de Windows :'),
@@ -92,10 +96,10 @@ export async function confirmRemove(project) {
     cancel.disabled = true;
     status.replaceChildren(h('span', { class: 'spinner' }), h('span', {}, running ? project.linked ? 'Arrêt des IA…' : 'Arrêt des IA, puis mise à la Corbeille…' : project.linked ? '' : 'Mise à la Corbeille…'));
     try {
-      const done = await window.brique.deleteGame.remove(project.id);
+      const done = await window.brique.deleteGame.remove(project.id, { dossier: too.checked });
       m.close();
-      if (done.linked) { toast(`« ${done.name} » n’est plus dans Brique. Ton dossier n’a pas bougé.`, 'ok', 7000); return; }
-      toast(`« ${done.name} » est dans la Corbeille (dossier « ${done.folder} »). Pour le récupérer : ouvre la Corbeille, clic droit sur ce dossier › Restaurer.`, 'ok', 10000);
+      if (done.linked && !done.corbeille) { toast(`« ${done.name} » n’est plus dans Brique. Ton dossier n’a pas bougé.`, 'ok', 7000); return; }
+      toast(`« ${done.name} » est dans la Corbeille (dossier « ${done.folder || project.dir.split(/[\\/]/).pop()} »). Pour le récupérer : ouvre la Corbeille, clic droit sur ce dossier › Restaurer.`, 'ok', 10000);
       if (done.claude && !done.claude.moved) toast(done.claude.error, 'error', 10000);
     } catch (err) {
       go.disabled = false;
@@ -104,6 +108,21 @@ export async function confirmRemove(project) {
       else toast(err.message, 'error', 10000);
     }
   }
+}
+
+// One conversation: its terminal's id when it is open, else its own.
+export function confirmForget(projectId, { id, title, open }, onGone) {
+  if (window.brique.web) { toast('Pour supprimer une conversation, fais-le sur le PC.', 'error', 7000); return; }
+  const go = h('button', { class: 'btn danger strong forget-yes', onclick: async () => {
+    go.disabled = true;
+    try { await window.brique.fil.remove(projectId, id); m.close(); toast('Conversation dans la Corbeille.', 'ok'); onGone(); } catch (err) { go.disabled = false; toast(err.message, 'error', 9000); }
+  } }, icon('trash'), 'Supprimer');
+  const m = modal({
+    title: 'Supprimer cette conversation ?',
+    body: h('div', { class: 'remove-body' }, h('p', {}, h('b', {}, title)),
+      h('p', { class: 'muted' }, `${open ? 'L’IA s’arrête, puis la' : 'La'} conversation part dans la Corbeille de Windows. Les fichiers du projet et sa mémoire ne changent pas.`)),
+    footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Annuler'), go],
+  });
 }
 
 // « Vider l’historique » in the Historique tab; onCleared reloads the list.

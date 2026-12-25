@@ -12,10 +12,13 @@
 
   check(await until(() => document.querySelector('.open-folder')), 'open button');
   document.querySelector('.open-folder')?.click();
+  // Chosen, not opened: the request goes there.
+  check(await until(() => document.querySelector('.open-folder.on')), `folder chosen: ${toasts()}`);
+  check(b.state.view === 'home', 'still on the home page');
+  document.querySelector('.composer textarea').value = 'bonjour';
+  document.querySelector('.home-send').click();
   check(await until(() => b.state.view === 'workspace' && b.state.project?.linked), `folder opened: ${toasts()}`);
   const id = b.state.project?.id;
-  check(await until(() => document.querySelector('.agent-pick')), 'agent choice');
-  document.querySelector('.agent-pick')?.click();
   const agent = () => [...b.state.sessions.values()].find((s) => s.meta.kind === 'agent' && s.meta.projectId === id);
   check(await until(() => agent()?.status === 'ready'), 'agent ready');
   document.querySelector('.send-bar textarea').value = 'ajoute une page';

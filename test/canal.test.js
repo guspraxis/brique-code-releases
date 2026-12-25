@@ -80,10 +80,9 @@ test('the project’s rules answer alone, else the person does, here or in the t
   await w.ready();
   assert.strictEqual(w.now().asking, false);
   // Said once for all.
-  const before = asked.length;
   await run('COMMANDE rm -rf x');
   await w.ready();
-  assert.strictEqual(asked.length, before);
+  assert.strictEqual(w.direct.question(w.id), null);
 
   await run('FICHIER /ailleurs/a.txt');
   await until(() => w.direct.question(w.id));

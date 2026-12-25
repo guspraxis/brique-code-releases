@@ -9,6 +9,8 @@ const { fork } = require('../revenir');
 const { tagOf } = require('../app-helpers');
 const { startAgent, closeAgent } = require('./terminals');
 const { codexWriting, inside } = require('../direct');
+const { toRecycleBin } = require('../delete-game');
+const { recycleBin } = require('./delete-game');
 
 const READS = ['claude', 'codex'];
 
@@ -118,7 +120,7 @@ function register(ctx) {
       for (const s of others) ctx.equipe?.prevenir(project.id, tagOf(s.meta), `La personne est revenue en arrière : ${names} ont changé. Relis ces fichiers avant de les modifier.`);
     }
     await closeAgent(ctx, id);
-    const started = await startAgent(ctx, { projectId: project.id, agentId: meta.agentId, mode: meta.mode, role: meta.role, conversation, cols, rows });
+    const started = await startAgent(ctx, { projectId: project.id, agentId: meta.agentId, mode: meta.mode, droits: meta.droits, role: meta.role, conversation, cols, rows });
     if (back && !files) ctx.equipe?.prevenir(project.id, tagOf(started.meta), 'La personne est revenue à un message plus ancien et a gardé les fichiers d’aujourd’hui : relis-les avant de les modifier.');
     return { session: started, text: message.text };
   });
@@ -132,6 +134,27 @@ function register(ctx) {
       found.push(...(await search(p.dir, words, { until })).map((c) => ({ ...c, projectId: p.id, project: p.name })));
     }
     return found.sort((a, b) => b.at - a.at).slice(0, 30);
+  });
+
+  // « Supprimer cette conversation »: to the Recycle Bin (delete-game.js). ids: its terminal when it is open, else its own.
+  ctx.handle('fil:supprimer', async (projectId, id) => {
+    const project = projects.get(projectId);
+    if (!project) throw new Error('Projet introuvable.');
+    const open = ctx.agentSessions(projectId).find((s) => s.id === id);
+    let file = null;
+    if (open) {
+      file = (READS.includes(open.meta.agentId) && fileOf(id, open.meta)?.file) || null;
+      await closeAgent(ctx, id);
+      records.change(projects, projectId, (all) => all.filter((r) => r.slot !== open.meta.slot));
+    } else {
+      // Only a conversation of this project, found again here: the page never gives a place on the PC.
+      const found = (await list(project.dir, { max: 300, files: true })).find((c) => c.id === id);
+      if (!found) throw new Error('Cette conversation n’existe plus.');
+      file = found.file;
+      records.change(projects, projectId, (all) => all.filter((r) => r.sessionId !== id));
+    }
+    if (file && fs.existsSync(file)) await toRecycleBin(file, recycleBin(), 'conversation');
+    return true;
   });
 
   ctx.handle('fil:liste', async (projectId) => {

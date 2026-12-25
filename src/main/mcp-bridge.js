@@ -9,6 +9,7 @@ const { answerText } = require('./asks');
 const aide = require('./aide');
 const depot = require('./depot');
 const compte = require('./github-ia');
+const { PLAN } = require('./droits');
 const { lineOf } = require('./equipe');
 const { answer } = require('./mcp/brique-mcp');
 const memoire = require('./memoire');
@@ -23,8 +24,8 @@ class McpBridge {
   // file: where the port and token are written. notify(ask, project): the desktop notification.
   // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
   // agentIn(project, folder): the tag of the AI that works alone in that folder.
-  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, yeux = null, direct = null, said = null, onMemory = null, file, log = null }) {
-    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, yeux, direct, said, onMemory, file, log });
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, yeux = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, yeux, droits, direct, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
     this.afterWork = new Map(); // `${project id}/${tag}` -> what to send once that agent's copy is in the project
     this.githubWait = 150 * 1000;
@@ -224,10 +225,11 @@ class McpBridge {
     }
   }
 
-  // --- github: the person's account. Reading is free. Sending a project asks once, then goes alone; what everybody can
-  // read, what cannot be undone and the other repositories ask each time (github-ia.js). ---
+  // --- github: the person's account. Reading is free. Writing asks once, for every AI and every private repository, and once
+  // for each public one; what cannot be undone or makes something public asks each time (github-ia.js). ---
   async githubTool(project, args = {}, tag = null, agent = null) {
     if (!this.github) return { ok: false, text: 'GitHub n’est pas prêt dans Brique.' };
+    if (['creer', 'envoyer', 'ecrire'].includes(args.action) && this.droits?.(project.id, tag) === 'plan') return { ok: false, text: PLAN };
     const { queue, github, accords } = this.github;
     try {
       if (args.action === 'lire' || args.action === 'ecrire') return await this.githubCompte(project, args, agent);
@@ -246,41 +248,42 @@ class McpBridge {
       const copy = Boolean(this.agentDir?.(project, tag));
       if (g.git && !g.total && g.remote && !g.ahead && !copy) return { ok: true, text: `Tout est déjà en ligne : ${g.page || where}.` };
       const isPublic = Boolean(where && online?.private !== true);
-      const texte = `${where ? `Envoyer ce projet dans ${where}` : 'Créer un dépôt privé sur GitHub et y envoyer ce projet'}. Ensuite, les IA de ce projet l’enverront sans te redemander.`;
-      const yes = this.mayGo(project, g.page, isPublic) ? Promise.resolve(true) : this.githubAsk({ projectId: project.id, project: project.name, agent, texte });
+      const slug = isPublic ? String(online?.name || g.page || 'inconnu').replace('https://github.com/', '') : null;
+      const texte = `${where ? `Envoyer ce projet dans ${where}` : 'Créer un dépôt privé sur GitHub et y envoyer ce projet'}.`;
+      const yes = this.mayWrite({ projectId: project.id, project: project.name, agent, texte }, slug);
       this.githubDone.delete(project.id);
       const job = yes.then(async (ok) => {
         if (!ok) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };
         const message = String(args.message || '').trim().slice(0, 200);
         // An agent in its own copy: sent once its work is in the project (workDone).
         if (copy) {
-          this.afterWork.set(`${project.id}/${tag}`, { message, isPublic });
+          this.afterWork.set(`${project.id}/${tag}`, { message });
           return { ok: true, text: 'C’est accepté. Finis ta demande : dès que ton travail est ajouté au projet, Brique l’envoie et montre le lien à la personne.' };
         }
-        return this.githubSend(project, message, isPublic);
+        return this.githubSend(project, message);
       }).catch((err) => ({ ok: false, text: `ERREUR : ${err.message}` }))
         .then((res) => { this.githubDone.set(project.id, res.text); return res; });
       return await this.githubLate(job);
     } catch (err) { return { ok: false, text: `ERREUR : ${err.message}` }; }
   }
 
-  // Allowed once for this repository; asked again when it is another one, or when it became public since.
-  mayGo(project, page, isPublic) {
-    const { libre, yes } = this.github;
-    const said = yes?.(project.id);
-    if (said && (!said.page || said.page === page) && (!isPublic || said.public)) return true;
-    return Boolean(libre?.()) && !isPublic;
+  // One yes, kept for good. slug: the public repository it is about, null for the private ones.
+  async mayWrite(asked, slug) {
+    const { accepte, accepter } = this.github;
+    if (accepte?.(slug)) return true;
+    const ok = await this.githubAsk({ ...asked, unefois: slug ? `Un seul oui : ensuite, tes IA écrivent dans ${slug} sans te redemander.` : 'Un seul oui : ensuite, tes IA écrivent dans tes dépôts privés sans te redemander.' });
+    if (ok) accepter?.(slug);
+    return ok;
   }
 
   // Sends the project; the person sees the link, or why it did not go.
-  async githubSend(project, message, isPublic) {
-    const { queue, suggest, send, allow, done } = this.github;
+  async githubSend(project, message) {
+    const { queue, suggest, send, done } = this.github;
     try {
       const { created, secrets, page } = await queue(project.id, async (p) => {
         const r = await send(p, message || await suggest(p));
         return { ...r, page: (await depot.info(p.dir)).page };
       });
-      allow?.(project.id, { page, public: isPublic });
       const text = `${created ? 'Dépôt privé créé et projet envoyé' : 'Projet envoyé'}${secrets.length ? `. Gardé sur le PC, car ça ressemble à une clé : ${secrets.join(', ')}` : ''}.`;
       done?.({ projectId: project.id, ok: true, text, page });
       return { ok: true, text: `${text} Lien : ${page || 'inconnu'}` };
@@ -296,7 +299,7 @@ class McpBridge {
     const want = this.afterWork.get(key);
     if (!want) return;
     this.afterWork.delete(key);
-    if (added) this.githubDone.set(project.id, (await this.githubSend(project, want.message, want.isPublic)).text);
+    if (added) this.githubDone.set(project.id, (await this.githubSend(project, want.message)).text);
     else this.github.done?.({ projectId: project.id, ok: false, text: 'Pas envoyé : ce travail attend encore dans « À valider ».' });
   }
 
@@ -308,15 +311,13 @@ class McpBridge {
 
   // Anything else on the account: any repository, tickets, merge requests… (github-ia.js).
   async githubCompte(project, args, agent) {
-    const { github, trusted, libre, yes: said, done } = this.github;
+    const { github, trusted, done } = this.github;
     trusted(project.id);
     if (!(await github.account())) return { ok: false, text: 'La personne n’est pas connectée à GitHub : dis-lui d’aller dans Comptes IA › GitHub › Se connecter, puis réessaie.' };
     if (args.action === 'lire') return { ok: true, text: await compte.lire(github, args.chemin) };
     const plan = compte.plan(args);
-    const own = said?.(project.id)?.page;
-    const mine = Boolean(plan.repo && own && own.toLowerCase() === `https://github.com/${plan.repo}`.toLowerCase());
-    const yes = (mine || libre?.()) && await compte.alone(github, plan) ? Promise.resolve(true)
-      : this.githubAsk({ projectId: project.id, project: project.name, agent, texte: plan.texte, detail: compte.detail(plan) });
+    const asked = { projectId: project.id, project: project.name, agent, texte: plan.texte, detail: compte.detail(plan) };
+    const yes = plan.always ? this.githubAsk(asked) : this.mayWrite(asked, await compte.place(github, plan) === 'public' ? plan.repo : null);
     this.githubDone.delete(project.id);
     const job = yes.then(async (ok) => {
       if (!ok) return { ok: true, text: 'La personne a refusé. Ne redemande pas.' };

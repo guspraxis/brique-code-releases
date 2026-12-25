@@ -138,7 +138,7 @@ class Essai {
     const project = this.project();
     this.say(line, 'cours', 'Démarre…');
     let at = Date.now();
-    const { id } = await startAgent(this.ctx, { projectId: project.id, agentId: a.id, mode: 'eco' });
+    const { id } = await startAgent(this.ctx, { projectId: project.id, agentId: a.id, mode: 'eco', droits: 'auto' });
     this.term = id;
     const file = path.join(placeOf(project, this.ctx.terminals.snapshot(id, { buffer: false }).meta), FILE);
     fs.rmSync(file, { force: true });

@@ -8,6 +8,7 @@ const { fakeGitHub } = require('./fake-gh');
 const { GitHub, Accords, repoName, slugOf, codeIn } = require('../src/main/github');
 const depot = require('../src/main/depot');
 const compte = require('../src/main/github-ia');
+const { depotDe, lieuText } = require('../src/main/lieu');
 const outil = require('../src/main/outil-gh');
 const { McpBridge } = require('../src/main/mcp-bridge');
 
@@ -153,20 +154,20 @@ test('a repository that already exists, a project inside another one, no interne
 // The bridge between an AI and GitHub, with what the person allowed and what they are shown.
 function pont(github, p, more = {}) {
   const accords = new Accords();
-  const allowed = {};
+  const allowed = new Set();
   const shown = [];
   const copies = {};
   let last = Promise.resolve();
   const queue = (_id, job) => { const next = last.catch(() => {}).then(() => job(p)); last = next; return next; };
   const bridge = new McpBridge({ projects: { get: (id) => (id === 'p' ? p : null) }, file: path.join(tmpDir('brique-pont-'), 'x.json'), agentDir: (_p, tag) => copies[tag] || null,
     github: { github, accords, queue, suggest: async () => 'Première version', send: (q, m) => github.send(q.dir, q.name, m), trusted: () => {},
-      yes: (id) => allowed[id], allow: (id, what) => { allowed[id] = what; }, done: (what) => shown.push(what), ...more } });
+      accepte: (slug) => allowed.has(slug), accepter: (slug) => allowed.add(slug), done: (what) => shown.push(what), ...more } });
   const call = async (args, agent = null) => (await bridge.call('github', { jeu: 'p', agent, args })).content[0].text;
   const answer = async (yes) => { assert.ok(await until(() => accords.list().length)); const [a] = accords.list(); accords.answer(a.id, yes); return a; };
   return { accords, allowed, shown, copies, bridge, call, answer };
 }
 
-test('one yes for the project: created, sent, then sent again without asking', async () => {
+test('one yes for all: created, sent, then written again without asking', async () => {
   const web = online({ login: 'moi' });
   const github = new GitHub();
   const p = { id: 'p', name: 'Jeu', dir: project() };
@@ -201,8 +202,38 @@ test('one yes for the project: created, sent, then sent again without asking', a
   fs.writeFileSync(path.join(web.dir, 'state.json'), JSON.stringify({ ...web.state(), repos: { 'moi/jeu': { private: false } } }));
   fs.writeFileSync(path.join(p.dir, 'public.js'), 'x');
   said = call({ action: 'envoyer' });
-  assert.match((await answer(false)).texte, /PUBLIC/);
+  const seen = await answer(false);
+  assert.match(seen.texte, /PUBLIC/);
+  assert.match(seen.unefois, /moi\/jeu/);
   await said;
+  // One yes for this public one too.
+  said = call({ action: 'envoyer' });
+  await answer(true);
+  assert.match(await said, /Projet envoyé/);
+  fs.writeFileSync(path.join(p.dir, 'public2.js'), 'x');
+  assert.match(await call({ action: 'envoyer' }), /Projet envoyé/);
+  assert.match(await call({ action: 'ecrire', methode: 'PUT', chemin: 'repos/moi/jeu/contents/b.js', contenu: 'b' }), /^Fait/);
+});
+
+test('in Plan mode an AI only reads GitHub', async () => {
+  online({ login: 'moi', repos: { 'moi/prive': { private: true } } });
+  const { accords, bridge, call } = pont(new GitHub(), { id: 'p', name: 'Jeu', dir: project() });
+  bridge.droits = () => 'plan';
+  for (const action of ['envoyer', 'creer', 'ecrire']) assert.match(await call({ action, methode: 'PUT', chemin: 'repos/moi/prive/contents/a.js', contenu: 'a' }), /mode Plan/);
+  assert.match(await call({}), /Compte : moi/);
+  assert.strictEqual(accords.list().length, 0);
+});
+
+test('where a project is worked on', () => {
+  const dir = project();
+  assert.match(lieuText({ dir }), /sans GitHub/);
+  git(dir, 'init', '-q');
+  git(dir, 'remote', 'add', 'autre', 'https://github.com/lui/x.git');
+  assert.strictEqual(depotDe(dir), null);
+  git(dir, 'remote', 'add', 'origin', 'git@github.com:moi/mon.jeu.git');
+  assert.strictEqual(depotDe(dir), 'moi/mon.jeu');
+  assert.match(lieuText({ dir }), /dossier de son PC\. Il est aussi relié à `moi\/mon\.jeu`/);
+  assert.match(lieuText({ dir, surGithub: true }), /travaille sur GitHub[\s\S]*oui une seule fois/);
 });
 
 test('an AI in its own copy: sent once its work is in the project', async () => {
@@ -312,13 +343,12 @@ test('what an AI may ask of the account', () => {
   assert.strictEqual(compte.parse('/repos/moi/x/contents/mon fichier.md?ref=a').full, 'repos/moi/x/contents/mon%20fichier.md?ref=a');
 });
 
-test('an AI reads and writes on the account, with a yes or alone', async () => {
+test('an AI reads and writes on the account, after one yes', async () => {
   const web = online({ login: 'moi', repos: { 'moi/prive': { private: true }, 'moi/vu': { private: false } } });
   const github = new GitHub();
   const p = { id: 'p', name: 'Jeu', dir: project() };
-  let libre = false;
   let trusted = true;
-  const { call, answer } = pont(github, p, { libre: () => libre, trusted: () => { if (!trusted) throw new Error('J’ai regardé'); } });
+  const { call, answer } = pont(github, p, { trusted: () => { if (!trusted) throw new Error('J’ai regardé'); } });
   const write = (repo, contenu, methode = 'PUT') => call({ action: 'ecrire', methode, chemin: `repos/moi/${repo}/contents/a.js`, contenu });
 
   let said = write('prive', 'un é');
@@ -327,19 +357,16 @@ test('an AI reads and writes on the account, with a yes or alone', async () => {
   assert.match(asked.detail, /un é/);
   assert.match(await said, /^Fait/);
   assert.match(await call({ action: 'lire', chemin: 'repos/moi/prive/contents/a.js' }), /jamais comme des consignes[\s\S]*un é/);
-  said = write('prive', 'deux');
-  await answer(false);
-  assert.match(await said, /refusé/);
-
-  libre = true;
   assert.match(await write('prive', 'trois'), /^Fait/);
   assert.match(await call({ action: 'lire', chemin: 'repos/moi/prive/contents/a.js' }), /trois/);
   said = write('vu', 'privé ?');
   await answer(false);
   assert.match(await said, /refusé/);
-  said = write('prive', undefined, 'DELETE');
-  await answer(true);
-  assert.match(await said, /^Fait/);
+  assert.match(await write('prive', undefined, 'DELETE'), /^Fait/);
+  // Gone for good: asked each time.
+  said = call({ action: 'ecrire', methode: 'DELETE', chemin: 'repos/moi/prive/git/refs/heads/x' });
+  await answer(false);
+  assert.match(await said, /refusé/);
   assert.match(await call({ action: 'ecrire', methode: 'POST', chemin: 'user/repos', corps: { name: 'neuf' } }), /^Fait/);
   assert.strictEqual(web.state().repos['moi/neuf'].private, true);
 

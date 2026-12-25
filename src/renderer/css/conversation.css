@@ -14,6 +14,9 @@
 .agent-pick small { display: block; color: var(--muted); }
 
 /* What is written to the AI */
+.swarm-place { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.swarm-place svg { flex: none; width: 15px; height: 15px; }
+.swarm-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-zone { flex: none; width: 100%; }
 .talking .composer-zone { max-width: 836px; margin: 0 auto; padding: 4px 24px 16px; }
 .send-bar { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); }

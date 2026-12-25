@@ -35,6 +35,10 @@ const MESSAGES = {
     busy: 'Les conversations de Claude de ce projet sont encore ouvertes dans un programme : elles restent sur l’ordinateur.',
     failed: 'Windows n’a pas pu mettre les conversations de Claude de ce projet à la Corbeille : elles restent sur l’ordinateur.',
   },
+  conversation: {
+    busy: 'Un programme utilise encore cette conversation : réessaie dans un instant.',
+    failed: 'Windows n’a pas pu mettre cette conversation à la Corbeille. Rien n’a été supprimé.',
+  },
   history: {
     busy: 'L’historique est en train d’être écrit : réessaie dans un instant.',
     failed: 'Windows n’a pas pu mettre l’historique à la Corbeille.',
@@ -141,11 +145,14 @@ function rememberRemoved(root, id) {
 //    One that started meanwhile is stopped too;
 // 3. cancels what would still write there (settle: the map, a test being played), so nothing brings the folder back;
 // 4. the folder to the Recycle Bin, then Claude's conversations (if that fails, the game is still gone: said in done).
+// dossier: an opened folder goes to the Recycle Bin too, when the person ticked it; else it is only taken off the list.
 // options: root, home, terminals (list / kill), beforeStop(sessionId), unwatch(projectId), settle() → promise,
 // trash(target) → promise (Electron's shell.trashItem), waitOptions (tests).
-async function removeGame(id, { root, home = os.homedir(), terminals = null, beforeStop = () => {}, unwatch = () => {}, settle = () => null, trash, waitOptions } = {}) {
+async function removeGame(id, { root, home = os.homedir(), terminals = null, beforeStop = () => {}, unwatch = () => {}, settle = () => null, trash, waitOptions, dossier = false } = {}) {
   if (typeof trash !== 'function') throw new Error('Corbeille indisponible.');
   const folder = linkedProject(id, root);
+  // Never a folder too wide or that is not where the list says any more.
+  if (folder && dossier) linked.checked(folder.dir, root, home);
   const project = folder || gameFolder(id, root);
   const claude = claudeConversations(project.dir, home);
 
@@ -163,8 +170,10 @@ async function removeGame(id, { root, home = os.homedir(), terminals = null, bef
 
   // The person's own folder: only taken off Brique's list, every file stays.
   if (folder) {
+    if (dossier) await toRecycleBin(project.dir, trash, 'game', waitOptions);
     linked.forget(root, project.id);
-    return { id: project.id, name: project.name, dir: project.dir, linked: true, stopped: stopped.length, claude: null };
+    if (dossier && claude) await toRecycleBin(claude, trash, 'claude', waitOptions).catch(() => {});
+    return { id: project.id, name: project.name, dir: project.dir, linked: true, corbeille: dossier, stopped: stopped.length, claude: null };
   }
   await toRecycleBin(project.dir, trash, 'game', waitOptions);
   rememberRemoved(root, project.id);
@@ -193,4 +202,4 @@ async function clearHistory(projectId, { root, trash, waitOptions } = {}) {
   return true;
 }
 
-module.exports = { removeGame, clearHistory, gameFolder, claudeConversations, stopWatching, waitFree, removedIds, REMOVED };
+module.exports = { removeGame, clearHistory, gameFolder, claudeConversations, stopWatching, waitFree, toRecycleBin, removedIds, REMOVED };

@@ -82,7 +82,13 @@
   document.querySelector('.open-github').click();
   check(await until(() => document.querySelector('.git-repo')), 'the repositories are listed');
   document.querySelector('.git-repo').click();
-  check(await until(() => b.state.view === 'workspace' && b.state.project?.id !== pid), 'copied and opened');
+  check(await until(() => document.querySelector('.open-github.on')?.textContent === 'moi/mon-site'), 'copied and chosen');
+  document.querySelector('.composer textarea').value = 'bonjour';
+  document.querySelector('.home-send').click();
+  check(await until(() => b.state.view === 'workspace' && b.state.project?.id !== pid), 'opened with its first request');
+  check(b.state.project.surGithub && document.querySelector('.head-github').textContent === 'moi/mon-site', 'works on GitHub');
+  const copy = await window.brique.depot.clone('moi/mon-site');
+  check(copy.id === b.state.project.id, 'the same copy again');
   const files = JSON.stringify(await window.brique.files.list(b.state.project.id, ''));
   check(files.includes('page.html'), `its files are here: ${files.slice(0, 200)}`);
   return { ok: errors.length === 0, errors };

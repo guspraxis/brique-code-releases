@@ -93,6 +93,13 @@ test('retirer de Brique ne supprime rien', async () => {
   untouched(dir);
   assert.deepStrictEqual(projects.list(root), []);
   assert.strictEqual(projects.openFolder(dir, root).id, 'mon-site');
+  // Its folder too, when the person ticked it; never one too wide.
+  const bin = [];
+  const toBin = async (t) => { bin.push(t); fs.rmSync(t, { recursive: true }); };
+  await assert.rejects(removeGame('mon-site', { root, home: path.join(dir, 'sous'), dossier: true, trash: toBin }), /trop large/);
+  assert.ok(fs.existsSync(dir) && projects.list(root).length === 1);
+  assert.strictEqual((await removeGame('mon-site', { root, home: root, dossier: true, trash: toBin })).corbeille, true);
+  assert.deepStrictEqual([bin.length, fs.existsSync(dir), projects.list(root)], [1, false, []]);
 });
 
 test('la fiche d’un projet partagé ne peut pas se faire passer pour un dossier ouvert', () => {

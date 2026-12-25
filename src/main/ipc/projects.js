@@ -3,10 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const { app, shell, dialog } = require('electron');
 const projects = require('../projects');
+const { depotDe, surGithub } = require('../lieu');
 
 // The game as the window sees it: untrustedImport = a shared game not looked at yet, shown with « J’ai regardé ce projet,
 // mes IA peuvent agir seules » (renderer shared-game.js; it sends { importTrusted: true } to projects:update).
-const view = (project) => ({ ...project, untrustedImport: projects.untrustedImport(project) });
+// depot: its repository on GitHub, « moi/mon-projet ».
+const where = (project) => ({ ...project, depot: depotDe(project.dir), surGithub: surGithub(project) });
+const view = (project) => ({ ...where(project), untrustedImport: projects.untrustedImport(project) });
 
 function register(ctx) {
   const { handle, listen, watchProject } = ctx;
@@ -15,7 +18,7 @@ function register(ctx) {
   // tasks follow every project shown, on the PC and on each tablet (main.js showGame). null: none.
   listen('projects:shown', (from, id) => ctx.showGame?.(from, typeof id === 'string' && projects.get(id) ? id : null), { from: true });
 
-  handle('projects:list', () => projects.list());
+  handle('projects:list', () => projects.list().map(where));
   handle('projects:create', (data) => view(projects.create(data || {})));
   handle('projects:open', (id) => {
     // Being deleted (ipc/delete-game.js): opening it would start its map and its watchers again.
@@ -23,6 +26,7 @@ function register(ctx) {
     const project = projects.open(id);
     ctx.currentProjectId = project.id;
     watchProject(project.id);
+    ctx.github?.suivre?.(project);
     return view(projects.get(project.id) || project);
   });
   // « Ouvrir un dossier »: a code folder of the person, where it is (linked.js). UI tests give the folder themselves.

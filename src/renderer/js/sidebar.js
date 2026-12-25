@@ -3,6 +3,8 @@ import { h, icon, timeAgo } from './ui.js';
 import { state, update, subscribe, projectSessions, agentInfo, newTalk } from './store.js';
 import { startAgent } from './agents.js';
 import { openPalette, showHelp } from './help.js';
+import { gameMenu, confirmForget } from './delete-game.js';
+import { lieuIcon, lieuText } from './lieu-ui.js';
 
 const short = { claude: 'Claude' };
 const MAX = 12;
@@ -20,7 +22,7 @@ export function initSidebar(el, { openProject }) {
     h('button', { class: 'brand', id: 'go-home', title: 'Accueil', onclick: () => update({ view: 'home' }) }, h('span', { class: 'brand-mark' }), 'Brique Code'),
     plus,
     h('button', { class: 'side-item side-find', onclick: openPalette }, icon('search'), h('span', {}, 'Rechercher'), h('kbd', {}, 'Ctrl K')),
-    h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau projet', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
+    h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau dossier, dossier du PC ou dépôt GitHub', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
     h('div', { class: 'side-foot' }, skills, services, accounts, item('open-help', 'help', 'Aide', showHelp)));
   // A narrow window: the column opens over the page, and leaves once something is picked in it.
   el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .side-new, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
@@ -39,6 +41,12 @@ export function initSidebar(el, { openProject }) {
     return { busy: ['orange pulse', 'travaille'], starting: ['yellow pulse', 'démarre'] }[s.status] || ['green', 'prêt'];
   }
 
+  const line = (row, more) => h('div', { class: 'side-line' }, row, more);
+  const forget = (id, title, open) => (window.brique.web ? null : h('button', {
+    class: 'side-act', title: 'Supprimer cette conversation', 'aria-label': `Supprimer « ${title} »`,
+    onclick: () => confirmForget(state.project.id, { id, title, open }, () => { past = past.filter((c) => c.id !== id && c.terminal !== id); last = 0; loadTalks(); drawTalks(); }),
+  }, icon('trash')));
+
   function drawTalks() {
     const live = projectSessions();
     const here = state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle;
@@ -47,15 +55,15 @@ export function initSidebar(el, { openProject }) {
       const [dot, note] = says(s);
       const who = `${short[s.meta.agentId] || s.meta.name}${live.filter((x) => x.meta.agentId === s.meta.agentId).length > 1 ? ` #${s.meta.number}` : ''}`;
       const title = mine?.title || s.meta.teamName || 'Nouvelle conversation';
-      return h('button', {
+      return line(h('button', {
         class: `side-row${here && s.id === (state.focusedId || live[0].id) ? ' on' : ''}`, title,
         onclick: () => update({ view: 'workspace', tab: 'swarm', focusedId: s.id, maximizedId: state.maximizedId ? s.id : null }),
-      }, h('span', { class: `dot ${dot}` }), h('span', { class: 'side-text' }, h('b', {}, title), h('small', {}, `${who} · ${note}`)));
+      }, h('span', { class: `dot ${dot}` }), h('span', { class: 'side-text' }, h('b', {}, title), h('small', {}, `${who} · ${note}`))), forget(s.id, title, true));
     });
     // Closed since the list was read: it is an earlier one now.
     const old = past.filter((c) => !live.some((s) => s.id === c.terminal));
     const shown = all ? old : old.slice(0, Math.max(0, MAX - live.length));
-    rows.push(...shown.map((c) => h('button', {
+    rows.push(...shown.map((c) => line(h('button', {
       class: 'side-row old', title: `Rouvrir : ${c.title}`,
       onclick: async () => {
         if (starting) return;
@@ -63,7 +71,7 @@ export function initSidebar(el, { openProject }) {
         update({ view: 'workspace', tab: 'swarm' });
         try { await startAgent(c.agentId, { conversation: c.id }); } finally { starting = false; }
       },
-    }, h('span', { class: 'side-text' }, h('b', {}, c.title)), h('small', { title: agentInfo(c.agentId).name }, timeAgo(c.at, true)))));
+    }, h('span', { class: 'side-text' }, h('b', {}, c.title)), h('small', { title: agentInfo(c.agentId).name }, timeAgo(c.at, true))), forget(c.id, c.title))));
     if (old.length > shown.length) rows.push(h('button', { class: 'side-more', onclick: () => { all = true; drawTalks(); } }, `Voir les ${old.length - shown.length} autres`));
     if (!rows.length) rows.push(h('p', { class: 'faint side-empty' }, 'Pas encore de conversation'));
     talks.replaceChildren(...rows);
@@ -91,8 +99,8 @@ export function initSidebar(el, { openProject }) {
     projects.replaceChildren(...list.flatMap((p) => {
       const team = [...state.sessions.values()].filter((s) => s.meta.kind === 'agent' && s.meta.projectId === p.id && s.status !== 'exited');
       const wants = p.id === open ? null : team.find((s) => s.asking) || team.find((s) => s.status === 'busy');
-      const row = h('button', { class: `side-row project${p.id === open ? ' open' : ''}`, title: p.dir, onclick: () => (p.id === open ? update({ view: 'workspace' }) : openProject(p)) },
-        icon('folder'), h('span', { class: 'side-text' }, h('b', {}, p.name)), wants ? h('span', { class: `dot ${says(wants)[0]}` }) : null);
+      const row = line(h('button', { class: `side-row project${p.id === open ? ' open' : ''}`, title: lieuText(p), onclick: () => (p.id === open ? update({ view: 'workspace' }) : openProject(p)) },
+        icon(lieuIcon(p)), h('span', { class: 'side-text' }, h('b', {}, p.name)), wants ? h('span', { class: `dot ${says(wants)[0]}` }) : null), window.brique.web ? null : gameMenu(p));
       return p.id === open ? [row, talks] : [row];
     }), shown.length > PROJECTS ? h('button', { class: 'side-more', onclick: () => update({ view: 'home' }) }, `Tous mes projets (${shown.length})`) : '');
   }
@@ -105,7 +113,7 @@ export function initSidebar(el, { openProject }) {
   }
 
   function drawPlace() {
-    plus.replaceChildren(icon('plus'), h('span', {}, state.project ? 'Nouvelle conversation' : 'Nouveau projet'), state.project ? h('kbd', {}, 'Ctrl N') : '');
+    plus.replaceChildren(icon('plus'), h('span', {}, 'Nouvelle conversation'), state.project ? h('kbd', {}, 'Ctrl N') : '');
     accounts.classList.toggle('on', state.view === 'accounts');
     skills?.classList.toggle('on', state.view === 'skills');
     services?.classList.toggle('on', state.view === 'services');

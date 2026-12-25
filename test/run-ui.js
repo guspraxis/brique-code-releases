@@ -159,6 +159,29 @@ function gitHubFake(root) {
   spawn(process.execPath, ['-e', `(${ai})(...process.argv.slice(1)).catch(() => {})`, path.join(web, 'state.json'), pont], { stdio: 'ignore' });
   return env;
 }
+// « New conversation » test: an AI shows a mock-up when the page writes montre-1.txt, and notes the answer it gets.
+const startBin = path.join(os.tmpdir(), `brique-ui-corbeille2-${process.pid}`);
+leftovers.add(startBin);
+function showsMockUp(root) {
+  const ai = async (dir, bridge) => {
+    const fs = require('fs');
+    for (const n of [1, 2]) {
+      for (let i = 0; i < 500 && !fs.existsSync(`${dir}/montre-${n}.txt`); i += 1) await new Promise((r) => setTimeout(r, 150));
+      const { port, token } = JSON.parse(fs.readFileSync(bridge, 'utf8'));
+      const args = { question: 'Cette page te va ?', elements: [{ titre: 'Accueil', html: `<style>body{font:18px sans-serif;margin:40px}button{padding:12px 20px}</style><h1>Cours de guitare ${n}</h1><button onclick="this.textContent='Réservé'">Réserver</button>` }] };
+      const r = await fetch(`http://127.0.0.1:${port}/outil/presenter`, { method: 'POST', headers: { 'x-brique-pont': token }, body: JSON.stringify({ jeu: dir.split(/[\\/]/).pop(), args }) });
+      fs.writeFileSync(`${dir}/reponse-${n}.txt`, await r.text());
+    }
+  };
+  spawn(process.execPath, ['-e', `(${ai})(...process.argv.slice(1)).catch(() => {})`, path.join(root, 'cours-guitare-calendrier'), path.join(root, 'user-data', 'pont-mcp.json')], { stdio: 'ignore' });
+  return { BRIQUE_FAKE_TRASH: startBin };
+}
+function talkInBin() {
+  const items = fs.existsSync(startBin) ? fs.readdirSync(startBin) : [];
+  fs.rmSync(startBin, { recursive: true, force: true });
+  return items.some((f) => f.endsWith('.jsonl')) ? [] : [`the conversation is not in the Recycle Bin: ${items}`];
+}
+
 // What was sent to the fake GitHub (test/fake-gh.js).
 function gitHubSent(root) {
   const web = path.join(root, 'faux-github');
@@ -211,6 +234,7 @@ const tests = [
   { name: 'terminals', script: 'ui-terminals.js' },
   { name: 'tabs', script: 'ui-onglets.js' },
   { name: 'chat screen', script: 'ui-conversation.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
+  { name: 'new conversation', script: 'ui-depart.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' }, envFor: showsMockUp, after: talkInBin },
   { name: 'ready ahead', script: 'ui-avance.js', env: { BRIQUE_AVANCE: '1' } },
   { name: 'live', script: 'ui-direct.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'history', script: 'ui-history.js' },

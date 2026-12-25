@@ -297,16 +297,16 @@ class GitHub extends EventEmitter {
 class Accords extends EventEmitter {
   constructor() { super(); this.waiting = new Map(); }
 
-  list() { return [...this.waiting.values()].map(({ id, projectId, project, agent, titre, texte, detail }) => ({ id, projectId, project, agent, titre, texte, detail })); }
+  list() { return [...this.waiting.values()].map(({ id, projectId, project, agent, titre, texte, detail, unefois }) => ({ id, projectId, project, agent, titre, texte, detail, unefois })); }
 
   // Resolves true or false once answered.
-  ask({ projectId, project, agent, titre = 'Ton accord pour GitHub', texte, detail = '' }) {
+  ask({ projectId, project, agent, titre = 'Ton accord pour GitHub', texte, detail = '', unefois = '' }) {
     const mine = [...this.waiting.values()].filter((a) => a.projectId === projectId);
     // Asked twice (two agents, or one that tries again): one question.
     const same = mine.find((a) => a.texte === texte && a.detail === detail);
     if (same) return same.promise;
     if (mine.length >= 5) throw new Error('Trop de demandes attendent déjà la réponse de la personne.');
-    const a = { id: crypto.randomBytes(6).toString('hex'), projectId, project, agent, titre, texte, detail };
+    const a = { id: crypto.randomBytes(6).toString('hex'), projectId, project, agent, titre, texte, detail, unefois };
     a.promise = new Promise((resolve) => { a.resolve = resolve; });
     this.waiting.set(a.id, a);
     this.emit('change', this.list());

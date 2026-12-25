@@ -27,6 +27,7 @@ const { Yeux } = require('./yeux');
 const { Direct } = require('./direct');
 const { freeOutput, answer } = require('./agent-hook');
 const { accord } = require('./accord');
+const { apply: applyDroits } = require('./droits');
 const { Locale } = require('./locale');
 const { Team, noReportMessage } = require('./team');
 const { Delivery } = require('./delivery');
@@ -345,7 +346,15 @@ app.whenReady().then(() => {
   ctx.comparer = new Comparer(ctx);
   ctx.apercu = new Apercu({ send });
   ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
+  // A shared project not looked at yet always asks (accord.js).
+  const droitsOf = (id) => {
+    const meta = terminals.snapshot(id, { buffer: false })?.meta;
+    const droits = meta?.droits || 'auto';
+    const project = meta && projects.get(meta.projectId);
+    return droits !== 'plan' && project && projects.untrustedImport(project) ? 'auto' : droits;
+  };
   ctx.direct = new Direct({
+    droits: droitsOf,
     hold: (id, on) => terminals.hold(id, on),
     works: (id, on) => terminals.says(id, on),
     rules: (id, mode, body) => {
@@ -388,7 +397,8 @@ app.whenReady().then(() => {
     const project = meta && projects.get(meta.projectId);
     if (!project) return { ask: '' };
     const askFirst = projects.untrustedImport(project);
-    return accord({ dir: project.dir, place: placeOf(project, meta), tag: tagOf(meta), alone: Boolean(meta.seul), open: prefs.get('partout') === true && !askFirst ? agents.personalFolders() : [], askFirst }, action);
+    const said = accord({ dir: project.dir, place: placeOf(project, meta), tag: tagOf(meta), alone: Boolean(meta.seul), open: prefs.get('partout') === true && !askFirst ? agents.personalFolders() : [], askFirst }, action);
+    return applyDroits(droitsOf(id), said, { command: action.command ?? null, change: Boolean(action.files && !action.lire) });
   };
   ctx.locale = new Locale({ prefs, send });
   require('./agents').setLocalModel(() => ctx.locale.chosen()?.model || null);
@@ -603,6 +613,7 @@ app.whenReady().then(() => {
     },
     agentDir: (project, tag) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); return s?.meta.espace ? placeOf(project, s.meta) : null; },
     terminalOf: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id,
+    droits: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.meta.droits,
     refuses: (projectId, tag, tool, args) => ctx.comparer.refuses(agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id, tool, args),
     said: (project, tag, text) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); if (s) taskLog.said(s.id, text); },
     onMemory: (project) => boardLater(project.id),

@@ -2,18 +2,22 @@
 // (projects.js liveHooks, through mcp-bridge.js); Codex's guard (garde.js) asks here too.
 // Claude's question also stays in its terminal: the first answer counts.
 const { afterCommand } = require('./tri');
+const { hookRule, actionOf, keyOf, TALKS } = require('./droits');
 
 const NO = 'La personne a dit non. Ne contourne pas : propose autre chose, ou demande-lui ce qu’elle veut.';
 const MAX_TEXT = 200000;
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}\n…` : s);
+const permission = (decision) => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } });
 const bare = (s) => String(s || '').replace(/[^\p{L}\p{N}]+/gu, '');
 
 class Direct {
   // hold(id, on): its terminal counts as waiting for the person. asked(id): a new question.
   // reason(id, request): why Brique's guard wants a yes for this command, or null.
   // rules(id, mode, body): what Brique answers before an action or a request (agent-hook.js). works(id, on): it started, or ended.
-  constructor({ hold = () => {}, asked = () => {}, reason = () => null, rules = () => null, works = () => {} } = {}) {
-    Object.assign(this, { hold, asked, reason, rules, works });
+  // droits(id): Demander, Plan, Auto or Bypass (droits.js).
+  constructor({ hold = () => {}, asked = () => {}, reason = () => null, rules = () => null, works = () => {}, droits = () => 'auto' } = {}) {
+    Object.assign(this, { hold, asked, reason, rules, works, droits });
+    this.kept = new Map(); // terminal id -> what the person said not to ask again, with « Demander »
     this.texts = new Map(); // terminal id -> { message, text, final, at }
     this.waiting = new Map(); // terminal id -> its questions, oldest first
     this.next = 1;
@@ -24,10 +28,13 @@ class Direct {
     if (body.hook_event_name === 'MessageDisplay') {
       if (!body.agent_id) this.wrote(id, body);
       done(null);
-    } else if (body.hook_event_name === 'PermissionRequest') return this.ask(id, this.fromClaude(id, body), done);
-    else if (body.hook_event_name === 'PostToolUse') done(afterCommand(body));
-    else if (body.hook_event_name === 'PreToolUse') done(this.rules(id, 'agent', body));
-    else if (body.hook_event_name === 'UserPromptSubmit') { done(this.rules(id, 'prompt', body)); this.works(id, true); } else if (body.hook_event_name === 'Stop') { done(null); this.works(id, false); }
+    } else if (body.hook_event_name === 'PermissionRequest') {
+      if (this.droits(id) === 'bypass' && !TALKS.test(body.tool_name)) done(permission({ behavior: 'allow' }));
+      else return this.ask(id, this.fromClaude(id, body), done);
+    } else if (body.hook_event_name === 'PostToolUse') done(afterCommand(body));
+    else if (body.hook_event_name === 'PreToolUse') done(hookRule(this.droits(id), body, this.rules(id, 'agent', body), this.kept.get(id)));
+    else if (body.hook_event_name === 'UserPromptSubmit') { done(hookRule(this.droits(id), body, this.rules(id, 'prompt', body))); this.works(id, true); } else if (body.hook_event_name === 'Stop') { done(null); this.works(id, false); }
+    else if (body.garde && this.droits(id) === 'bypass') done({ oui: true });
     else if (body.garde) return this.ask(id, guarded(body), done);
     else done(null);
     return () => {};
@@ -82,13 +89,16 @@ class Direct {
     if (!q) for (const x of gone) x.done(null);
   }
 
+  keep(id, key) { this.kept.set(id, (this.kept.get(id) || new Set()).add(key)); }
+
   forget(id) {
     while (this.waiting.has(id)) this.drop(id);
     this.texts.delete(id);
+    this.kept.delete(id);
   }
 
   fromClaude(id, { tool_name: tool, tool_input: input = {}, permission_suggestions: rules }) {
-    const say = (decision) => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } });
+    const say = permission;
     const no = (text) => say({ behavior: 'deny', message: text ? `La personne a répondu : ${text}` : NO });
     if (tool === 'AskUserQuestion' && Array.isArray(input.questions)) {
       return {
@@ -105,11 +115,12 @@ class Direct {
     }
     const why = this.reason(id, { tool_name: tool, tool_input: input });
     // Brique's own guard asks each time, whatever was said before.
-    const always = !why && Array.isArray(rules) && rules.length;
+    const mine = !why && this.droits(id) === 'demander' ? keyOf(actionOf({ tool_name: tool, tool_input: input })) : null;
+    const always = mine || (!why && Array.isArray(rules) && rules.length);
     return {
       ...described(tool, input), why, options: [['oui', 'Oui'], always && ['toujours', 'Oui, et ne plus demander'], ['non', 'Non']].filter(Boolean),
       reply: ({ option, text }) => (option === 'oui' ? say({ behavior: 'allow' })
-        : option === 'toujours' && always ? say({ behavior: 'allow', updatedPermissions: rules.map((r) => ({ ...r, destination: 'session' })) }) : no(text)),
+        : option === 'toujours' && mine ? (this.keep(id, mine), say({ behavior: 'allow' })) : option === 'toujours' && always ? say({ behavior: 'allow', updatedPermissions: rules.map((r) => ({ ...r, destination: 'session' })) }) : no(text)),
     };
   }
 }

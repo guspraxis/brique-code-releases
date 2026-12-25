@@ -16,6 +16,7 @@ const log = require('../log');
 const { placeOf } = require('../espaces');
 const { relayBrief, carriesOn, usage } = require('../limites');
 const { CHANGEABLE, isMode, helperMode, chosenMode } = require('../modes');
+const { isDroits, chosenDroits, PLAN_ASKED } = require('../droits');
 
 // The kind of agent a helper gets when the one asked for is not installed, in this order.
 const PREFERRED = ['claude', 'codex', 'gemini', 'opencode'];
@@ -64,7 +65,8 @@ async function typeRequest(ctx, id, text, { quiet = false, stillOk = null } = {}
 // Claude reads it from Brique's hooks; the other AIs at the end of the request (../equipe.js suite).
 function teamNews(ctx, meta, text) {
   if (meta?.kind !== 'agent' || meta.agentId === 'claude' || !meta.projectId) return '';
-  try { return ctx.equipe?.suite(meta.projectId, tagOf(meta), text) || ''; } catch { return ''; }
+  const plan = meta.droits === 'plan' ? ` (Brique : ${PLAN_ASKED}.)` : '';
+  try { return `${plan}${ctx.equipe?.suite(meta.projectId, tagOf(meta), text) || ''}`; } catch { return plan; }
 }
 
 // true once the line and its Enter are really typed (terminals.js typeLine), false when the agent is gone or stopped
@@ -149,7 +151,7 @@ function ownCopy(ctx, project, opts, wanted, list) {
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 
-function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, conversation = null, prete = false, seul = false, cols, rows }) {
+function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, mode: wantedMode = null, droits: wantedDroits = null, conversation = null, prete = false, seul = false, cols, rows }) {
   // « Supprimer ce projet » is stopping its agents (ipc/delete-game.js): a new one would hold the folder.
   if (ctx.removing?.has(String(projectId))) throw new Error('Ce projet est en train d’être supprimé.');
   const project = projects.get(projectId);
@@ -174,7 +176,11 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   const role = hasChief ? 'helper' : wantedRole ? (wantedRole === 'main' ? 'main' : 'helper') : team ? 'helper' : 'main';
   const start = records.startSession(project, { ...record, role }, { resume: Boolean(resume), all: list });
   const mode = [wantedMode, known?.mode].find(isMode) || chosenMode(prefs);
+  // Nobody reads the plan of a helper or of a task: they do the work.
+  const asked = [wantedDroits, known?.droits].find(isDroits) || chosenDroits(prefs);
+  const droits = asked === 'plan' && (team || seul) ? 'auto' : asked;
   const command = agents.launchCommand(agentId, project, {
+    droits: projects.untrustedImport(project) ? 'demander' : droits,
     resume: start.resume, sessionId: start.sessionId, mode, modeChanged: Boolean(known?.mode && known.mode !== mode), fresh: claudeSettings(ctx).fresh, espace, partout: prefs.get('partout') === true,
   });
   if (!command) throw new Error(`${agents.byId(agentId)?.name || 'Cet agent'} n’est pas installé. Va dans « Comptes IA ».`);
@@ -191,7 +197,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
     command.env = { ...(command.env || {}), ...keysFor(ctx, 'claude') };
     writeBudget(ctx);
   }
-  const meta = { kind: 'agent', projectId, agentId, role, mode, slot: record.slot, ...agentLabel(ctx.terminals, projectId, agentId, known?.number) };
+  const meta = { kind: 'agent', projectId, agentId, role, mode, droits, slot: record.slot, ...agentLabel(ctx.terminals, projectId, agentId, known?.number) };
   meta.tag = tagOf(meta);
   // « Relancer »: the same agent goes on counting its tokens.
   if (ctx.taskLog?.tokens?.has(record.slot)) meta.tokens = ctx.taskLog.tokens.get(record.slot);
@@ -225,7 +231,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
     // While « Reprendre » starts its agents, a helper the chief asks for meanwhile never drops the ones still to start.
     ...saved.filter((r) => r.slot !== record.slot && (slot || here.has(r.slot) || r.pausedAt || ctx.isResuming?.(projectId))),
     {
-      ...(known || {}), slot: record.slot, agentId, role, mode, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace,
+      ...(known || {}), slot: record.slot, agentId, role, mode, droits: meta.droits, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace,
       sessionId: ctx.terminals.conversation?.(started.id) || start.sessionId || (agentId === 'codex' && start.resume ? record.sessionId : undefined) || undefined,
       startedAt, endedAt: undefined, closedAt: undefined, clearedAt: undefined, legacy: undefined, pausedAt: undefined,
     },
@@ -548,6 +554,31 @@ function register(ctx) {
     }
     return chosenMode(ctx.prefs);
   });
+  // What the AIs may do alone (../droits.js): the next ones, then one that runs, at once and without stopping it.
+  handle('droits:next', (droits = null) => {
+    if (droits !== null) {
+      if (!isDroits(droits)) throw new Error('Mode inconnu.');
+      ctx.prefs.set('droits', droits);
+      for (const id of ctx.pretes.keys()) setDroits(id, droits);
+    }
+    return chosenDroits(ctx.prefs);
+  });
+  handle('droits:change', (id, droits) => {
+    if (!isDroits(droits)) throw new Error('Mode inconnu.');
+    const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
+    if (meta?.kind !== 'agent') throw new Error('Agent introuvable.');
+    if (meta.agentId === 'gemini') throw new Error('Gemini garde son mode jusqu’à la fin : choisis-le avant une nouvelle conversation.');
+    setDroits(id, droits);
+    records.patch(projects, meta.projectId, meta.slot, { droits });
+    return droits;
+  });
+  function setDroits(id, droits) {
+    const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
+    if (!meta) return;
+    meta.droits = droits;
+    send('term:meta', { id, meta });
+  }
+
   // The mode of an agent that runs: its program starts again in the same conversation.
   handle('modes:change', async (id, mode, { cols, rows } = {}) => {
     if (!isMode(mode)) throw new Error('Mode inconnu.');
@@ -567,7 +598,7 @@ function register(ctx) {
     await ctx.terminals.kill(id);
     let started;
     try {
-      started = await startAgent(ctx, { projectId: meta.projectId, role: meta.role || null, team: meta.teamName || null, mode: meta.mode || null, ...opts });
+      started = await startAgent(ctx, { projectId: meta.projectId, role: meta.role || null, team: meta.teamName || null, mode: meta.mode || null, droits: meta.droits || null, ...opts });
     } catch (err) {
       ctx.delivery.drop(id);
       send('term:closed', { id });
@@ -695,7 +726,7 @@ function register(ctx) {
     if (plan.error) throw new Error(plan.error);
     if (!plan.reuse && shortOfMemory(ctx)) await roomForAgent(ctx, projectId);
     if (pausedAt.has(projectId)) return; // paused while it waited for memory
-    const helper = plan.reuse || await startAgent(ctx, { projectId, agentId: plan.start, team: request.nom, mode: helperMode(chief?.meta.mode) });
+    const helper = plan.reuse || await startAgent(ctx, { projectId, agentId: plan.start, team: request.nom, mode: helperMode(chief?.meta.mode), droits: chief?.meta.droits });
     if (plan.missing) {
       const why = waits(plan.missing) ? 'ne démarre pas dans ce projet partagé tant que la personne ne l’a pas regardé'
         : !isInstalled(plan.missing) ? 'n’est pas installé'

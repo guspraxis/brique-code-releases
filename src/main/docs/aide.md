@@ -6,12 +6,13 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 - **Bien démarrer** : au premier lancement, 4 étapes : ton PC, ton IA, la dictée, prêt. On le revoit avec « Vérifier
   mon installation » sur l'accueil.
-- **Accueil** : décris ton projet, donne un nom, « Créer le projet ». Chaque projet a son dossier.
-- **Ouvrir un dossier** (accueil) : pour un projet que tu as déjà. Il reste à sa place, et Brique ne change aucun de tes
+- **Accueil** : écris ta demande et envoie. Au-dessus, choisis où l'IA travaille : « Nouveau dossier » (créé à ton premier
+  message, pas avant), « Dossier du PC » ou « Dépôt GitHub ». L'IA sait toujours où elle est.
+- **Dossier du PC** : pour un projet que tu as déjà. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
-  commande des tests. « Retirer de Brique » l'enlève de la liste sans rien supprimer.
+  commande des tests. « Retirer de Brique » l'enlève de la liste ; coche la case pour mettre aussi le dossier à la Corbeille.
 - **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » (Ctrl+N) : écris
-  ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Skills », « Outils », « Comptes IA » et « Aide ».
+  ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime. En bas, « Skills », « Outils », « Comptes IA » et « Aide ».
 - **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
   l'app, « GitHub » envoie son code.
 - **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
@@ -73,9 +74,14 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Éco, Normal, À fond** : le petit menu sous ta demande choisit la force de l'IA. Éco : économe, pour
   les petites demandes. Normal : le réglage conseillé. À fond : pour un problème difficile, bien plus cher. Il se
   change quand l'IA a fini (Gemini : seulement avant de lancer).
-- **Ce qu'elle a le droit de faire** : dans le dossier du projet, Claude et Codex modifient, installent et lancent sans
-  demander. Ils demandent pour sortir du dossier, supprimer beaucoup ou publier. La première fois, Codex te demande d'accepter
-  ce garde-fou : dis oui, sinon il ne s'arrête plus avant une commande dangereuse.
+- **Ce qu'elle fait sans te demander** : le menu à côté, le même pour toutes les IA. « Demander » : un oui avant chaque
+  changement. « Plan » : elle propose un plan sans rien changer, puis « Faire ce plan ». « Auto » (conseillé) : elle
+  travaille seule et ne demande que pour le risqué (sortir du dossier, supprimer beaucoup, publier). « Bypass » : elle ne
+  demande plus rien. Il se change même pendant qu'elle travaille (Gemini : seulement avant de lancer).
+  La première fois, Codex te demande d'accepter son garde-fou : dis oui.
+- **Valider un visuel** : pour un nouvel écran ou un nouveau style, l'IA te montre d'abord une maquette. Clique dedans, regarde-la
+  en taille ordinateur ou téléphone : rien ne change dans ton projet. « Valider » : elle l'applique. « Refaire » : dis ce que
+  tu veux, avec des images collées si tu veux. Fermée sans répondre, elle t'attend au-dessus de la barre du bas.
 - **La main partout** (« … ») : tu ouvres à Claude et Codex tes autres dossiers (Bureau, Documents, Téléchargements…) et
   l'installation de programmes, sans question. Ils demandent encore pour supprimer hors du projet, publier ou changer le PC
   (Codex, si tu as accepté son garde-fou). Pas pour un projet reçu de quelqu'un, ni pour un autre disque. À
@@ -128,7 +134,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Marquer comme publiée** : à cliquer quand tu mets une version en ligne. Tu pourras la corriger plus tard sans tes
   nouveautés, puis « Terminer le correctif » les remet.
 - **Copies du jour** : un .zip par jour (7 derniers jours, puis une par semaine pendant 2 semaines).
-- **Supprimer un projet** : bouton « … » de sa carte sur l'accueil. Il part dans la Corbeille de Windows.
+- **Supprimer un projet ou une conversation** : bouton « … » du projet, poubelle de la conversation (à gauche). Tout part dans
+  la Corbeille de Windows.
 
 ## Coûts et tokens
 
@@ -149,12 +156,12 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Dictée** : F8 pour parler au lieu d'écrire. Avec Whisper (Comptes IA), tout reste sur le PC.
 - **Fichiers joints** : colle ou dépose une image ou un document dans la barre du bas.
 - **GitHub** (Comptes IA, ou Historique) : « Se connecter à GitHub » copie un code et ouvre la page de GitHub : colle-le et
-  accepte. Rien à installer. « Ouvrir depuis GitHub », sur l'accueil, copie un de tes dépôts sur ce PC.
-  Une fois connecté, tes IA peuvent lire tous tes dépôts, et y écrire avec ton accord : fichiers, nouveaux dépôts, tickets,
-  demandes de fusion. « Laisser les IA écrire sans me demander » (Comptes IA) enlève cette question, sauf pour supprimer,
-  donner un accès ou écrire là où tout le monde peut lire. Supprimer un dépôt et changer tes clés se fait seulement sur github.com.
-  « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. Tu peux
-  aussi le demander à une IA : un seul oui par projet, puis elle envoie toute seule, et Brique montre le lien ou l'erreur. « Rendre public » laisse tout le monde lire ton
+  accepte. Rien à installer. « Dépôt GitHub », sur l'accueil, copie un de tes dépôts sur ce PC : l'IA sait qu'elle travaille
+  sur GitHub et envoie chaque travail fini. Cette case (« Travailler sur GitHub ») se change dans l'onglet GitHub du projet.
+  La première fois qu'une IA veut écrire sur GitHub, elle te demande. Un seul oui, valable tout le temps et pour toutes tes
+  IA (une fois par dépôt public). Brique te demande encore pour rendre public, donner un accès, supprimer ou effacer un
+  historique. Tu peux tout retirer dans Comptes IA. Supprimer un dépôt et changer tes clés se fait seulement sur github.com.
+  « Envoyer sur GitHub » crée un dépôt privé la première fois, puis envoie ce qui a changé. « Rendre public » laisse tout le monde lire ton
   code. Un fichier qui ressemble à une clé reste sur le PC.
 - **Mettre en ligne** (Aperçu) : ton site a une adresse que tout le monde peut ouvrir, gratuitement, avec GitHub Pages.
   Brique construit le site s'il le faut et n'envoie que lui, dans un dépôt public à part. « Mettre à jour » le renvoie, la

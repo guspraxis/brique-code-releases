@@ -1,8 +1,9 @@
 // « presenter » (MCP Brique): an agent shows the person what it made or found and waits for the answer, like a
-// designer would: « Est-ce que ce coffre te va ? » with its pictures, then Accepter, or Refaire with what to change;
+// designer would: « Est-ce que cette page te va ? » with a mock-up to click in (maquettes.js) or pictures, then Valider,
+// or Refaire with what to change;
 // or « Lequel tu préfères ? » with candidates, then Choisir (or « Aucun ne va » with what the person wants).
-// One request per file, <game>/.brique/demandes/<id>.json; its pictures next to it (<id>-<n>.png|jpg). The Créations
-// tab lists them (« À valider ») and answers them; the agent's call waits for the answer (or comes back later with
+// One request per file, <game>/.brique/demandes/<id>.json; its pictures and pages next to it (<id>-<n>.png|jpg|html).
+// A window shows it (renderer asks-ui.js); the agent's call waits for the answer (or comes back later with
 // "suite": <id>). Nothing is published here: the agent acts on the answer.
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +13,8 @@ const { mkdirInGame } = require('./paths');
 
 // PNG and JPEG only: the window's previews (nativeImage) cannot show WebP or GIF (blank boxes).
 const IMAGE = /\.(png|jpe?g)$/i;
+const PAGE = /\.html?$/i;
+const MAX_PAGE = 3 * 1024 * 1024;
 const MAX_ITEMS = 8;
 const MAX_ASKS = 60; // kept per game (the oldest answered ones go)
 
@@ -34,8 +37,8 @@ class Asks extends EventEmitter {
     if (!ask || typeof ask !== 'object' || !Array.isArray(ask.items) || typeof ask.question !== 'string') return null;
     const root = path.resolve(project.dir);
     ask.items = ask.items.filter((it) => it && typeof it === 'object').map((it) => {
-      const full = typeof it.image === 'string' ? path.resolve(root, it.image) : null;
-      return { ...it, image: full && full.startsWith(root + path.sep) && IMAGE.test(full) ? it.image : null };
+      const inside = (rel, kind) => (typeof rel === 'string' && path.resolve(root, rel).startsWith(root + path.sep) && kind.test(rel) ? rel : null);
+      return { ...it, image: inside(it.image, IMAGE), page: inside(it.page, PAGE) };
     });
     return ask;
   }
@@ -45,7 +48,7 @@ class Asks extends EventEmitter {
     fs.writeFileSync(path.join(this.folder(project), `${ask.id}.json`), JSON.stringify(ask, null, 2));
   }
 
-  // A new request. elements: [{ titre, fichier (in the game folder), image ({ data, mimeType }), detail }]. Throws a message for the agent on a mistake.
+  // A new request. elements: [{ titre, fichier (in the game folder), html (a whole page), image ({ data, mimeType }), detail }]. Throws a message for the agent on a mistake.
   // agentTag: the agent's terminal tag (« claude-2 »): an answer given after its call stopped waiting is sent to it.
   create(project, { question, elements = [], choisir = false, agent = null, agentTag = null, from = null }) {
     const q = String(question || '').trim();
@@ -65,7 +68,13 @@ class Asks extends EventEmitter {
     let items;
     try {
     items = list.map((e, i) => {
-      const item = { titre: String(e.titre || `Proposition ${i + 1}`).slice(0, 80), detail: e.detail ? String(e.detail).slice(0, 300) : null, image: null };
+      const item = { titre: String(e.titre || `Proposition ${i + 1}`).slice(0, 80), detail: e.detail ? String(e.detail).slice(0, 300) : null, image: null, page: null };
+      const page = (text) => {
+        if (Buffer.byteLength(text) > MAX_PAGE) throw new Error('Maquette trop lourde (3 Mo au plus) : réduis ses images.');
+        // Else opened as text, or in the wrong letters.
+        item.page = keep('html', i, /<!doctype|<html/i.test(text) ? text : `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${text}`);
+      };
+      if (e.html) page(String(e.html));
       if (e.fichier) {
         const rel = String(e.fichier).replace(/\\/g, '/').replace(/^\.\//, '');
         // from: the agent's own copy of the project (espaces.js); its picture is kept with the request.
@@ -74,8 +83,14 @@ class Asks extends EventEmitter {
           item.image = keep(path.extname(own).slice(1).toLowerCase(), i, fs.readFileSync(own));
           return item;
         }
+        if (PAGE.test(rel)) {
+          const at = [from, root].filter(Boolean).map((d) => [path.resolve(d), path.resolve(d, rel)]).find(([d, f]) => f.startsWith(d + path.sep) && fs.existsSync(f))?.[1];
+          if (!at) throw new Error(`Page introuvable dans le dossier du projet : ${rel}.`);
+          page(fs.readFileSync(at, 'utf8'));
+          return item;
+        }
         const full = path.resolve(root, rel);
-        if (!full.startsWith(root + path.sep) || !IMAGE.test(rel) || !fs.existsSync(full)) throw new Error(`Image introuvable dans le dossier du projet : ${rel} (png ou jpg).`);
+        if (!full.startsWith(root + path.sep) || !IMAGE.test(rel) || !fs.existsSync(full)) throw new Error(`Image introuvable dans le dossier du projet : ${rel} (png, jpg ou html).`);
         item.image = path.relative(root, full).replace(/\\/g, '/');
       } else if (e.image?.data) {
         const ext = /jpe?g/.test(e.image.mimeType || '') ? 'jpg' : 'png';
@@ -113,7 +128,7 @@ class Asks extends EventEmitter {
     const ask = this.read(project, id);
     if (!ask) throw new Error('Cette demande n’existe plus.');
     if (ask.state === 'repondu') throw new Error('Tu as déjà répondu à cette demande.');
-    const note = String(remarque || '').trim().slice(0, 1000);
+    const note = String(remarque || '').trim().slice(0, 4000);
     let reponse;
     if (ask.kind === 'choisir') {
       const n = choix === null || choix === undefined ? null : Number(choix);
@@ -121,7 +136,7 @@ class Asks extends EventEmitter {
       if (n === null && !note) throw new Error('Dis ce que tu veux à la place, pour que l’agent cherche autre chose.');
       reponse = { choix: n, remarque: note || null };
     } else {
-      if (typeof accepte !== 'boolean') throw new Error('Accepter ou Refaire ?');
+      if (typeof accepte !== 'boolean') throw new Error('Valider ou Refaire ?');
       reponse = { accepte, remarque: note || null };
     }
     const done = { ...ask, state: 'repondu', reponse, answeredAt: this.now() };
@@ -174,6 +189,8 @@ function safePicture(picture, file) {
   try { return fs.existsSync(file) ? picture(file) : null; } catch { return null; }
 }
 
+const pages = (ask) => { const all = ask.items.map((it) => it.page).filter(Boolean); return all.length ? ` (${all.join(', ')})` : ''; };
+
 // The answer as the agent reads it.
 function answerText(ask) {
   const r = ask.reponse || {};
@@ -181,10 +198,10 @@ function answerText(ask) {
   if (ask.kind === 'choisir') {
     if (r.choix === null || r.choix === undefined) return `Aucune proposition ne va pour « ${ask.question} ».${note || ' (sans précision : propose autre chose)'}`;
     const it = ask.items[r.choix];
-    return `La personne a CHOISI le n° ${r.choix + 1} : ${it.titre}${it.image ? ` [${it.image}]` : ''}.${note} Continue avec celui-là.`;
+    return `La personne a CHOISI le n° ${r.choix + 1} : ${it.titre}${it.page || it.image ? ` [${it.page || it.image}]` : ''}.${note} Continue avec celui-là.`;
   }
-  if (r.accepte) return `La personne a ACCEPTÉ : « ${ask.question} ».${note} Continue (branche-le dans le projet si ce n’est pas fait).`;
-  return r.remarque ? `La personne veut que tu REFASSES. Elle dit : « ${r.remarque} ». Corrige, puis présente-le à nouveau.` : 'La personne a refusé, sans remarque : demande-lui ce qui ne va pas, ou propose autre chose.';
+  if (r.accepte) return `La personne a VALIDÉ : « ${ask.question} ».${note} Applique-le maintenant dans le projet${pages(ask)}, tel qu’elle l’a vu.`;
+  return r.remarque ? `La personne veut que tu REFASSES. Elle dit : « ${r.remarque} ». Corrige la proposition${pages(ask)}, puis présente-la à nouveau, sans rien changer dans le projet.` : 'La personne a refusé, sans remarque : demande-lui ce qui ne va pas, ou propose autre chose.';
 }
 
 module.exports = { Asks, answerText, MAX_ITEMS };

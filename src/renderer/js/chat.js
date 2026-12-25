@@ -178,7 +178,7 @@ function summary(items, me) {
   return said.join(' · ') || (acts ? count(acts, 'action') : '');
 }
 
-export function chatView({ onTerminal, onFix, onAgain }) {
+export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
   const list = h('div', { class: 'chat-list' });
   const live = h('div', { class: 'chat-live' });
   const writing = h('div', { class: 'chat-writing', hidden: true });
@@ -414,7 +414,7 @@ export function chatView({ onTerminal, onFix, onAgain }) {
     const now = [...items].reverse().find((x) => x.k === 'action' && x.ok === null);
     const lastMe = [...items].reverse().find((x) => x.k === 'toi');
     const since = Math.max(lastMe?.at || 0, waiting[0]?.at || 0);
-    const key = JSON.stringify([s.status, asks, t.question, queued, waiting, now?.i, s.meta.limite?.until]);
+    const key = JSON.stringify([s.status, asks, t.question, queued, waiting, now?.i, s.meta.limite?.until, s.meta.droits]);
     if (key === liveKey && !force) { const c = live.querySelector('.chat-clock'); if (c && since) c.textContent = clock(Date.now() - since); return; }
     const wasBusy = liveKey && /^\["(busy|starting)"/.test(liveKey);
     liveKey = key;
@@ -427,6 +427,10 @@ export function chatView({ onTerminal, onFix, onAgain }) {
       const said = s.status === 'starting' ? `${info.name} démarre…` : now ? `${does} ${now.what || ''}` : 'Réfléchit…';
       live.append(h('div', { class: 'chat-now' }, h('span', { class: 'spinner' }), h('span', { class: 'chat-doing' }, said), since && s.status === 'busy' ? h('span', { class: 'faint chat-clock' }, clock(Date.now() - since)) : null, h('span', { class: 'spacer' }),
         s.status === 'busy' ? h('button', { class: 'btn subtle small chat-stop', title: 'Arrête ce qu’il fait (Échap dans son terminal)', onclick: () => window.brique.term.write(id, '\x1b') }, icon('stop'), 'Arrêter') : h('button', { class: 'btn subtle small', onclick: onTerminal }, 'Voir son terminal')));
+    }
+    // « Plan »: read, then done with one click.
+    else if (s.meta.droits === 'plan' && s.status === 'ready' && !waiting.length && items.at(-1)?.k === 'texte') {
+      live.append(h('div', { class: 'chat-ask plan-ready' }, h('b', {}, 'Le plan te va ?'), h('div', { class: 'row' }, h('button', { class: 'btn primary small plan-go', onclick: (e) => { e.currentTarget.disabled = true; onPlan(); } }, icon('check'), 'Faire ce plan'), h('span', { class: 'faint' }, 'Sinon, écris ce qu’il faut changer. L’IA passe en Auto pour le faire.'))));
     }
     if (wasBusy && !working()) { draw(); loadVersions(); }
     if (stick) toEnd();

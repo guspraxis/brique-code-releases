@@ -1,38 +1,57 @@
-// Home: describe a game to create it, or reopen an existing one.
+// Home: a new conversation, in a new folder, a folder of the PC or a GitHub repository; and the projects.
 import { h, icon, toast, timeAgo, clear, moreMenu } from './ui.js';
+import { state, subscribe } from './store.js';
+import { askAgent, preferredAgent } from './agents.js';
+import { ACCEPT, mention, saveFiles } from './attach.js';
+import { droitsMenu } from './modes.js';
+import { keepDraft } from './swarm.js';
+import { lieuPicker, lieuIcon, lieuText } from './lieu-ui.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { gameMenu } from './delete-game.js';
 import { trustButton } from './shared-game.js';
-import { openFromGitHub } from './git-ui.js';
 
 export function renderHome(root, { openProject }) {
-  const describe = h('textarea', {
-    placeholder: 'Décris ce que tu veux faire. Exemple : un site pour réserver des cours de guitare, avec un calendrier.',
-    rows: 3,
-  });
-  const name = h('input', { class: 'input', placeholder: 'Nom du projet', maxlength: 60 });
-  const createBtn = h('button', { class: 'btn primary', onclick: create }, 'Créer le projet');
-  describe.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) create();
-  });
+  const input = h('textarea', { placeholder: 'Pose une question ou décris ce que tu veux faire', rows: 3 });
+  const send = h('button', { class: 'btn primary send-btn home-send', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: start }, icon('up'));
+  const who = h('select', { title: 'L’IA qui reçoit la demande' });
+  const drawWho = () => {
+    const had = who.value || preferredAgent();
+    who.replaceChildren(...state.catalog.filter((a) => a.installed).map((a) => h('option', { value: a.id }, a.name)));
+    who.style.display = who.options.length ? '' : 'none';
+    if (had) who.value = had;
+  };
+  drawWho();
+  const droits = droitsMenu({ onPick: (value) => window.brique.agents.nextDroits(value).then(droits.show, (err) => toast(err.message, 'error')) });
+  window.brique.agents.nextDroits().then(droits.show, () => {});
+  const lieu = lieuPicker({ onPick: () => { input.focus(); loadProjects(list, openProject); } });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } });
 
-  async function create() {
-    // One game per click: Ctrl+Entrée held down, or « Créer » clicked again while the game opens, never makes two.
-    if (createBtn.disabled) return;
-    createBtn.disabled = true;
-    // A dictation still writing the description: its end lands first.
-    await settleDictation(describe);
-    const description = describe.value.trim();
-    const title = name.value.trim() || guessName(description);
-    if (!title) { createBtn.disabled = false; toast('Donne un nom ou décris ton projet.', 'error'); name.focus(); return; }
+  // Pictures pasted before the folder exists: kept here, saved in it at the first message.
+  let files = [];
+  const chips = h('div', { class: 'attach-chips', style: { display: 'none' } });
+  const drawChips = () => {
+    chips.style.display = files.length ? '' : 'none';
+    chips.replaceChildren(...files.map((f, i) => h('span', { class: 'attach-chip' }, icon('clip'), h('span', {}, f.name || 'image'), h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { files.splice(i, 1); drawChips(); } }, icon('x')))));
+  };
+  const add = (list) => { files = [...files, ...list].slice(-10); drawChips(); input.focus(); };
+  const picker = h('input', { type: 'file', multiple: true, accept: ACCEPT, style: { display: 'none' }, onchange: () => { add(picker.files); picker.value = ''; } });
+  input.addEventListener('paste', (e) => { if (e.clipboardData?.files.length) { e.preventDefault(); add(e.clipboardData.files); } });
+
+  // Nothing is made on the PC before this.
+  async function start() {
+    if (send.disabled) return;
+    send.disabled = true;
     try {
-      const project = await window.brique.projects.create({ name: title, description });
-      await openProject(project, { firstPrompt: description || null });
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      createBtn.disabled = false;
-    }
+      // A dictation still writing: its end lands first.
+      await settleDictation(input);
+      const text = input.value.trim();
+      if (!text && !files.length) { input.focus(); return; }
+      const project = lieu.get() || await window.brique.projects.create({ name: guessName(text), description: '' });
+      await openProject(project, { ready: false });
+      if (state.project?.id !== project.id) return;
+      const sent = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais.', mention(files.length ? await saveFiles(files) : [])].filter(Boolean).join(' ');
+      if (!(await askAgent(sent, { agentId: who.value || null, fresh: true }))) keepDraft(project.id, text);
+    } catch (err) { toast(err.message, 'error'); } finally { send.disabled = false; }
   }
 
   const list = h('div', { class: 'projects' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
@@ -42,26 +61,24 @@ export function renderHome(root, { openProject }) {
     window.brique.web ? null : ['Exporter tous mes projets', 'send', 'Pour changer d’ordinateur : un fichier par projet, à ouvrir sur l’autre PC avec « Ouvrir un projet partagé »', 'export-all', (e) => exportAll(e.currentTarget)],
     ['Vérifier mon installation', 'check', 'Ton PC, tes IA, la dictée', '', () => window.__brique.update({ view: 'setup' })],
   ]);
-  const pc = !window.brique.web;
   const page = h('div', { class: 'page' }, h('div', { class: 'wrap home' },
     h('section', { class: 'hero' },
-      h('h1', {}, 'Nouveau projet'),
-      h('div', { class: 'composer' },
-        describe,
-        h('div', { class: 'composer-bottom' }, name, h('span', { class: 'spacer' }), micButton(describe), createBtn))),
-    h('div', { class: 'section-title' },
-      h('h2', {}, 'Mes projets'),
-      h('div', { class: 'row' },
-        pc ? h('button', { class: 'btn small open-folder', onclick: (e) => openFolder(openProject, e.currentTarget), title: 'Un projet que tu as déjà sur ce PC : il reste à sa place et tes fichiers ne changent pas' }, icon('folder'), 'Ouvrir un dossier') : null,
-        pc ? h('button', { class: 'btn small open-github', onclick: () => openFromGitHub(openProject, () => window.__brique.update({ view: 'accounts' })).catch((err) => toast(err.message, 'error')) }, icon('branch'), 'Ouvrir depuis GitHub') : null,
-        more.el)),
+      h('h1', {}, 'Que veux-tu faire ?'),
+      window.brique.web ? null : lieu.el,
+      h('div', { class: 'composer' }, input, chips,
+        h('div', { class: 'send-tools' },
+          h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), who, droits.el,
+          h('span', { class: 'spacer' }), micButton(input), send), picker)),
+    h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), more.el),
     list));
 
   clear(root).append(page);
   loadProjects(list, openProject);
-  setTimeout(() => describe.focus(), 50);
-  // A game deleted (« … » › Supprimer ce projet, here or in another window): its card goes.
-  return window.brique.deleteGame.onRemoved(() => loadProjects(list, openProject));
+  setTimeout(() => input.focus(), 50);
+  const offCatalog = subscribe((_s, changes) => { if ('catalog' in changes) drawWho(); });
+  // A project deleted, here or in another window: its card goes.
+  const offRemoved = window.brique.deleteGame.onRemoved(() => loadProjects(list, openProject));
+  return () => { offCatalog(); offRemoved?.(); };
 }
 
 // A .zip made by « Partager ce projet » on another PC becomes a new game here. Its memory was written by someone else:
@@ -74,15 +91,6 @@ async function exportAll(button) {
     const r = await window.brique.projects.exportAll();
     if (r) toast(`${r.done} projet${r.done > 1 ? 'x' : ''} exporté${r.done > 1 ? 's' : ''}${r.failed.length ? ` ; pas exporté : ${r.failed.join(', ')}` : ''}. Sur l’autre PC : « Ouvrir un projet partagé », un fichier par projet.`, r.failed.length ? 'error' : 'ok', 10000);
   } catch (err) { toast(err.message, 'error'); } finally { button.disabled = false; }
-}
-
-async function openFolder(openProject, button) {
-  if (button.disabled) return;
-  button.disabled = true;
-  try {
-    const project = await window.brique.projects.openFolder();
-    if (project) await openProject(project);
-  } catch (err) { toast(err.message, 'error', 8000); } finally { button.disabled = false; }
 }
 
 async function importShared(openProject, button = null) {
@@ -111,7 +119,7 @@ async function loadProjects(list, openProject) {
   for (const p of projects) {
     list.append(h('div', { class: 'project-card-wrap', 'data-id': p.id },
       h('button', { class: 'project-card', title: p.dir, onclick: () => openProject(p) },
-        icon('folder'), h('b', {}, p.name), h('span', { class: 'project-folder' }, p.dir), h('span', { class: 'project-when' }, timeAgo(p.openedAt || p.createdAt))),
+        icon(lieuIcon(p)), h('b', {}, p.name), h('span', { class: 'project-folder' }, lieuText(p)), h('span', { class: 'project-when' }, timeAgo(p.openedAt || p.createdAt))),
       gameMenu(p)));
   }
 }
@@ -120,5 +128,5 @@ function guessName(description) {
   const SKIP = new Set(['projet', 'site', 'application', 'type', 'qui', 'dans', 'avec', 'pour', 'plus', 'une', 'des', 'les']);
   const words = description.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !SKIP.has(w.toLowerCase())).slice(0, 4);
   const text = words.join(' ');
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+  return text ? (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, 60) : 'Conversation';
 }

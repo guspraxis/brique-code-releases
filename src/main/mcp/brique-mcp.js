@@ -56,15 +56,15 @@ const TOOLS = [
   },
   {
     name: 'presenter',
-    description: 'Pose une question à la personne et attends sa réponse, avec des images si besoin. Elle répond Accepter ou Refaire ; avec "choisir", elle choisit un des éléments. Seulement quand son goût compte. Sans réponse, continue puis rappelle avec "suite".',
+    description: 'Montre une proposition à la personne et attends sa réponse. Pour tout nouvel écran, toute refonte ou tout changement de style : une maquette ici AVANT de toucher au projet. Une fenêtre s’ouvre, elle clique dedans, puis Valider, ou Refaire avec ce qu’elle veut et ses images ; avec "choisir", elle choisit un des éléments. Sans réponse, continue puis rappelle avec "suite".',
     inputSchema: {
       type: 'object',
       properties: {
         question: { type: 'string', description: 'Courte et claire.' },
         elements: {
           type: 'array',
-          description: 'Ce que tu montres (8 au plus). fichier : une image png ou jpg du projet.',
-          items: { type: 'object', properties: { titre: { type: 'string' }, fichier: { type: 'string' }, detail: { type: 'string' } } },
+          description: 'Ce que tu montres (8 au plus). html : une page entière qui contient tout (style, script, images en data:, rien du web), avec de vrais boutons, menus et onglets qui réagissent, et de vrais textes ; elle s’affiche sur ordinateur et sur téléphone. fichier : une page html ou une image png ou jpg du projet.',
+          items: { type: 'object', properties: { titre: { type: 'string' }, html: { type: 'string' }, fichier: { type: 'string' }, detail: { type: 'string' } } },
         },
         choisir: { type: 'boolean', description: 'true : la personne choisit un des éléments (2 au moins).' },
         attendre: { type: 'number', description: 'Secondes à attendre (10 à 160, défaut 150).' },

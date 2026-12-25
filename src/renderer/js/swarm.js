@@ -5,12 +5,14 @@ import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, sc
 import { startFirstAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, preferredAgent, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { copyText, toDecide } from './changes.js';
-import { modeMenu } from './modes.js';
+import { modeMenu, droitsMenu } from './modes.js';
 import { paneMenu, showTokens } from './pane-menu.js';
 import { chatView, readable } from './chat.js';
 import { regardView } from './regard.js';
 import { askCompare, compareLine } from './compare.js';
 import { savedRequests } from './saved-requests.js';
+import { lieuIcon, lieuText } from './lieu-ui.js';
+import { askLine } from './asks-ui.js';
 import { drawOn } from './draw-on.js';
 import { ACCEPT, mention, saveFiles, fromClipboard, acceptDrops } from './attach.js';
 
@@ -26,6 +28,11 @@ const ASKING_TEXT = ['yellow pulse', 'Attend ta réponse'];
 // The request being written for each game, with its attachments (already saved in the game folder): going to another
 // tab and back keeps it.
 const drafts = new Map(); // project id -> { text, attached }
+// A request that did not leave: back in the box.
+export function keepDraft(projectId, text) {
+  drafts.set(projectId, { text, attached: [] });
+  update({ nouvelle: state.nouvelle, tab: state.tab, brouillon: projectId });
+}
 
 const ALL = '__tous';
 const COMPARE = '__comparer';
@@ -39,7 +46,7 @@ export function renderSwarm(root) {
   const sendBtn = h('button', { class: 'btn primary send-btn', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: () => submit() }, icon('up'));
   // Images and documents for the request: pasted (Ctrl+V), dropped, or picked with the paperclip.
   let attached = [];
-  const keepDraft = () => {
+  const saveDraft = () => {
     if (input.value || attached.length) drafts.set(projectId, { text: input.value, attached: [...attached] });
     else drafts.delete(projectId);
   };
@@ -57,28 +64,40 @@ export function renderSwarm(root) {
   const saved = savedRequests({
     text: () => input.value,
     onSend: (text) => submit(text),
-    onEdit: (text) => { input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; keepDraft(); autosize(); input.focus(); },
+    onEdit: (text) => { input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; saveDraft(); autosize(); input.focus(); },
   });
   // The mode, beside the AI it is for: the one whose conversation is open, or the next one when none is.
   const nextMode = modeMenu({ title: 'Éco : rapide et économe. Normal : le réglage conseillé. À fond : pour les problèmes durs, bien plus cher.', onPick: (value) => window.brique.agents.nextMode(value).catch((err) => toast(err.message, 'error')) });
   window.brique.agents.nextMode().then((value) => { nextMode.value = value; }, () => {});
   const modeSlot = h('span', { class: 'mode-slot' }, nextMode);
-  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modeSlot, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
+  // What it may do alone: at once for the conversation being read, else for the next one.
+  let droitsOf = null;
+  const droits = droitsMenu({ onPick: (value) => setDroits(droitsOf, value) });
+  let nextDroits = 'auto';
+  window.brique.agents.nextDroits().then((value) => { nextDroits = value; if (!droitsOf) droits.show(value); }, () => {});
+  async function setDroits(id, value) {
+    try {
+      if (id) await window.brique.agents.changeDroits(id, value); else { nextDroits = await window.brique.agents.nextDroits(value); droits.show(value); }
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modeSlot, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
+    onPlan: async () => { const s = state.sessions.get(droitsOf); if (!s) return; await setDroits(s.id, 'auto'); await askAgent('Fais ce plan.', { sessionId: s.id }); },
     onTerminal: () => setVue('terminal'),
-    onAgain: (text) => { input.value = text; keepDraft(); input.focus(); autosize(); },
+    onAgain: (text) => { input.value = text; saveDraft(); input.focus(); autosize(); },
     onFix: () => { if (!input.value.trim()) input.value = 'À corriger : '; input.focus(); autosize(); },
   });
   const compared = compareLine();
+  const asked = askLine(projectId);
   const chatHead = h('div', { class: 'chat-head', style: { display: 'none' } });
-  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, chips, sendBar));
+  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, asked.el, chips, sendBar));
   acceptDrops(sendBar, add);
   acceptDrops(emptyBox, add);
 
   function add(files) {
     attached = [...attached, ...files].slice(-10);
     drawChips();
-    keepDraft();
+    saveDraft();
     input.focus();
   }
 
@@ -87,11 +106,11 @@ export function renderSwarm(root) {
     chips.replaceChildren(...attached.map((f, i) => h('span', { class: 'attach-chip', title: f.file },
       icon(f.kind === 'image' ? 'image' : 'plan'), h('span', {}, f.name),
       f.kind === 'image' ? h('button', { class: 'icon-btn chip-draw', title: 'Entourer quelque chose dessus', onclick: () => drawChip(f) }, icon('pencil')) : null,
-      h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { attached.splice(i, 1); drawChips(); keepDraft(); } }, icon('x')))));
+      h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { attached.splice(i, 1); drawChips(); saveDraft(); } }, icon('x')))));
   }
   async function drawChip(f) {
     try {
-      drawOn(await window.brique.attach.image(projectId, f.file), { action: 'C’est bon', onDone: (file) => { attached = attached.map((x) => (x === f ? file : x)); drawChips(); keepDraft(); } });
+      drawOn(await window.brique.attach.image(projectId, f.file), { action: 'C’est bon', onDone: (file) => { attached = attached.map((x) => (x === f ? file : x)); drawChips(); saveDraft(); } });
     } catch (err) { toast(err.message, 'error'); }
   }
   const autosize = () => {
@@ -122,7 +141,7 @@ export function renderSwarm(root) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
   });
-  input.addEventListener('input', () => { autosize(); keepDraft(); });
+  input.addEventListener('input', () => { autosize(); saveDraft(); });
   if (draft) requestAnimationFrame(autosize);
 
   // One request per Enter: typing it into the agent takes a moment, a second Enter meanwhile would send it twice.
@@ -153,7 +172,7 @@ export function renderSwarm(root) {
     // The files sent leave the box and the saved draft (one added meanwhile stays): else they would go again with the
     // next request.
     const left = attached.filter((f) => !sent.includes(f));
-    if (left.length !== attached.length) { attached = left; drawChips(); keepDraft(); }
+    if (left.length !== attached.length) { attached = left; drawChips(); saveDraft(); }
   }
 
   const paneEls = new Map();
@@ -323,6 +342,10 @@ export function renderSwarm(root) {
     if (reading) renderHead(talking);
     const mode = reading ? head.mode : n ? null : nextMode;
     if (modeSlot.firstChild !== mode) modeSlot.replaceChildren(...(mode ? [mode] : []));
+    // Terminals side by side: the one in use.
+    const mine = n ? talking || sessions.find((s) => s.id === state.focusedId) || sessions[0] : null;
+    droitsOf = mine && !mine.meta.prete ? mine.id : null;
+    droits.show(droitsOf ? mine.meta.droits : nextDroits);
     swarm.classList.toggle('talking', Boolean(reading));
     swarm.classList.toggle('alone', !n);
     if (reading) chat.show(talking); else chat.hide();
@@ -436,6 +459,7 @@ export function renderSwarm(root) {
 
   render();
   const off = subscribe((_s, changes) => {
+    if (changes.brouillon === projectId && !input.value) { input.value = drafts.get(projectId)?.text || ''; autosize(); }
     // project: its agents' records changed (« Pause », « Supprimer ») — the empty screen shows the paused session.
     if ('sessions' in changes || 'focusedId' in changes || 'catalog' in changes || 'maximizedId' in changes || 'project' in changes || 'copies' in changes || 'vue' in changes || 'nouvelle' in changes) render();
   });
@@ -443,7 +467,7 @@ export function renderSwarm(root) {
   window.addEventListener('resize', onResize);
   const offSizes = onSizesChange(renderSizes);
   return () => {
-    off(); offSizes(); compared.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    off(); offSizes(); compared.dispose(); asked.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
     for (const entry of paneEls.values()) entry.offTrust();
   };
 }
@@ -463,7 +487,7 @@ function renderEmpty(box) {
   }
   clear(box).append(h('div', { class: 'box' },
     h('h2', {}, 'Que veux-tu faire ?'),
-    h('p', { class: 'muted' }, 'Écris ta demande en dessous, ou choisis d’abord ton IA.'),
+    h('p', { class: 'muted swarm-place' }, icon(lieuIcon(state.project)), h('span', {}, lieuText(state.project)), h('button', { class: 'btn subtle small', title: 'Un nouveau dossier, un dossier du PC ou un dépôt GitHub', onclick: () => update({ view: 'home' }) }, 'Changer')),
     installed.length
       ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
         class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startFirstAgent(a.id),

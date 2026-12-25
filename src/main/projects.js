@@ -343,7 +343,7 @@ function liveHooks(base = {}, port = process.env.BRIQUE_PONT_PORT) {
   }] }];
   return {
     ...base, MessageDisplay: hook(5), PostToolUse: hook(5, 'Bash|PowerShell'), PermissionRequest: hook(24 * 3600),
-    PreToolUse: hook(60, base.PreToolUse?.[0].matcher), UserPromptSubmit: hook(10), Stop: [...(base.Stop || []), ...hook(5)],
+    PreToolUse: hook(60, base.PreToolUse && `${base.PreToolUse[0].matcher}|NotebookEdit`), UserPromptSubmit: hook(10), Stop: [...(base.Stop || []), ...hook(5)],
   };
 }
 
@@ -400,7 +400,7 @@ function openFolder(folder, root = projectsRoot(), home = os.homedir()) {
 function update(id, changes, root = projectsRoot()) {
   const project = get(id, root);
   if (!project) throw new Error('Projet introuvable.');
-  for (const key of ['name', 'description', 'agents', 'openedAt']) if (key in changes) project[key] = changes[key];
+  for (const key of ['name', 'description', 'agents', 'openedAt', 'surGithub']) if (key in changes) project[key] = changes[key];
   // « J’ai regardé ce projet, mes IA peuvent agir seules »: a shared game becomes like any other (only ever turned on).
   const trusted = changes.importTrusted === true && untrustedImport(project);
   if (trusted) {
@@ -408,7 +408,7 @@ function update(id, changes, root = projectsRoot()) {
     project.importTrusted = true;
   }
   writeMeta(project.dir, project);
-  if (trusted || 'description' in changes || 'name' in changes) writeAgentFiles(project);
+  if (trusted || ['description', 'name', 'surGithub'].some((k) => k in changes)) writeAgentFiles(project);
   return project;
 }
 

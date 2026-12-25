@@ -7,7 +7,8 @@ const prereqs = require('../prereqs');
 const { PICK, frameOf } = require('../viser');
 const { projectsRoot } = require('../paths');
 const { GitHub, Accords, PAGE } = require('../github');
-const { mask } = require('../log');
+const { depotDe, surGithub, setAccepted } = require('../lieu');
+const log = require('../log');
 const site = require('../site');
 
 function register(ctx) {
@@ -90,7 +91,7 @@ function register(ctx) {
 
   const suggest = async (p) => {
     const { versions = [] } = (await ctx.versions?.list(p).catch(() => null)) || {};
-    return mask(await depot.suggest(p.dir, versions));
+    return log.mask(await depot.suggest(p.dir, versions));
   };
   const send = (p, message, who) => github.send(p.dir, p.name, message, who);
   git('depot:info', (dir) => depot.info(dir));
@@ -116,26 +117,49 @@ function register(ctx) {
     await site.remove(github, mine);
     ctx.prefs.set('sites', { ...sites(), [id]: { repo: mine.repo } });
   });
-  handle('depot:account', async () => ({ ...await github.state(), page: PAGE, git: prereqs.has('git'), winget: prereqs.status().winget, libre: ctx.prefs.get('githubLibre') === true }));
+  handle('depot:account', async () => ({ ...await github.state(), page: PAGE, git: prereqs.has('git'), winget: prereqs.status().winget, libre: accepte() }));
   handle('depot:signIn', () => github.signIn());
   handle('depot:cancelSignIn', () => github.cancel());
   handle('depot:signOut', () => github.signOut());
   handle('depot:repos', () => github.repos());
-  handle('depot:libre', (oui) => { ctx.prefs.set('githubLibre', oui === true); return oui === true; });
-  handle('depot:clone', async (name) => projects.openFolder(await github.clone(name, `${projectsRoot()} - GitHub`)));
+  handle('depot:libre', (oui) => {
+    ctx.prefs.set('githubLibre', oui === true);
+    if (oui !== true) ctx.prefs.set('githubPublics', []);
+    return oui === true;
+  });
+  // The same repository again: the copy already here.
+  handle('depot:clone', async (name) => {
+    const here = projects.list().find((p) => surGithub(p) && depotDe(p.dir)?.toLowerCase() === String(name).toLowerCase());
+    if (here) return { ...here, depot: depotDe(here.dir), surGithub: true };
+    const { id } = projects.openFolder(await github.clone(name, `${projectsRoot()} - GitHub`));
+    const made = projects.update(id, { surGithub: true });
+    return { ...made, depot: depotDe(made.dir) };
+  });
+  handle('depot:surGithub', (id, on) => { projects.update(project(id).id, { surGithub: on === true }); return on === true; });
+  // Opened again: what is new online comes first, when nothing here waits to be sent and no AI works.
+  const suivre = (p) => {
+    if (!surGithub(p) || projects.untrustedImport(p)) return;
+    queue(p.id, async () => {
+      if (!(await github.account())) return;
+      const before = await depot.info(p.dir);
+      if (before.total || before.ahead || ctx.agentSessions?.(p.id).some((s) => s.status === 'busy')) return;
+      const head = await depot.git(p.dir, ['rev-parse', 'HEAD']);
+      await github.pull(p.dir);
+      if ((await depot.git(p.dir, ['rev-parse', 'HEAD'])).out !== head.out) tell('depot:done', { projectId: p.id, ok: true, text: `« ${p.name} » est à jour avec GitHub.` });
+    }).catch((err) => log.warn('github', { etape: 'suivre', message: err.message }));
+  };
   handle('depot:asks', () => accords.list());
   handle('depot:answer', (id, yes) => accords.answer(id, yes));
 
   // The AIs' tool « github » (mcp-bridge.js).
-  // yes: what the person allowed for a project, once: { page, public }. Kept in Brique's own settings, never in the project.
-  const yes = (id) => (ctx.prefs.get('githubProjets') || {})[id] || null;
-  const allow = (id, what) => {
-    const all = { ...(ctx.prefs.get('githubProjets') || {}) };
-    if (what) all[id] = what; else delete all[id];
-    ctx.prefs.set('githubProjets', all);
-  };
-  handle('depot:forget', (id) => { allow(id, null); return true; });
-  ctx.github = { queue, github, accords, suggest, send, trusted, libre: () => ctx.prefs.get('githubLibre') === true, yes, allow, done: (what) => tell('depot:done', what) };
+  // The person's one yes, in Brique's own settings, never in a project: for the private repositories, and for each public one.
+  // githubProjets: the yes given project by project before.
+  const before = Object.values(ctx.prefs.get('githubProjets') || {});
+  const publics = () => ctx.prefs.get('githubPublics') || before.filter((x) => x?.public).map((x) => String(x.page).replace('https://github.com/', ''));
+  const accepte = (slug = null) => (slug ? publics().some((x) => x.toLowerCase() === slug.toLowerCase()) : ctx.prefs.get('githubLibre') ?? before.length > 0);
+  const accepter = (slug = null) => (slug ? ctx.prefs.set('githubPublics', [...new Set([...publics(), slug])]) : ctx.prefs.set('githubLibre', true));
+  setAccepted(accepte);
+  ctx.github = { queue, github, accords, suggest, send, trusted, accepte, accepter, suivre, done: (what) => tell('depot:done', what) };
 }
 
 module.exports = { register };

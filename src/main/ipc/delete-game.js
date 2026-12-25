@@ -23,7 +23,7 @@ function register(ctx) {
   // The games being deleted now: no agent starts in them and they do not open meanwhile (ipc/terminals.js, projects.js).
   if (!ctx.removing) ctx.removing = new Set();
 
-  handle('projects:remove', async (id) => {
+  handle('projects:remove', async (id, { dossier = false } = {}) => {
     // An opened folder stays, but the agents' copies go: work not added yet would be lost without a word.
     const project = projects.get(id);
     if (project?.linked && ctx.assemblage) {
@@ -43,6 +43,7 @@ function register(ctx) {
       if (project) await ctx.assemblage?.gather(project);
       const done = await removeGame(id, {
         root: projectsRoot(),
+        dossier: dossier === true,
         terminals: ctx.terminals,
         beforeStop: (sessionId) => {
           stopped.push(sessionId);
@@ -56,7 +57,7 @@ function register(ctx) {
       // Every window (and the tablet) forgets the game and its agents.
       send('projects:removed', { id: done.id });
       await ctx.assemblage?.espaces.removeAll(done.id).catch(() => {});
-      if (project?.linked) await ctx.assemblage?.gather(project);
+      if (project?.linked && !dossier) await ctx.assemblage?.gather(project);
       // Its daily copies (up to ~2 GB, in Brique's own folder) go to the Recycle Bin too: nothing prunes them once the
       // game is gone. A failure keeps them (the game itself is deleted already).
       try {
@@ -79,4 +80,4 @@ function register(ctx) {
   handle('history:clear', (projectId) => clearHistory(projectId, { root: projectsRoot(), trash: recycleBin() }));
 }
 
-module.exports = { register };
+module.exports = { register, recycleBin };

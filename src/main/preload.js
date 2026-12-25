@@ -80,6 +80,9 @@ contextBridge.exposeInMainWorld('brique', {
     // Éco / Normal / À fond (modes.js): of the next agents, or of one that runs.
     nextMode: (mode) => call('modes:next', mode),
     changeMode: (id, mode, opts) => call('modes:change', id, mode, opts),
+    // Demander / Plan / Auto / Bypass (droits.js), the same way.
+    nextDroits: (droits) => call('droits:next', droits),
+    changeDroits: (id, droits) => call('droits:change', id, droits),
     setRelay: (on) => call('limites:relais', on),
   },
   // Agents are started, closed and restarted in the main process: every page (this window, tablets) hears of it
@@ -134,6 +137,7 @@ contextBridge.exposeInMainWorld('brique', {
     answer: (id, n, text) => call('fil:repondre', id, n, text),
     choose: (id, key, choice) => call('fil:choisir', id, key, choice),
     list: (projectId) => call('fil:liste', projectId),
+    remove: (projectId, id) => call('fil:supprimer', projectId, id),
     before: (id, i) => call('fil:avant', id, i),
     goBack: (id, i, opts) => call('fil:revenir', id, i, opts),
     search: (words) => call('fil:chercher', words),
@@ -240,7 +244,7 @@ contextBridge.exposeInMainWorld('brique', {
     // What an AI asks to do on GitHub.
     asks: () => call('depot:asks'),
     answer: (id, yes) => call('depot:answer', id, yes),
-    forget: (id) => call('depot:forget', id),
+    setOnGitHub: (id, yes) => call('depot:surGithub', id, yes),
     // What came of an AI's sending: { projectId, ok, text, page }.
     onDone: (fn) => on('depot:done', fn),
     onAsks: (fn) => on('depot:asks', fn),
@@ -316,7 +320,7 @@ contextBridge.exposeInMainWorld('brique', {
   },
   // « Supprimer ce projet » and « Vider l’historique »: moved to the Windows Recycle Bin, PC only.
   deleteGame: {
-    remove: (id) => call('projects:remove', id),
+    remove: (id, opts) => call('projects:remove', id, opts),
     clearHistory: (projectId) => call('history:clear', projectId),
     onRemoved: (fn) => on('projects:removed', fn),
   },

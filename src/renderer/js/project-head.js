@@ -20,7 +20,7 @@ export function projectActions() {
     els: [
       h('button', { class: 'top-btn head-folder', title: `Ouvre ${p.dir}`, onclick: () => window.brique.projects.reveal(p.id).catch((err) => toast(err.message, 'error')) }, icon('folder'), h('span', {}, 'Dossier')),
       run,
-      h('button', { class: 'top-btn head-github', title: 'Mettre ce projet sur GitHub, et voir ce qui n’est pas encore envoyé', onclick: () => update({ tab: 'github' }) }, icon('branch'), h('span', {}, 'GitHub')),
+      h('button', { class: 'top-btn head-github', title: p.depot ? `Dépôt ${p.depot} : ce qui n’est pas encore envoyé` : 'Mettre ce projet sur GitHub', onclick: () => update({ tab: 'github' }) }, icon('branch'), h('span', {}, p.depot || 'GitHub')),
     ],
     dispose: off,
   };

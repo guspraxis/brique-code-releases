@@ -140,7 +140,7 @@ test('Codex: a dangerous command waits for the person, the others go', async () 
 test('what Brique starts: Claude’s live hooks, Codex’s guard, none for « Tester mes IA »', (t) => {
   const base = require('../src/main/projects').hooks('/x/brique-hook.js', 'node');
   const hooks = JSON.parse(JSON.stringify(require('../src/main/projects').liveHooks(base, 4321)));
-  assert.deepStrictEqual([hooks.PreToolUse[0].hooks[0].type, hooks.PreToolUse[0].matcher], ['http', base.PreToolUse[0].matcher]);
+  assert.deepStrictEqual([hooks.PreToolUse[0].hooks[0].type, hooks.PreToolUse[0].matcher], ['http', `${base.PreToolUse[0].matcher}|NotebookEdit`]);
   assert.deepStrictEqual(hooks.Stop.map((h) => h.hooks[0].type), ['command', 'http']);
   assert.deepStrictEqual(hooks.SessionStart, base.SessionStart); // Claude Code only takes a program there
   assert.strictEqual(hooks.PermissionRequest[0].hooks[0].url, 'http://127.0.0.1:4321/direct');

@@ -3,6 +3,7 @@
 // sub-agents of Claude Code and Codex.
 const fs = require('fs');
 const path = require('path');
+const { lieuText } = require('./lieu');
 
 function sharedRules(project) {
   if (!project.importedAt && !project.askFirst) return '';
@@ -22,30 +23,34 @@ function agentGuide(project) {
 
 ${String(project.description || '').trim() || 'Projet pas encore décrit : demande à la personne ce qu\'elle veut avant de construire quelque chose de gros.'}
 ${sharedRules(project)}${commandLines(project.commands)}
+## Où tu travailles
+
+${lieuText(project)}
+
 ## Répondre
 
 - Parle français, simplement : la personne ne code pas forcément.
 - Dis en une phrase ce que tu vas faire, puis où tu en es à chaque étape.
-- À la fin, une vraie réponse, pas trois mots : ce qui a changé et ce que ça donne pour elle, comment l'essayer, ce que tu
-  as vérifié, ce qui reste ou ce que tu conseilles. À une question : une réponse complète et ton avis franc.
+- À la fin, une vraie réponse : ce qui a changé et ce que ça donne pour elle, comment l'essayer, ce que tu as vérifié, ce
+  que tu conseilles. À une question : une réponse complète et ton avis franc.
 
 ## Travailler
 
-- Une petite demande se fait tout de suite, sans plan, mémoire, équipe ni skill.
+- Une petite demande se fait tout de suite, sans plan ni équipe.
 - Va jusqu'au bout, sans rien ajouter. Ne dis « ça marche » qu'après l'avoir lancé (tests ou programme).
-- Ce qui se voit (site, appli) : outil \`apercu\` de \`Brique\`. Ouvre, clique, écris, regarde la photo et les erreurs,
-  corrige, avant de dire que c'est fini.
-- Va vite : cherche avant d'ouvrir un gros fichier, lis seulement le passage utile, lance ensemble ce qui est indépendant.
-  Pendant le travail, teste ce que tu touches ; tout, une seule fois, à la fin.
+- Un nouvel écran, une refonte, un autre style : skill \`brique-interface\`, montre d'abord une maquette cliquable (outil
+  \`presenter\` de \`Brique\`) et attends son oui. Une petite retouche se fait directement.
+- Ce qui se voit : outil \`apercu\`. Ouvre, clique, écris, regarde la photo et les erreurs, avant de dire que c'est fini.
+- Va vite : cherche avant d'ouvrir un gros fichier, lance ensemble ce qui est indépendant. Teste ce que tu touches ; tout,
+  une seule fois, à la fin.
 - Le moins de code possible qui règle tout le problème : ce qui existe déjà dans le projet, puis ce que le langage sait
   faire, puis écrire. Ne rogne jamais sur la sécurité, la gestion des erreurs, l'accessibilité ou les tests.
-- Ici tu es libre : modifie, installe, lance, teste sans demander. Demande avant de toucher au reste du PC (sauf si on te l'a ouvert), de supprimer
-  beaucoup, ou de mettre quelque chose en ligne.
+- Ici tu es libre : modifie, installe, lance, teste. Demande avant de toucher au reste du PC (sauf si on te l'a ouvert)
+  ou de supprimer beaucoup.
 - GitHub : seulement l'outil \`github\` du serveur MCP \`Brique\`, jamais \`git push\` ni \`gh\`. \`envoyer\` crée le dépôt
-  privé s'il manque et envoie tout. Donne ensuite le lien, ou l'erreur exacte.
+  privé s'il manque et envoie tout. Ne demande pas la permission : Brique s'en occupe. Donne le lien, ou l'erreur exacte.
 - Fichiers donnés par la personne : \`pieces-jointes/\`. Ne modifie pas \`.brique/\`.
-- Skills à lire au bon moment : un bug qui résiste \`brique-deboguer\`, un nouvel écran \`brique-interface\`, une grosse idée
-  encore floue \`brique-cadrer\`, un projet que tu ne connais pas \`brique-decouvrir\`, du code à nettoyer \`brique-ranger\`,
+- Skills à lire au bon moment : un bug qui résiste \`brique-deboguer\`, une grosse idée encore floue \`brique-cadrer\`, un projet que tu ne connais pas \`brique-decouvrir\`, du code à nettoyer \`brique-ranger\`,
   c'est lent \`brique-vitesse\`, connexion, paiement ou mise en ligne \`brique-securite\`.
 - « Fais-en un skill » : écris \`~/.agents/skills/<nom>/SKILL.md\`, en-tête \`name\` et \`description\` (quand s'en servir).
 

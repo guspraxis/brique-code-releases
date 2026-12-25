@@ -2,6 +2,7 @@
 import { h, icon, toast, modal } from './ui.js';
 import { copyHere } from './xterms.js';
 import { helperWindow } from './helper-window.js';
+import { state, update } from './store.js';
 
 const api = window.brique.depot;
 const s = (n) => (n > 1 ? 's' : '');
@@ -56,8 +57,8 @@ export function accountBox() {
     box.replaceChildren(...[
       row(h('b', {}, 'GitHub'), h('span', { class: 'spacer' }), a.login ? h('span', { class: 'badge ok' }, icon('check'), a.login) : null),
       ...(a.login ? [
-        h('label', { class: 'relay-toggle' }, free, h('span', {}, h('b', {}, 'Ne jamais me demander pour un dépôt privé'),
-          h('span', { class: 'faint' }, 'Éteint : un oui par projet suffit pour l’envoyer. Brique te demande toujours avant de supprimer, de donner un accès, ou d’écrire là où tout le monde peut lire.'))),
+        h('label', { class: 'relay-toggle' }, free, h('span', {}, h('b', {}, 'Tes IA peuvent écrire sur GitHub'),
+          h('span', { class: 'faint' }, 'Un seul oui, valable tout le temps. Brique te demande encore avant de supprimer un dépôt, de le rendre public, de donner un accès ou d’effacer un historique, et une fois par dépôt public.'))),
         row(act('Se déconnecter', 'x', api.signOut, () => 'Déconnecté de GitHub sur ce PC.')),
       ] : a.installed === false ? [row(h('button', { class: 'btn small primary', onclick: () => open('https://cli.github.com') }, icon('external'), 'Installer l’outil de GitHub'))] : signIn(a, act)),
     ].filter(Boolean));
@@ -66,19 +67,22 @@ export function accountBox() {
   return box;
 }
 
-// Home › « Ouvrir depuis GitHub »: one of the person's repositories, copied on this PC.
-export async function openFromGitHub(openProject, toAccounts) {
-  const a = await api.account();
-  if (!a.login) { toast('Connecte-toi d’abord à GitHub : case « GitHub », en bas de cette page.', 'info', 7000); toAccounts(); return; }
+// One of the person's repositories, copied on this PC: its project, or null.
+export async function pickRepo() {
+  if (!(await api.account()).login && !(await signInHere())) return null;
+  let picked = null;
+  let done;
+  const closed = new Promise((resolve) => { done = resolve; });
   const list = h('div', { class: 'git-repos' }, h('span', { class: 'muted' }, 'Lecture de tes dépôts…'));
   const search = h('input', { class: 'input', placeholder: 'Chercher un dépôt' });
-  const m = modal({ title: 'Ouvrir depuis GitHub', body: [search, list] });
+  const m = modal({ title: 'Choisis un dépôt', body: [search, list], onClose: () => done() });
+  setTimeout(() => search.focus(), 50);
   let busy = false;
   const pick = async (r) => {
     if (busy) return;
     busy = true;
     list.replaceChildren(h('span', { class: 'muted' }, `Copie de ${r.name} sur ce PC…`));
-    try { const p = await api.clone(r.name); m.close(); await openProject(p); } catch (err) { busy = false; toast(err.message, 'error', 9000); show(); }
+    try { picked = await api.clone(r.name); m.close(); } catch (err) { busy = false; toast(err.message, 'error', 9000); show(); }
   };
   let repos = [];
   const show = () => {
@@ -88,7 +92,25 @@ export async function openFromGitHub(openProject, toAccounts) {
       : [h('span', { class: 'muted' }, 'Aucun dépôt.')]));
   };
   search.addEventListener('input', show);
-  try { repos = await api.repos(); show(); } catch (err) { list.replaceChildren(h('span', { class: 'git-bad' }, err.message)); }
+  api.repos().then((all) => { repos = all; show(); }).catch((err) => list.replaceChildren(h('span', { class: 'git-bad' }, err.message)));
+  await closed;
+  return picked;
+}
+
+// GitHub's sign-in in a window, closed by itself once it is done.
+function signInHere() {
+  return new Promise((resolve) => {
+    let ok = false;
+    const box = h('div', { class: 'git-account' });
+    const act = button(draw);
+    const m = modal({ title: 'Connecte-toi à GitHub', body: box, onClose: () => { if (!ok) api.cancelSignIn().catch(() => {}); resolve(ok); } });
+    async function draw() {
+      const a = await api.account().catch((err) => ({ connexion: { message: err.message } }));
+      if (a.login) { ok = true; m.close(); return; }
+      box.replaceChildren(...signIn(a, act).filter(Boolean));
+    }
+    follow(box, draw);
+  });
 }
 
 export function gitBox(pid) {
@@ -161,6 +183,11 @@ export function gitBox(pid) {
       else if (!a.login) body.push(...signIn(a, act, g.remote ? 'subtle' : 'primary'));
       if (g.remote ? waiting : a.login) body.push(...sending(g, a));
       if (!g.remote) body.push(link(a));
+      if (g.page) {
+        const on = h('input', { type: 'checkbox', class: 'git-lieu', checked: Boolean(state.project?.id === pid && state.project.surGithub) });
+        on.addEventListener('change', () => api.setOnGitHub(pid, on.checked).then(() => { if (state.project?.id === pid) update({ project: { ...state.project, surGithub: on.checked } }); }, (err) => { on.checked = !on.checked; toast(err.message, 'error'); }));
+        body.push(h('label', { class: 'relay-toggle' }, on, h('span', {}, h('b', {}, 'Travailler sur GitHub'), h('span', { class: 'faint' }, 'Tes IA envoient chaque travail fini et testé. Éteint : elles travaillent sur ton PC et n’envoient que si tu le demandes.'))));
+      }
       if (a.login) more.append(h('span', { class: 'faint' }, `Connecté : ${a.login}`), act('Se déconnecter', 'x', api.signOut, () => 'Déconnecté de GitHub sur ce PC.'));
       if (a.login) body.push(more);
     }
@@ -200,7 +227,7 @@ function showAsks(list) {
     let yes = false;
     const m = modal({
       title: a.titre,
-      body: [h('p', { style: { margin: 0 } }, `${a.agent || 'Une IA'} te demande, pour le projet « ${a.project} » :`), h('p', { style: { margin: 0 } }, h('b', {}, a.texte)), a.detail ? h('pre', { class: 'test-output' }, a.detail) : null].filter(Boolean),
+      body: [h('p', { style: { margin: 0 } }, `${a.agent || 'Une IA'} te demande, pour le projet « ${a.project} » :`), h('p', { style: { margin: 0 } }, h('b', {}, a.texte)), a.detail ? h('pre', { class: 'test-output' }, a.detail) : null, a.unefois ? h('p', { class: 'muted', style: { margin: 0 } }, a.unefois) : null].filter(Boolean),
       footer: [h('button', { class: 'btn', onclick: () => m.close() }, 'Non'), h('div', { class: 'spacer' }),
         h('button', { class: 'btn primary git-yes', onclick: () => { yes = true; m.close(); } }, icon('check'), 'Oui')],
       onClose: () => { shown.delete(a.id); api.answer(a.id, yes).catch(() => {}); },

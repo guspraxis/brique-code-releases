@@ -147,7 +147,7 @@ function tomlEnv(env = {}) {
   return `{${Object.entries(env).map(([k, v]) => `${k}=${tomlString(v)}`).join(',')}}`;
 }
 
-function codexArgs({ askFirst = false, project = null } = {}) {
+function codexArgs({ askFirst = false, project = null, droits = 'auto' } = {}) {
   const args = [];
   for (const name of userCodexServers()) args.push('-c', `mcp_servers.${name}.enabled=false`);
   // MCP Brique (mcp-bridge.js): the copy in the game folder, on Brique's own executable. Paths as TOML basic strings.
@@ -159,7 +159,8 @@ function codexArgs({ askFirst = false, project = null } = {}) {
       '-c', `mcp_servers.Brique.tool_timeout_sec=${Math.round(BRIQUE_TOOL_TIMEOUT_MS / 1000)}`, '-c', 'mcp_servers.Brique.startup_timeout_sec=30');
     args.push(...toolApprovals('Brique', BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, askFirst));
   }
-  args.push('-c', 'windows.sandbox="unelevated"', '-s', 'workspace-write', '-a', 'on-request');
+  // Read by its terminal only: on its channel, Brique answers itself (droits.js).
+  args.push('-c', 'windows.sandbox="unelevated"', '-s', { plan: 'read-only', bypass: 'danger-full-access' }[droits] || 'workspace-write', '-a', { demander: 'untrusted', bypass: 'never' }[droits] || 'on-request');
   // Installs without asking; outside the project folder it still asks.
   if (!askFirst) args.push('-c', 'sandbox_workspace_write.network_access=true');
   return args;
@@ -187,7 +188,7 @@ function personalFolders(home = os.homedir()) {
 
 // Command that starts an agent inside a project. Its files (.brique/) are written by projects.js before.
 // fresh: « Remise à zéro automatique des longues conversations » (Comptes IA › Claude). mode: modes.js.
-function launchCommand(agentId, project, { resume = false, sessionId = null, mode = 'normal', modeChanged = false, fresh = true, espace = null, partout = false } = {}) {
+function launchCommand(agentId, project, { resume = false, sessionId = null, mode = 'normal', modeChanged = false, fresh = true, espace = null, partout = false, droits = 'auto' } = {}) {
   const agent = byId(agentId);
   if (!agent) return null;
   const session = sessionArgs(agent.id, { resume, sessionId });
@@ -218,7 +219,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
     args.push(...strength, ...session);
   } else if (agent.id === 'codex') {
     const askFirst = require('./projects').untrustedImport(project);
-    args = [...session, ...strength, ...codexArgs({ askFirst, project })];
+    args = [...session, ...strength, ...codexArgs({ askFirst, project, droits })];
     if (more.length) args.push('-c', `sandbox_workspace_write.writable_roots=[${more.map(tomlString).join(',')}]`);
     const said = [`Lis ${RULES} avant de commencer.`, open.length && require('./agent-hook').PARTOUT].filter(Boolean).join(' ');
     args.push('-c', `developer_instructions=${tomlString(said)}`);
@@ -239,7 +240,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
     args = session;
     canal = { kind: 'acp', args: ['acp'], resume, id: session[1], env: { OPENCODE_PERMISSION: '{"bash":"ask","edit":"ask","external_directory":"ask"}' } };
   } else if (agent.id === 'gemini') {
-    args = [...strength, '--approval-mode', 'auto_edit', '--allowed-mcp-server-names', 'Brique', '-e', 'none', ...(espace ? ['--include-directories', shared.join(',')] : [])];
+    args = [...strength, '--approval-mode', { demander: 'default', plan: 'plan', bypass: 'yolo' }[droits] || 'auto_edit', '--allowed-mcp-server-names', 'Brique', '-e', 'none', ...(espace ? ['--include-directories', shared.join(',')] : [])];
   }
   const command = resolveCommand(agent.bin, args);
   if (command && canal) command.canal = { ...canal, args: resolveCommand(agent.bin, canal.args).args };

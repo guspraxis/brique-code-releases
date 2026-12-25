@@ -6,6 +6,7 @@ const { app, clipboard, nativeImage } = require('electron');
 const projects = require('../projects');
 const attachments = require('../attachments');
 const { answerText } = require('../asks');
+const { Maquettes } = require('../maquettes');
 const { DailyCopies } = require('../daily-copies');
 
 const projectDir = (projectId) => {
@@ -64,10 +65,14 @@ function register(ctx) {
     return saved;
   });
 
+  const maquettes = new Maquettes();
   // { sansImages: true }: no picture made; { id }: one request.
-  handle('asks:list', (projectId, opts) => {
+  handle('asks:list', async (projectId, opts) => {
     const o = opts && typeof opts === 'object' ? opts : {};
-    return ctx.asks.list(projectId, o.sansImages ? () => null : (file) => preview(file), { only: o.id ? String(o.id) : null });
+    const found = ctx.asks.list(projectId, o.sansImages ? () => null : (file) => preview(file, 1600), { only: o.id ? String(o.id) : null });
+    // The address of its mock-ups, for the one being opened, on this PC only.
+    if (o.id) for (const it of found[0]?.items || []) if (it.page) it.url = await maquettes.url(path.join(projectDir(projectId), ...it.page.split('/')));
+    return found;
   });
   handle('asks:answer', (projectId, id, answer) => {
     const done = ctx.asks.answer(projectId, String(id || ''), answer || {});

@@ -46,7 +46,7 @@
     return until(() => document.querySelector('.game-menu'));
   };
   check(await until(() => card(gone.id) && card(keep.id) && card('jeu-occupe')), 'all three cards');
-  check(document.querySelectorAll('.game-menu-btn').length === 3, 'a « … » button on every card');
+  check(document.querySelectorAll('.project-card-wrap .game-menu-btn').length === 3, 'a « … » button on every card');
   check(await openMenu(), 'menu opens');
   document.querySelector('.hero').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
   check(await until(() => !document.querySelector('.game-menu')), 'menu closes on a click elsewhere');

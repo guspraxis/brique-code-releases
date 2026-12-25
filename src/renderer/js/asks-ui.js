@@ -1,7 +1,8 @@
-// An agent's question with pictures (MCP Brique « presenter », main asks.js): « Est-ce que ça te va ? » answered with
-// Accepter or Refaire (with what to change), or « Lequel tu préfères ? » answered with Choisir (or « Aucun ne va »
-// with what the person wants). A toast when one arrives for the game on screen; the Créations tab lists them.
+// What an AI proposes (MCP Brique « presenter », main asks.js): mock-ups to click in, or pictures. Answered with Valider or
+// Refaire (what to change, with pictures), or with Choisir between several. Its window opens by itself for the project on
+// screen.
 import { h, icon, toast, modal, timeAgo } from './ui.js';
+import { mention, saveFiles, fromClipboard, acceptDrops } from './attach.js';
 import { state, subscribe } from './store.js';
 
 let open = null; // { id, close }
@@ -27,7 +28,9 @@ export function initAsks() {
     for (const ask of list.filter((a) => a.state === 'attente')) {
       if (seen.has(ask.id)) continue;
       seen.add(ask.id);
-      if (!known.has(pid)) continue; // already there when the game opened: the Créations tab shows them
+      // Never over another window, nor over what the person is writing in one; waiting since before: offered only.
+      if (known.has(pid) && ask.items.some((it) => it.page || it.image) && !document.querySelector('#modal-root > *')) { showAsk(pid, ask.id); continue; }
+      if (!known.has(pid)) continue; // the line above the request bar says it (askLine)
       toast(h('span', {}, `${ask.agent ? `${ask.agent} : ` : ''}${ask.question} `,
         h('button', { class: 'btn primary small', style: { marginLeft: '8px' }, onclick: () => showAsk(pid, ask.id) }, 'Répondre')), 'ok', 15000);
     }
@@ -41,6 +44,19 @@ export function initAsks() {
   check(null);
 }
 
+// Above the request bar: what still waits for the person's answer, closed by mistake or from another day.
+export function askLine(projectId) {
+  const el = h('div', { class: 'ask-line', style: { display: 'none' } });
+  const draw = async () => {
+    const [ask] = (await window.brique.asks.list(projectId, { sansImages: true }).catch(() => [])).filter((a) => a.state === 'attente');
+    el.style.display = ask ? '' : 'none';
+    el.replaceChildren(...(ask ? [icon('image'), h('span', {}, ask.question), h('button', { class: 'btn small primary', onclick: () => showAsk(projectId, ask.id) }, 'Répondre')] : []));
+  };
+  const off = window.brique.asks.onUpdate((x) => { if (x.projectId === projectId) draw(); });
+  draw();
+  return { el, dispose: () => off?.() };
+}
+
 // The request in a window, with its pictures large and the answers.
 export async function showAsk(projectId, id) {
   if (!projectId) return;
@@ -48,16 +64,41 @@ export async function showAsk(projectId, id) {
   try { ask = (await window.brique.asks.list(projectId, { id })).find((a) => a.id === id); } catch (err) { toast(err.message, 'error'); return; }
   if (!ask) { toast('Cette demande n’existe plus.', 'error'); return; }
   open?.close();
-  const note = h('textarea', { class: 'input ask-note', rows: 3, placeholder: ask.kind === 'choisir' ? 'Aucune ne va ? Dis ce que tu veux…' : 'Ce qu’il faut changer…' });
   const answered = ask.state === 'repondu';
-  // One answer per click: the buttons wait while it goes (a double click gave « déjà répondu » after the success).
+  const choosing = ask.kind === 'choisir';
+  const visual = ask.items.some((it) => it.page || it.picture);
+
+  // What to change, in words and with pictures.
+  let files = [];
+  const note = h('textarea', { class: 'input ask-note', rows: 3, placeholder: 'Dis ce que tu veux. Tu peux coller des images.' });
+  const chips = h('div', { class: 'attach-chips' });
+  const add = (more) => {
+    files = [...files, ...more].slice(-10);
+    chips.replaceChildren(...files.map((f) => h('span', { class: 'attach-chip', title: f.file }, icon(f.kind === 'image' ? 'image' : 'plan'), h('span', {}, f.name),
+      h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { files = files.filter((x) => x !== f); add([]); } }, icon('x')))));
+  };
+  note.addEventListener('paste', async (e) => {
+    const pasted = [...(e.clipboardData?.files || [])];
+    if (!pasted.length && e.clipboardData?.getData('text')) return;
+    e.preventDefault();
+    add(pasted.length ? await saveFiles(pasted) : await fromClipboard());
+  });
+  const picker = h('input', { type: 'file', multiple: true, accept: 'image/*', style: { display: 'none' }, onchange: async () => { add(await saveFiles(picker.files)); picker.value = ''; } });
+  const redo = h('div', { class: 'ask-redo', hidden: true }, note, chips, h('div', { class: 'row' },
+    h('button', { class: 'btn subtle small', onclick: () => picker.click() }, icon('image'), 'Ajouter une image'), picker, h('div', { class: 'spacer' }),
+    h('button', { class: 'btn primary ask-send', onclick: () => { if (!note.value.trim() && !files.length) { note.focus(); return; } send(choosing ? { choix: null } : { accepte: false }); } }, icon('send'), 'Envoyer')));
+  acceptDrops(redo, add);
+  const askRedo = () => { redo.hidden = !redo.hidden; choose.hidden = !redo.hidden; if (!redo.hidden) { redo.scrollIntoView({ block: 'nearest' }); note.focus(); } };
+
+  // One answer per click: the buttons wait while it goes.
   const send = async (answer) => {
     if (open?.sending) return;
     if (open) open.sending = true;
-    const buttons = [...(m?.box?.querySelectorAll('button') || [])];
+    const buttons = [...m.box.querySelectorAll('button')];
     for (const b of buttons) b.disabled = true;
     try {
-      const r = await window.brique.asks.answer(projectId, id, { ...answer, remarque: note.value });
+      const remarque = redo.hidden ? '' : [note.value.trim(), mention(files)].filter(Boolean).join(' ');
+      const r = await window.brique.asks.answer(projectId, id, { ...answer, remarque });
       m.close();
       toast(r?.delivered || r?.told ? 'Réponse envoyée à l’IA.' : 'Réponse gardée : ton IA la lira à sa prochaine question.', 'ok');
     } catch (err) {
@@ -65,36 +106,46 @@ export async function showAsk(projectId, id) {
       for (const b of buttons) b.disabled = false;
     } finally { if (open) open.sending = false; }
   };
-  const items = ask.items.map((it, i) => h('div', { class: `ask-item${answered && ask.reponse?.choix === i ? ' chosen' : ''}` },
-    it.picture ? h('img', { src: it.picture, alt: it.titre }) : h('div', { class: 'ask-noimg' }, icon('image')),
-    h('div', { class: 'ask-item-meta' },
-      h('b', {}, ask.kind === 'choisir' ? `${i + 1}. ${it.titre}` : it.titre),
-      it.detail ? h('span', { class: 'faint' }, it.detail) : null,
-      ask.kind === 'choisir' && !answered ? h('button', { class: 'btn primary small', onclick: () => send({ choix: i }) }, 'Choisir') : null)));
-  const answerLine = answered ? h('p', { class: 'ask-answered' }, icon('check'), ' ', answeredText(ask)) : null;
+
+  // One proposal at a time, as large as the window allows.
+  let shown = Math.max(0, answered ? ask.reponse?.choix ?? 0 : 0);
+  let phone = false;
+  const stage = h('div', { class: 'ask-stage' });
+  const tabs = h('div', { class: 'ask-tabs', role: 'tablist' });
+  const choose = h('button', { class: 'btn primary ask-yes', onclick: () => send(choosing ? { choix: shown } : { accepte: true }) });
+  const pictureOf = (it) => {
+    if (it.url && !window.brique.web) return h('iframe', { class: phone ? 'phone' : '', title: it.titre, src: it.url, sandbox: 'allow-scripts' });
+    if (it.picture) return h('img', { src: it.picture, alt: it.titre });
+    return h('p', { class: 'muted' }, it.page ? 'Ouvre Brique sur le PC pour essayer cette maquette.' : it.detail || '');
+  };
+  function draw() {
+    const it = ask.items[shown];
+    if (!it) return;
+    stage.replaceChildren(pictureOf(it), it.detail && (it.url || it.picture) ? h('p', { class: 'faint' }, it.detail) : '');
+    tabs.replaceChildren(...(ask.items.length > 1 ? ask.items.map((x, i) => h('button', { class: `subtab${i === shown ? ' on' : ''}`, role: 'tab', 'aria-selected': String(i === shown), onclick: () => { shown = i; draw(); } }, x.titre)) : []),
+      h('span', { class: 'spacer' }),
+      ...(it.url && !window.brique.web ? [['monitor', 'Ordinateur', false], ['phone', 'Téléphone', true]].map(([name, label, on]) => h('button', { class: `subtab${phone === on ? ' on' : ''}`, onclick: () => { phone = on; draw(); } }, icon(name), label)) : []));
+    choose.replaceChildren(icon('check'), choosing ? `Choisir « ${it.titre} »` : 'Valider');
+  }
+  draw();
+  if (!ask.items.length) choose.replaceChildren(icon('check'), 'Valider');
   const m = modal({
-    title: ask.kind === 'choisir' ? 'Choisis pour ton IA' : 'Ton IA te demande',
-    wide: ask.items.length > 1,
+    title: ask.question,
     body: [
-      h('p', { class: 'ask-question' }, h('b', {}, ask.question)),
-      h('p', { class: 'faint', style: { margin: '0 0 10px' } }, [ask.agent, timeAgo(ask.createdAt)].filter(Boolean).join(' · ')),
-      h('div', { class: `ask-items${ask.items.length > 1 ? ' many' : ''}` }, items),
-      answered ? answerLine : note,
+      h('p', { class: 'faint', style: { margin: 0 } }, [ask.agent, timeAgo(ask.createdAt), visual && !answered ? 'rien n’est encore changé dans ton projet' : ''].filter(Boolean).join(' · ')),
+      ...(ask.items.length ? [tabs, stage] : []),
+      answered ? h('p', { class: 'ask-answered' }, icon('check'), ' ', answeredText(ask)) : redo,
     ],
-    footer: answered ? [h('div', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => m.close() }, 'Fermer')] : ask.kind === 'choisir'
-      ? [h('div', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => send({ choix: null }) }, 'Aucune ne va')]
-      : [
-        h('button', { class: 'btn', onclick: () => { if (!note.value.trim()) { note.focus(); toast('Dis à l’IA ce qu’il faut changer.', 'error'); return; } send({ accepte: false }); } }, icon('refresh'), 'Refaire'),
-        h('div', { class: 'spacer' }),
-        h('button', { class: 'btn primary', onclick: () => send({ accepte: true }) }, icon('check'), 'Accepter'),
-      ],
+    footer: answered ? [h('div', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => m.close() }, 'Fermer')]
+      : [h('button', { class: 'btn ask-again', onclick: askRedo }, icon('refresh'), choosing ? 'Aucune ne va' : 'Refaire'), h('div', { class: 'spacer' }), choose],
     onClose: () => { if (open?.id === id) open = null; },
   });
+  if (visual) m.box.classList.add('ask-visual');
   open = { id, close: m.close };
 }
 
 function answeredText(ask) {
   const r = ask.reponse || {};
   if (ask.kind === 'choisir') return r.choix === null || r.choix === undefined ? `Aucune ne va${r.remarque ? ` : « ${r.remarque} »` : ''}` : `Tu as choisi « ${ask.items[r.choix]?.titre} »${r.remarque ? ` (« ${r.remarque} »)` : ''}`;
-  return r.accepte ? `Tu as accepté${r.remarque ? ` (« ${r.remarque} »)` : ''}` : `Tu as demandé de refaire : « ${r.remarque || ''} »`;
+  return r.accepte ? `Tu as validé${r.remarque ? ` (« ${r.remarque} »)` : ''}` : `Tu as demandé de refaire : « ${r.remarque || ''} »`;
 }

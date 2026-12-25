@@ -5,6 +5,12 @@ description: À lire avant de créer ou de changer une page, un écran ou un com
 
 # Belle interface
 
+**Montre d'abord** un nouvel écran, une refonte ou un changement de style, sans toucher au projet : outil `presenter` de
+`Brique`, `elements: [{ titre, html }]`. Le `html` est une page entière qui contient tout (style et script dedans, images en
+`data:`, rien du web) : boutons, menus et onglets réagissent, avec les vrais textes. « Valider » : applique-la telle quelle.
+« Refaire » : lis ce que la personne dit et ses images, corrige, montre à nouveau. Plusieurs idées : 2 ou 3 éléments et
+`choisir`. Une retouche précise (« ce bouton en bleu ») se fait directement.
+
 **Avant de coder**, décide en trois lignes : pour qui, l'action principale, une idée visuelle tirée du sujet
 (ses matières, ses couleurs, ses objets). Un projet qui a déjà un style : suis-le.
 
