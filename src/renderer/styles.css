@@ -187,10 +187,16 @@ input[type=checkbox] { accent-color: var(--accent); }
 .pick-menu b { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-menu small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.35; white-space: normal; }
 .pick-menu svg { flex: none; }
-.modele-menu .pick-menu { width: 300px; }
+.modele-menu .pick-menu { width: 340px; max-height: 70vh; }
 .modele-menu h4 { margin: 6px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .modele-menu .input { margin: 0 5px 5px; width: calc(100% - 10px); height: 30px; }
 .modele-menu p { margin: 6px 10px 5px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.modes { display: flex; gap: 3px; margin: 5px 5px 4px; padding: 3px; border-radius: var(--radius-sm); background: var(--bg-2); }
+.pick-menu .modes button { flex: 1; width: auto; min-height: 28px; padding: 3px 8px; justify-content: center; color: var(--muted); font-size: 13px; }
+.pick-menu .modes button.on { background: var(--panel-3); color: var(--text); }
+.who { display: flex; align-items: center; gap: 10px; padding: 4px 10px; }
+.who > span { flex: 1; min-width: 0; }
+.who .select { width: 166px; height: 30px; padding: 0 6px; font-size: 12.5px; }
 .efforts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 4px; }
 .pick-menu .efforts button { width: auto; min-height: 28px; padding: 3px 10px; border: 1px solid var(--border-2); color: var(--muted); font-size: 12.5px; }
 .pick-menu .efforts button.on { border-color: var(--text); background: var(--panel-3); color: var(--text); }

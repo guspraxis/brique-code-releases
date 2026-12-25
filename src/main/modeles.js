@@ -12,15 +12,16 @@ const log = require('./log');
 const EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const OLD_MS = 60 * 60 * 1000;
 
-// { modele, effort }, null where the account decides.
+// { modele, effort }, null where the account decides. orchestre: it leads helpers (orchestre.js).
 function clean(reglage) {
-  const { modele, effort } = reglage || {};
+  const { modele, effort, orchestre } = reglage || {};
   return {
     modele: typeof modele === 'string' && /^[\w.:/@[\]()-]{1,120}$/.test(modele) && !modele.startsWith('-') ? modele : null,
     effort: typeof effort === 'string' && /^[a-z]{2,16}$/.test(effort) ? effort : null,
+    ...(orchestre === true && { orchestre }),
   };
 }
-const same = (a, b) => { const [x, y] = [clean(a), clean(b)]; return x.modele === y.modele && x.effort === y.effort; };
+const same = (a, b) => { const [x, y] = [clean(a), clean(b)]; return x.modele === y.modele && x.effort === y.effort && x.orchestre === y.orchestre; };
 
 const chosen = (prefs, agentId) => clean(prefs.get('reglages')?.[agentId]);
 function choose(prefs, agentId, reglage) {

@@ -76,9 +76,8 @@ function actLike(text) {
 <form><label>Nom <input name="nom" required></label><label>Téléphone <input type="tel" name="tel" required></label><label>Jour <input type="date" name="jour" required></label><button>Réserver</button></form><p id="ok"></p>
 <script>document.querySelector('form').onsubmit = (e) => { e.preventDefault(); document.querySelector('#ok').textContent = 'Merci ' + e.target.nom.value; };</script></html>`);
   }
-  const tool = /^(EQUIPE|APERCU) (\{.*\})/.exec(text);
-  if (tool) {
-    const input = JSON.parse(tool[2]);
+  const tool = /^(EQUIPE|APERCU) ([{[].*[}\]])/.exec(text);
+  for (const input of tool ? [JSON.parse(tool[2])].flat() : []) {
     callTool(tool[1].toLowerCase(), input).then((content) => {
       if (tool[1] === 'APERCU') { uses('z', 'mcp__Brique__apercu', input); gives('z', content); }
       process.stdout.write(`\r\nOutil : ${content.map((c) => c.text || c.type).join(' / ').replace(/\s+/g, ' ')}\r\n> `);

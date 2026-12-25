@@ -336,7 +336,8 @@ export function initTeam() {
   });
   team.onNews(({ projectId, text }) => { if (projectId === state.project?.id) toast(text, 'ok', 6000); });
   team.onReport(({ projectId, name }) => {
-    if (projectId === state.project?.id) toast(`L’aide « ${name} » a fini : son rapport est transmis au chef.`, 'ok', 5000);
+    // The line above the request bar says it for the helpers of « Orchestrateur ».
+    if (projectId === state.project?.id && !projectSessions().some((s) => s.meta.teamName === name && s.meta.taille)) toast(`L’aide « ${name} » a fini : son rapport est transmis au chef.`, 'ok', 5000);
   });
   team.onError(({ projectId, error }) => { if (projectId === state.project?.id) toast(error, 'error', 8000); });
 }

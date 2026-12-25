@@ -137,6 +137,14 @@ test('Claude launch: its own conversation by id, Workflow and the other tools di
     assert.match(args, /--disallowedTools Workflow,Artifact,/);
     assert.match(args, /--settings \.brique\/claude-settings\.json/);
     assert.match(args, /--session-id aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee$/);
+    // In its copy: the project's folders by its settings, --add-dir would ask at each start.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brique-dossiers-'));
+    for (const d of ['.brique', 'equipe']) fs.mkdirSync(path.join(dir, d));
+    fs.writeFileSync(path.join(dir, '.brique', 'claude-settings.json'), '{"permissions":{"allow":["mcp__Brique"]}}');
+    const copy = agents.launchCommand('claude', { name: 'Jeu', dir }, { espace: 1 }).args;
+    assert.ok(!copy.includes('--add-dir'));
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, copy[copy.indexOf('--settings') + 1]), 'utf8')).permissions, { allow: ['mcp__Brique'], additionalDirectories: [path.join(dir, 'equipe')] });
+    fs.rmSync(dir, { recursive: true });
     assert.doesNotMatch(args, /--continue/);
     assert.strictEqual(cmd.env.CLAUDE_CODE_DISABLE_WORKFLOWS, '1');
     assert.strictEqual(cmd.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1');

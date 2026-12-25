@@ -385,7 +385,8 @@ async function list(dir, { home = os.homedir(), max = 30, files = false } = {}) 
   const out = [];
   for (const c of dated) {
     const h = await headOf(c.file, c.agentId);
-    if (!h?.title || h.robot || (c.agentId === 'codex' && !same(h.cwd, dir))) continue;
+    // A helper's belongs to the work of its chief.
+    if (!h?.title || h.robot || /^Tu es une aide de l’équipe Brique/.test(h.title) || (c.agentId === 'codex' && !same(h.cwd, dir))) continue;
     out.push({ id: c.id, agentId: c.agentId, title: h.title, at: c.at, ...(files ? { file: c.file } : {}) });
     if (out.length >= max) break;
   }

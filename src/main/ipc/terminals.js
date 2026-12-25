@@ -8,6 +8,8 @@ const agents = require('../agents');
 const projects = require('../projects');
 const records = require('../agent-records');
 const { helperBrief, nextTaskBrief, teamName, planRequest, goneMessage } = require('../team');
+const orchestre = require('./orchestre');
+const { leads, real, chiefSaid } = orchestre;
 const { tagOf, writeBudget, claudeSettings } = require('../app-helpers');
 const freshConversation = require('../fresh-conversation');
 const { forgetSession, taskId } = require('../task-log');
@@ -65,7 +67,8 @@ async function typeRequest(ctx, id, text, { quiet = false, stillOk = null } = {}
 // Claude reads it from Brique's hooks; the other AIs at the end of the request (../equipe.js suite).
 function teamNews(ctx, meta, text) {
   if (meta?.kind !== 'agent' || meta.agentId === 'claude' || !meta.projectId || projects.get(meta.projectId)?.nu) return '';
-  const plan = meta.droits === 'plan' ? ` (Brique : ${PLAN_ASKED}.)` : '';
+  const chief = chiefSaid(ctx, meta);
+  const plan = `${meta.droits === 'plan' ? ` (Brique : ${PLAN_ASKED}.)` : ''}${chief && ` (Brique : ${chief}.)`}`;
   try { return `${plan}${ctx.equipe?.suite(meta.projectId, tagOf(meta), text) || ''}`; } catch { return plan; }
 }
 
@@ -177,11 +180,12 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   const start = records.startSession(project, { ...record, role }, { resume: Boolean(resume), all: list });
   const reglage = modeles.clean(wantedReglage || known?.reglage || modeles.chosen(prefs, agentId));
   // Nobody reads the plan of a helper or of a task: they do the work.
+  if (team || seul || project.essai) delete reglage.orchestre;
   const asked = [wantedDroits, known?.droits].find(isDroits) || chosenDroits(prefs);
   const droits = asked === 'plan' && (team || seul) ? 'auto' : asked;
   const command = agents.launchCommand(agentId, project, {
     droits: projects.untrustedImport(project) ? 'demander' : droits,
-    resume: start.resume, sessionId: start.sessionId, reglage, reglageChanged: Boolean(known?.reglage && !modeles.same(known.reglage, reglage)), fresh: claudeSettings(ctx).fresh, espace, partout: prefs.get('partout') === true,
+    resume: start.resume, sessionId: start.sessionId, reglage: real(ctx, agentId, reglage), reglageChanged: Boolean(known?.reglage && !modeles.same(known.reglage, reglage)), fresh: claudeSettings(ctx).fresh, espace, partout: prefs.get('partout') === true,
   });
   if (!command) throw new Error(`${agents.byId(agentId)?.name || 'Cet agent'} n’est pas installé. Va dans « Connexions ».`);
   if (agentId === 'gemini' && !process.env.BRIQUE_FAKE_AGENT) {
@@ -202,6 +206,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   // « Relancer »: the same agent goes on counting its tokens.
   if (ctx.taskLog?.tokens?.has(record.slot)) meta.tokens = ctx.taskLog.tokens.get(record.slot);
   if (team) meta.teamName = teamName(team);
+  if (team && known?.taille) Object.assign(meta, { taille: known.taille, modeleNom: known.modeleNom, chef: known.chef });
   if (espace) meta.espace = espace;
   if (seul) meta.seul = true;
   if (prefs.get('canal') === false) delete command.canal;
@@ -255,7 +260,7 @@ function keysFor(ctx, agentId) {
 // The AIs that can take over from that kind: installed, signed in, not at their own limit.
 function relays(ctx, project, agentId) {
   const ready = agents.catalog().filter((a) => a.installed && a.id !== agentId && (a.id !== 'gemini' || process.env.BRIQUE_FAKE_AGENT || ctx.secrets.has('gemini')) && agents.knownLoginStatus(a.id) !== false
-    && !ctx.limites.limited(a.id) && !(ASK_LESS.includes(a.id) && projects.untrustedImport(project))).map((a) => a.id);
+    && !ctx.limites.limited(a.id) && !(ASK_LESS.includes(a.id) && project && projects.untrustedImport(project))).map((a) => a.id);
   return [...PREFERRED.filter((id) => ready.includes(id)), ...ready.filter((id) => !PREFERRED.includes(id))];
 }
 
@@ -274,6 +279,8 @@ function teamGone(ctx, meta) {
 // too, except a chief left alone (its conversation is the one to resume).
 function closeAgent(ctx, id) {
   const snap = ctx.terminals.snapshot(id, { buffer: false });
+  // The helpers it leads go with it.
+  if (snap?.meta?.kind === 'agent' && !snap.meta.teamName) for (const s of ctx.agentSessions(snap.meta.projectId)) if (s.meta.taille && s.meta.chef === tagOf(snap.meta)) closeAgent(ctx, s.id);
   ctx.taskLog.finish(id, 'stopped');
   ctx.delivery.drop(id);
   ctx.awaitingReport.delete(id);
@@ -354,6 +361,7 @@ async function prepare(ctx, project, size) {
 
 function register(ctx) {
   const { handle, listen, send, tellAgent } = ctx;
+  ctx.failed = new Map(); // AI -> when one of its helpers stopped by itself
   ctx.pretes = new Map(); // terminal id -> what puts it in its project's list
 
   // A helper stopped before its report (closed: by the person; else its CLI stopped by itself, with exitCode, main.js):
@@ -365,9 +373,10 @@ function register(ctx) {
     ctx.awaitingReport.delete(id);
     const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
     log.warn('aide-arretee', { aide: waiting.name, terminal: id, code: exitCode, fermee: closed });
-    tellAgent(waiting.projectId, waiting.chief, goneMessage({
+    if (!closed && meta) ctx.failed.set(meta.agentId, Date.now());
+    ctx.tellReport(waiting.projectId, waiting.chief, goneMessage({
       name: waiting.name, tag: meta ? tagOf(meta) : id, exitCode, closed, lastWords: meta?.lastWords, screen: ctx.terminals.screen(id),
-    }));
+    }), { now: true });
   };
 
   // « Pause » of a game: when it was asked (an agent start that waited for memory since before it does not start), and
@@ -558,14 +567,16 @@ function register(ctx) {
     const snap = id && ctx.terminals.snapshot(id, { buffer: false });
     const open = snap?.meta?.kind === 'agent' && snap.meta.agentId === agentId && !snap.meta.prete ? snap : null;
     const live = open && open.status !== 'exited';
-    const again = live && !open.canal && AGAIN.includes(agentId);
+    // Only what it does with a request changes: its program goes on.
+    const sameModel = open && modeles.same(real(ctx, agentId, open.meta.reglage), real(ctx, agentId, reglage));
+    const again = live && !sameModel && !open.canal && AGAIN.includes(agentId);
     if (again && (open.status === 'busy' || open.asking)) throw new Error('Attends la fin de sa demande pour changer de modèle.');
     modeles.choose(ctx.prefs, agentId, reglage);
     send('modeles:changed', agentId);
     await freshSpare(agentId, reglage, { cols, rows });
     if (!open || modeles.same(open.meta.reglage, reglage)) return null;
     if (again) return replace(id, open.meta, { agentId, resume: true, slot: open.meta.slot || null, reglage, cols, rows });
-    if (live && !ctx.terminals.regler(id, reglage)) return { plusTard: true };
+    if (live && !sameModel && !ctx.terminals.regler(id, real(ctx, agentId, reglage))) return { plusTard: true };
     open.meta.reglage = reglage;
     records.patch(projects, open.meta.projectId, open.meta.slot, { reglage });
     send('term:meta', { id, meta: open.meta });
@@ -576,7 +587,7 @@ function register(ctx) {
     for (const id of [...ctx.pretes.keys()]) {
       const meta = ctx.terminals.snapshot(id, { buffer: false })?.meta;
       if (meta?.agentId !== agentId || modeles.same(meta.reglage, reglage)) continue;
-      if (ctx.terminals.regler(id, reglage)) { meta.reglage = reglage; send('term:meta', { id, meta }); continue; }
+      if (modeles.same(real(ctx, agentId, meta.reglage), real(ctx, agentId, reglage)) || ctx.terminals.regler(id, real(ctx, agentId, reglage))) { meta.reglage = reglage; send('term:meta', { id, meta }); continue; }
       await putAway(ctx, (m) => m === meta || m.slot === meta.slot);
       const project = projects.get(meta.projectId);
       if (project) prepare(ctx, project, size).catch(log.catcher('avance'));
@@ -623,6 +634,7 @@ function register(ctx) {
     }
     ctx.delivery.move(id, started.id);
     if (waiting) ctx.awaitingReport.set(started.id, waiting);
+    ctx.chef.moved(meta, started.meta);
     ctx.taches?.moved(id, started.id, started.meta);
     ctx.comparer?.moved(id, started.id, started.meta);
     send('term:closed', { id, replacedBy: started.id });
@@ -718,9 +730,10 @@ function register(ctx) {
   // one; or close it. chief: the tag of the agent that wrote the file.
   async function teamRequest({ projectId, request, chief: chiefTag }) {
     // The session is in « Pause »: a request the chief wrote just before stopping starts nobody.
-    if (pausedAt.has(projectId)) { log.info('equipe', { jeu: projectId, aide: request?.nom, ignoree: 'pause' }); return; }
+    if (pausedAt.has(projectId)) { log.info('equipe', { jeu: projectId, aide: request?.nom, ignoree: 'pause' }); return 'La personne a mis la session en pause.'; }
     const live = ctx.agentSessions(projectId);
     const chief = ctx.sessionFor(projectId, chiefTag);
+    if (leads(chief?.meta) && !request.fermer) return ctx.chef.give({ projectId, request: { ...request, taille: request.taille || 'moyenne' }, chief });
     const toChief = (text) => tellAgent(projectId, chief ? tagOf(chief.meta) : chiefTag, text);
     const catalog = agents.catalog();
     // A shared game not looked at yet: no Antigravity or OpenCode helper (startAgentFor says why).
@@ -757,16 +770,21 @@ function register(ctx) {
 
   // One request at a time per game: several files dropped together never pass the helper limit, nor start two
   // helpers with the same name. A request that cannot be done is said to the chief (its file is already gone).
-  const chains = new Map();
-  ctx.teamRequest = (info) => {
-    const run = (chains.get(info.projectId) || Promise.resolve()).then(() => teamRequest(info)).catch((err) => {
-      send('team:error', { projectId: info.projectId, error: `Équipe : ${err.message}` });
-      log.warn('equipe', { jeu: info.projectId, message: err.message });
-      tellAgent(info.projectId, info.chief, `Brique n’a pas pu lancer l’aide « ${info.request?.nom} » : ${err.message}`);
-    });
-    chains.set(info.projectId, run);
+  const chains = new Map(); // project id -> { last, going }
+  function inTurn(info) {
+    const line = chains.get(info.projectId) || { last: Promise.resolve(), going: 0 };
+    chains.set(info.projectId, line);
+    line.going += 1;
+    const run = line.last.then(() => teamRequest(info));
+    line.last = run.catch(() => {}).finally(() => { line.going -= 1; });
     return run;
-  };
+  }
+  ctx.teamRequest = (info) => inTurn(info).catch((err) => {
+    send('team:error', { projectId: info.projectId, error: `Équipe : ${err.message}` });
+    log.warn('equipe', { jeu: info.projectId, message: err.message });
+    tellAgent(info.projectId, info.chief, `Brique n’a pas pu lancer l’aide « ${info.request?.nom} » : ${err.message}`);
+  });
+  orchestre.register(ctx, { assign, inTurn, paused: (id) => pausedAt.has(id), going: (id) => Boolean(chains.get(id)?.going) });
 }
 
 module.exports = { register, typeRequest, startAgent, startAgentFor, closeAgent, relays, keysFor, roomForAgent, shortOfMemory, memoryMin };

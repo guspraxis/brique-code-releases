@@ -6,6 +6,7 @@ const { EventEmitter } = require('events');
 const { Inbox } = require('./inbox');
 
 const AGENTS = ['auto', 'claude', 'codex', 'agy', 'gemini', 'opencode'];
+const TAILLES = ['petite', 'moyenne', 'grosse', 'enorme']; // orchestre.js
 const MAX_HELPERS = 4;
 
 function teamName(text) {
@@ -21,7 +22,8 @@ function normalize(request = {}) {
   const fermer = request.fermer === true || request.close === true;
   const tache = String(request.tache || request.tâche || request.task || '').trim().slice(0, 4000);
   if (!fermer && !tache) throw new Error('il manque "tache" : ce que l’aide doit faire.');
-  return { nom, agent, tache, zone: String(request.zone || '').trim().slice(0, 400), fermer };
+  const taille = String(request.taille || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return { nom, agent, tache, ...(TAILLES.includes(taille) && { taille }), zone: String(request.zone || '').trim().slice(0, 400), fermer };
 }
 
 // The chief's tag (claude-1…) when the request names it: in "chef", or in "agent" when it holds a tag. "agent" is
@@ -41,7 +43,7 @@ function helperBrief(request, { tag, chief }) {
     `Ta tâche : ${request.tache}`,
     request.zone ? `Ta zone (ne modifie rien en dehors) : ${request.zone}.` : '',
     'D’autres IA travaillent en même temps : relis un fichier juste avant de le modifier. Fais la tâche jusqu’au bout et teste-la. Ne lance pas d’autres aides.',
-    `Quand tu as fini, écris equipe/rapports/${request.nom}.md en 3 à 8 lignes : ce qui est fait, les fichiers créés ou changés, ce que le chef doit relier ou savoir. Brique le donne au chef. Puis arrête-toi.`,
+    `Quand tu as fini, écris equipe/rapports/${request.nom}.md en 3 à 8 lignes : ce qui est fait, ce que tu as testé, les fichiers créés ou changés, ce que le chef doit relier ou savoir. Brique le donne au chef. Puis arrête-toi.`,
   ].filter(Boolean).join(' ');
 }
 

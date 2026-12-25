@@ -33,6 +33,7 @@
 .side-text { flex: 1; min-width: 0; }
 .side-text b, .side-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-text b { font-weight: inherit; }
+.side-row.helper { min-height: 26px; padding-left: 28px; }
 .side-row small { flex: none; color: var(--faint); font-size: 12px; }
 .side-talks { margin: 1px 0 8px 16px; padding-left: 8px; border-left: 1px solid var(--border); }
 .side-talks .dot { align-self: flex-start; margin-top: 7px; }

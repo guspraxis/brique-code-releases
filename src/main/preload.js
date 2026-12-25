@@ -92,6 +92,9 @@ contextBridge.exposeInMainWorld('brique', {
     modeles: (agentId) => call('modeles:list', agentId),
     choose: (agentId, reglage, opts) => call('modeles:choose', agentId, reglage, opts),
     onModeles: (fn) => on('modeles:changed', fn),
+    // « Orchestrateur »: the model of each size of task (orchestre.js); choix: { agentId, modele }, null: automatic.
+    orchestre: () => call('orchestre:etat'),
+    orchestreChoix: (taille, choix) => call('orchestre:choisir', taille, choix),
     // Demander / Plan / Auto / Bypass (droits.js), the same way.
     nextDroits: (droits) => call('droits:next', droits),
     changeDroits: (id, droits) => call('droits:change', id, droits),

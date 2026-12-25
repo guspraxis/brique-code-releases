@@ -25,14 +25,17 @@ const TOOLS = [
   },
   {
     name: 'equipe',
-    description: 'Travailler à plusieurs IA. "prendre" AVANT de modifier : une étape du plan ou ta demande (quoi) et les fichiers que tu vas changer (cibles). "finir" : fait et testé (quoi : une ligne utile aux autres). "rendre" : tu laisses. "dire" : 300 lettres à une autre IA, sans attendre de réponse. "avis" : la réponse d’une autre IA sur un choix difficile. "voir" : qui fait quoi.',
+    description: 'Travailler à plusieurs IA. "prendre" AVANT de modifier : une étape du plan ou ta demande (quoi) et les fichiers que tu vas changer (cibles). "finir" : fait et testé (quoi : une ligne utile aux autres). "rendre" : tu laisses. "dire" : 300 lettres à une autre IA, sans attendre de réponse. "avis" : la réponse d’une autre IA sur un choix difficile. "voir" : qui fait quoi. "confier" : une tâche à une aide, seulement si tu es le chef en mode orchestrateur.',
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['prendre', 'finir', 'rendre', 'dire', 'avis', 'voir'] },
-        quoi: { type: 'string', description: 'Numéro ou texte de l’étape, note, message ou question.' },
+        action: { type: 'string', enum: ['prendre', 'finir', 'rendre', 'dire', 'avis', 'voir', 'confier'] },
+        quoi: { type: 'string', description: 'Numéro ou texte de l’étape, note, message ou question. Avec confier : la tâche complète.' },
         cibles: { type: 'array', items: { type: 'string' } },
         a: { type: 'string', description: 'Avec dire : « Codex #2 ». Vide : toutes.' },
+        nom: { type: 'string', description: 'Avec confier : un mot pour l’aide, « menu ». Le même : elle continue.' },
+        taille: { type: 'string', enum: ['petite', 'moyenne', 'grosse', 'enorme'], description: 'Avec confier.' },
+        ia: { type: 'string', enum: ['claude', 'codex', 'agy', 'gemini', 'opencode'], description: 'Avec confier, seulement si la personne veut cette IA.' },
       },
       required: ['action'],
       additionalProperties: false,

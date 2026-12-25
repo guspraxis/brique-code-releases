@@ -79,6 +79,9 @@ class Assemblage {
     } finally { this.taken.delete(key); }
   }
 
+  // Its work is not in the project yet, or its report waits.
+  holds(id) { return this.busy.has(id) || this.asks.has(id) || this.reports.has(id); }
+
   meta(id) { return this.ctx.terminals.snapshot(id, { buffer: false })?.meta || null; }
 
   // A request ended ('finish' of task-log.js). False: this agent works in the project itself. Else what became of its work.
@@ -97,7 +100,7 @@ class Assemblage {
     this.ctx.send('espaces:state', { projectId: project.id, id, state: 'assemble' });
     const before = this.asks.get(id);
     try {
-      const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual(), meta, review: this.reads() && !before?.read });
+      const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual(), meta, review: this.reads() && !before?.read && !meta.taille });
       state = done.state;
       if (done.state === 'ajoute') this.ctx.taskLog?.files?.(project.id, entry.id, done.files);
       const ask = askAgent(done);

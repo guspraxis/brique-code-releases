@@ -260,14 +260,14 @@ function checkReport(id) {
     // Its conversation was started again meanwhile (fresh-conversation.js): its answer from before the /clear.
     const { lastWords } = snap.meta;
     delete snap.meta.lastWords;
-    tellAgent(waiting.projectId, waiting.chief, noReportMessage({ name: waiting.name, tag: tagOf(snap.meta), lastWords, screen: terminals.screen(id) }));
+    ctx.tellReport(waiting.projectId, waiting.chief, noReportMessage({ name: waiting.name, tag: tagOf(snap.meta), lastWords, screen: terminals.screen(id) }));
     // Its turn is over and the chief knows: no task to bring back with « Reprendre ».
     agentRecords.patch(projects, waiting.projectId, snap.meta.slot, { pending: false });
   }, 20000);
 }
 
 function notifyFinished(meta) {
-  if (!meta || meta.kind !== 'agent') return;
+  if (!meta || meta.kind !== 'agent' || ctx.chef?.atWork(meta)) return;
   send('agent:finished', meta);
   if (win && !win.isFocused() && Notification.isSupported()) {
     new Notification({ title: 'Brique Code', body: `${meta.name} #${meta.number} a terminé sa tâche.` }).show();
@@ -372,7 +372,11 @@ app.whenReady().then(() => {
       if (!project) return null;
       if (project.nu) { const no = mode === 'agent' && freeOutput(body, { env: s.env, dir: project.dir, own: project.dir }); return no ? JSON.parse(no) : null; }
       const said = answer(mode, body, { dir: project.dir, env: { ...s.env, BRIQUE_COUTS: projects.costsDir(project), CLAUDE_PROJECT_DIR: placeOf(project, s.meta) } });
-      return said ? JSON.parse(said) : null;
+      const out = said ? JSON.parse(said) : null;
+      const chief = mode === 'prompt' && ctx.chef.said(s.meta);
+      if (!chief) return out;
+      const more = out?.hookSpecificOutput;
+      return { ...out, hookSpecificOutput: { ...more, hookEventName: 'UserPromptSubmit', additionalContext: [more?.additionalContext, `Brique : ${chief}.`].filter(Boolean).join('\n') } };
     },
     asked: (id, q) => { const s = terminals.snapshot(id, { buffer: false }); if (s) notifyDesktop(`${s.meta.name} #${s.meta.number} ${q.title}.`); },
     reason: (id, request) => {
@@ -456,7 +460,10 @@ app.whenReady().then(() => {
     const hour = new Date(limite.until).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
     const wait = () => {
       const owes = awaitingReport.get(id);
-      if (owes) tellAgent(projectId, owes.chief, `L’aide « ${owes.name} » a atteint la limite de son abonnement : elle reprend seule ${limite.said ? hour : 'dès que possible'}. Continue ce qui n’en dépend pas.`);
+      if (owes) {
+        const next = meta.taille ? 'Confie-la à nouveau avec le même nom : une autre IA la prendra.' : `Elle reprend seule ${limite.said ? hour : 'dès que possible'}. Continue ce qui ne dépend pas d’elle.`;
+        ctx.tellReport(projectId, owes.chief, `L’aide « ${owes.name} » a atteint la limite de son abonnement. ${next}`, { now: true });
+      }
       notifyDesktop(`${meta.name} #${meta.number} a atteint sa limite${limite.said ? `, reprise ${hour}` : ''}.`);
     };
     if (prefs.get('relais') !== true) { wait(); return; }
@@ -568,6 +575,7 @@ app.whenReady().then(() => {
       notifyFinished(meta);
       if (meta?.teamName) checkReport(payload.id);
     }
+    if (payload.status === 'ready' && !payload.asking) ctx.chef.over(payload.id);
   });
 
   // A long Claude conversation whose memory note is written starts again (Réglages). Brique typed /clear:
@@ -584,12 +592,13 @@ app.whenReady().then(() => {
   // Handled here once (ipc/terminals.js), not by the pages: each open page used to start its own helper. A helper the
   // chief closes itself ({"fermer": true}) no longer owes a report: closed without a « gone » note (closeAgent).
   team.on('request', (info) => ctx.teamRequest(info));
-  team.on('report', ({ projectId, name, chief, text }) => {
+  team.on('report', ({ projectId, name, chief: asked, text }) => {
     const helper = agentSessions(projectId).find((s) => s.meta.teamName === name);
+    const chief = (helper && awaitingReport.get(helper.id)?.chief) || asked;
     if (helper) awaitingReport.delete(helper.id);
     // Reported: no unfinished task for « Reprendre » to bring back.
     if (helper) agentRecords.patch(projects, projectId, helper.meta.slot, { pending: false });
-    const tell = (more) => tellAgent(projectId, chief, `Rapport de l’aide « ${name} »${helper ? ` (${helper.meta.name} #${helper.meta.number})` : ''} : ${text}${more ? ` ${more}` : ''}`);
+    const tell = (more) => ctx.tellReport(projectId, chief, `Rapport de l’aide « ${name} »${helper ? ` (${helper.meta.name} #${helper.meta.number})` : ''} : ${text}${more ? ` ${more}` : ''}`);
     if (helper) ctx.assemblage.report(helper.id, tell);
     else tell('');
     send('team:report', { projectId, name, helperId: helper?.id || null });
@@ -631,6 +640,7 @@ app.whenReady().then(() => {
     agentDir: (project, tag) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); return s?.meta.espace ? placeOf(project, s.meta) : null; },
     terminalOf: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id,
     droits: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.meta.droits,
+    confier: (project, tag, args) => ctx.chef.confier(project, tag, args),
     refuses: (projectId, tag, tool, args) => ctx.comparer.refuses(agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id, tool, args),
     said: (project, tag, text) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); if (s) taskLog.said(s.id, text); },
     onMemory: (project) => boardLater(project.id),

@@ -267,6 +267,7 @@ const tests = [
   { name: 'team', script: 'ui-team.js' },
   { name: 'copies', script: 'ui-espaces.js' },
   { name: 'modeles', script: 'ui-modeles.js' },
+  { name: 'orchestre', script: 'ui-orchestre.js' },
   { name: 'undo', script: 'ui-annuler.js' },
   { name: 'tasks', script: 'ui-taches.js' },
   { name: 'compare', script: 'ui-comparer.js' },

@@ -186,6 +186,15 @@ function personalFolders(home = os.homedir()) {
   } catch { return []; }
 }
 
+// Files of these folders only, without the question « Adding a new directory » of --add-dir, asked again in each session.
+function withFolders(project, additionalDirectories) {
+  let settings = {};
+  try { settings = JSON.parse(fs.readFileSync(path.join(project.dir, CLAUDE_FLAGS_FILE), 'utf8')); } catch { /* the folders alone */ }
+  const file = '.brique/claude-dossiers.json';
+  fs.writeFileSync(path.join(project.dir, file), JSON.stringify({ ...settings, permissions: { ...settings.permissions, additionalDirectories } }, null, 2));
+  return file;
+}
+
 // Command that starts an agent inside a project. Its files (.brique/) are written by projects.js before.
 // fresh: « Remise à zéro automatique des longues conversations » (Réglages). reglage: modeles.js.
 function launchCommand(agentId, project, { resume = false, sessionId = null, reglage = null, reglageChanged = false, fresh = true, espace = null, partout = false, droits = 'auto' } = {}) {
@@ -198,7 +207,8 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, reg
   let args = [];
   let guard = null;
   let canal = null;
-  const shared = ['equipe', 'pieces-jointes', 'memoire-ia', '.brique/guides', 'node_modules'].map((d) => path.join(project.dir, d)).filter((d) => espace && fs.existsSync(d));
+  const own = ['equipe', 'pieces-jointes', 'memoire-ia', '.brique/guides', 'node_modules'].map((d) => path.join(project.dir, d)).filter((d) => fs.existsSync(d));
+  const shared = espace ? own : [];
   const open = partout && !require('./projects').untrustedImport(project) ? personalFolders() : [];
   const more = [...shared, ...open];
   if (agent.id === 'claude') {
@@ -213,8 +223,9 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, reg
     // Denied in the settings too: two locks, as a Workflow run can cost hundreds of dollars.
     // The project's CLAUDE.md is the person's: Brique's rules and skills are added on the side.
     if (!project.nu) args.push('--disallowedTools', claudeOffTools().join(','), '--append-system-prompt-file', RULES, '--plugin-dir', '.brique/claude');
-    // Its own copy (espaces.js): these folders are links to the project's.
-    if (more.length) args.push('--add-dir', ...more);
+    // Its own copy (espaces.js): these folders are links to the project's. A project not looked at yet: Claude asks for each.
+    if (more.length && require('./projects').untrustedImport(project)) args.push('--add-dir', ...more);
+    else if (more.length) args[args.indexOf('--settings') + 1] = withFolders(project, [...own, ...open]);
     args.push(...strength, ...session);
   } else if (agent.id === 'codex') {
     const askFirst = require('./projects').untrustedImport(project);

@@ -24,8 +24,8 @@ class McpBridge {
   // file: where the port and token are written. notify(ask, project): the desktop notification.
   // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
   // agentIn(project, folder): the tag of the AI that works alone in that folder.
-  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, cles = null, yeux = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
-    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, cles, yeux, droits, direct, said, onMemory, file, log });
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, confier = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, cles = null, yeux = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, confier, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, cles, yeux, droits, direct, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
     this.afterWork = new Map(); // `${project id}/${tag}` -> what to send once that agent's copy is in the project
     this.githubWait = 150 * 1000;
@@ -234,6 +234,7 @@ class McpBridge {
         if (others.length) lines.push('Les autres :', ...others.map(lineOf));
         return { ok: true, text: lines.join('\n') };
       }
+      if (args.action === 'confier') return { ok: true, text: await this.confier(project, tag, args) };
       if (args.action === 'finir') {
         const done = equipe.finir(project.id, tag, { note: args.quoi });
         this.said?.(project, tag, args.quoi);

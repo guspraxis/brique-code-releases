@@ -193,6 +193,11 @@
 .compare-line { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: none; color: var(--text); font-size: 13px; text-align: left; }
 .compare-line[hidden] { display: none; }
 .compare-line:hover { background: var(--panel); }
+.team-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; margin-bottom: 8px; font-size: 13px; }
+.team-line[hidden] { display: none; }
+.team-one { display: flex; align-items: center; gap: 7px; max-width: 100%; height: 30px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 12.5px; }
+.team-one:hover { background: var(--panel); }
+.team-one .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compare-picks { display: grid; gap: 10px; margin: 16px 0; }
 .compare { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .compare-top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; }

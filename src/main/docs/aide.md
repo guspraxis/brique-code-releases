@@ -85,6 +85,12 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   compte » garde ton réglage à toi. Un effort plus haut réfléchit plus longtemps et use plus de ton abonnement. Ton choix
   reste pour les conversations suivantes de cette IA. Il se change en pleine conversation, quand l'IA a fini (Codex et
   Antigravity : à tout moment, pour la demande suivante ; Gemini : à la conversation suivante).
+- **Orchestrateur** : dans le même menu, à côté de « Un modèle ». L'IA choisie dans la barre devient le chef : elle découpe ta
+  demande, donne chaque tâche à une aide, relit et te répond. Le modèle dépend de la taille de la tâche (petite, moyenne,
+  grosse, énorme) et des IA que tu as connectées : seulement Claude, seulement Antigravity, ou les deux avec Codex. Une IA
+  proche de sa limite passe après les autres. Tu peux fixer un modèle pour chaque taille. Les aides se voient au-dessus de
+  la barre et sous leur chef, à gauche : un clic pour lire leur travail. Elles se ferment quand tout est fini. Pour une
+  petite demande, un seul modèle coûte moins cher.
 - **Testé ou pas** : sous une réponse qui a changé du code, Brique dit ce qui a vraiment été lancé : « Testé : 12 tests
   réussis », « Vu dans l'aperçu », ou « Rien n'a été testé » avec un bouton « Faire tester ».
 - **Ce qu'elle fait sans te demander** : le menu à côté, le même pour toutes les IA. « Demander » : un oui avant chaque
@@ -105,7 +111,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Une copie pour les tâches et les aides** : lancées à plusieurs en même temps, elles travaillent chacune dans une copie
   du projet. Brique assemble leur travail, lance les tests, puis l'ajoute. Si les tests échouent ou si deux IA ont changé
   les mêmes lignes, l'IA corrige elle-même (2 essais), puis c'est toi qui décides dans « À valider ». La copie disparaît
-  ensuite et sa conversation est rangée avec celles du projet, dans l'appli Claude aussi. Il faut Git.
+  ensuite et sa conversation est rangée avec celles du projet, dans l'appli Claude aussi (celle d'une aide ne reste pas
+  dans la liste : son chef a son rapport). Il faut Git.
 - **Relu par une autre IA** (À valider) : le travail fait dans une copie est relu avant d'entrer dans le projet, par une IA
   qui n'a pas suivi la conversation : une autre marque si elle est prête, sinon la même dans une conversation neuve. Elle
   cherche les bugs, les tests affaiblis et le code en trop. Une seule fois, et seulement les changements.

@@ -1,4 +1,5 @@
 // The AIs of a project: the conversation of one, or their real terminals side by side, and the request bar.
+import { teamLine } from './equipe-ui.js';
 import { h, icon, clear, toast, timeAgo, modal, whenIs } from './ui.js';
 import { state, subscribe, liveSessions, spare, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
 import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
@@ -88,9 +89,10 @@ export function renderSwarm(root) {
     onFix: () => { if (!input.value.trim()) input.value = 'À corriger : '; input.focus(); autosize(); },
   });
   const compared = compareLine();
+  const team = teamLine();
   const asked = askLine(projectId);
   const chatHead = h('div', { class: 'chat-head', style: { display: 'none' } });
-  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, asked.el, chips, sendBar));
+  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, team.el, asked.el, chips, sendBar));
   acceptDrops(sendBar, add);
   acceptDrops(emptyBox, add);
 
@@ -338,6 +340,7 @@ export function renderSwarm(root) {
     // Terminals side by side: the one in use.
     const mine = n ? talking || sessions.find((s) => s.id === state.focusedId) || sessions[0] : null;
     droitsOf = mine && !mine.meta.prete ? mine.id : null;
+    team.show(mine);
     droits.show(droitsOf ? mine.meta.droits : nextDroits);
     swarm.classList.toggle('talking', Boolean(reading));
     swarm.classList.toggle('alone', !n);
@@ -461,7 +464,7 @@ export function renderSwarm(root) {
   window.addEventListener('resize', onResize);
   const offSizes = onSizesChange(renderSizes);
   return () => {
-    off(); offSizes(); modele.dispose(); compared.dispose(); asked.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    off(); offSizes(); modele.dispose(); compared.dispose(); team.dispose(); asked.dispose(); saved.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
     for (const entry of paneEls.values()) entry.offTrust();
   };
 }

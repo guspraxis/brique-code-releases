@@ -1,4 +1,5 @@
 // The left of the window: new conversation, search, the projects with the open one's conversations under it, the settings.
+import { chiefOf, helpersOf, helperSays } from './equipe-ui.js';
 import { h, icon, timeAgo } from './ui.js';
 import { state, update, subscribe, projectSessions, agentInfo, newTalk } from './store.js';
 import { startAgent } from './agents.js';
@@ -49,20 +50,26 @@ export function initSidebar(el, { openProject }) {
   }, icon('trash')));
 
   function drawTalks() {
-    const live = projectSessions();
+    // A helper stands under the AI it works for.
+    const open = projectSessions();
+    const live = open.filter((s) => !chiefOf(s));
     const here = state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle;
-    const rows = live.map((s) => {
+    const rows = live.flatMap((s) => {
       const mine = past.find((c) => c.terminal === s.id);
       const [dot, note] = says(s);
       const who = `${short[s.meta.agentId] || s.meta.name}${live.filter((x) => x.meta.agentId === s.meta.agentId).length > 1 ? ` #${s.meta.number}` : ''}`;
       const title = mine?.title || s.meta.teamName || 'Nouvelle conversation';
-      return line(h('button', {
+      const helpers = helpersOf(s).map((x) => h('button', {
+        class: `side-row helper${here && x.id === state.focusedId ? ' on' : ''}`, title: `Aide lancée par ${who}`,
+        onclick: () => update({ view: 'workspace', tab: 'swarm', focusedId: x.id, maximizedId: null }),
+      }, h('span', { class: `dot ${helperSays(x)[0]}` }), h('span', { class: 'side-text' }, h('small', {}, `${x.meta.teamName} · ${x.meta.modeleNom}`))));
+      return [line(h('button', {
         class: `side-row${here && s.id === (state.focusedId || live[0].id) ? ' on' : ''}`, title,
         onclick: () => update({ view: 'workspace', tab: 'swarm', focusedId: s.id, maximizedId: state.maximizedId ? s.id : null }),
-      }, h('span', { class: `dot ${dot}` }), h('span', { class: 'side-text' }, h('b', {}, title), h('small', {}, `${who} · ${note}`))), forget(s.id, title, true));
+      }, h('span', { class: `dot ${dot}` }), h('span', { class: 'side-text' }, h('b', {}, title), h('small', {}, `${who} · ${note}`))), forget(s.id, title, true)), ...helpers];
     });
     // Closed since the list was read: it is an earlier one now.
-    const old = past.filter((c) => !live.some((s) => s.id === c.terminal));
+    const old = past.filter((c) => !open.some((s) => s.id === c.terminal));
     const shown = all ? old : old.slice(0, Math.max(0, MAX - live.length));
     rows.push(...shown.map((c) => line(h('button', {
       class: 'side-row old', title: `Rouvrir : ${c.title}`,
