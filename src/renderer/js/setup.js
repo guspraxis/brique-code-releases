@@ -143,7 +143,7 @@ export function renderSetup(root, { done }) {
   function voiceStep() {
     if (facts.whisper?.installed) return [ok('Dictée vocale prête', `${facts.whisper.model}, sur ton PC. Clique sur le micro ou appuie sur F8 pour parler.`)];
     return [
-      h('p', {}, `Parle à tes agents au lieu d’écrire. La voix est transcrite sur ton PC, rien ne part sur internet. Téléchargement unique d’environ ${facts.whisper?.downloadMb || 600} Mo.`),
+      h('p', {}, `Parle à tes IA au lieu d’écrire. La voix est transcrite sur ton PC, rien ne part sur internet. Téléchargement unique d’environ ${facts.whisper?.downloadMb || 600} Mo.`),
       h('div', { class: 'row' }, button('Installer la dictée', 'mic', whisper), button('Pas maintenant', null, () => { pref.set('voice', 'non'); go(step + 1); }, 'subtle')),
     ];
   }
@@ -157,7 +157,7 @@ export function renderSetup(root, { done }) {
       h('h2', { style: { margin: '0 0 6px' } }, all ? 'Tout est prêt !' : 'Presque prêt'),
       h('p', {}, all ? 'Décris ton projet, tes IA travaillent dessus ensemble.' : 'Tu peux commencer, et régler ce qui manque quand tu veux (accueil › « Vérifier mon installation »).'),
       ...lines,
-      h('p', { class: 'faint', style: { marginTop: '12px' } }, 'Brique ne remplace pas ton abonnement IA : c’est lui qui fait travailler tes agents, payé chez son éditeur (Anthropic, OpenAI ou Google). Il n’y a aucun crédit à acheter dans Brique.'),
+      h('p', { class: 'faint', style: { marginTop: '12px' } }, 'Brique ne remplace pas ton abonnement IA : c’est lui qui fait travailler tes IA, payé chez son éditeur (Anthropic, OpenAI ou Google). Il n’y a aucun crédit à acheter dans Brique.'),
     ];
   }
 

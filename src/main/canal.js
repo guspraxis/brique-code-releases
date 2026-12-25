@@ -36,7 +36,7 @@ class Canal {
   onData(cb) { this.on.data.push(cb); }
   onExit(cb) { this.on.exit.push(cb); }
   // 'etat': it started or stopped working. 'texte' ({ message_id, delta }): what it writes. 'conversation' (id).
-  // 'pas': an action is over, the moment to tell it something (glisse). 'terminal': the real one took over.
+  // 'pas' (files it changed): an action is over, the moment to tell it something (glisse). 'terminal': the real one took over.
   // 'demande' (question, done): a question for the person; gives back what to call if it no longer waits.
   ecoute(what, cb) { this.on[what].push(cb); }
   say(what, ...args) { return this.on[what].map((cb) => cb(...args)); }

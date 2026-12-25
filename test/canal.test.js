@@ -22,12 +22,12 @@ function world(t, { rules, mode = '', kind = 'codex', ...canal } = {}) {
     return pty;
   });
   const direct = new Direct({ hold: (id, on) => terminals.hold(id, on) });
-  const events = { status: [], conversation: [], pas: 0 };
+  const events = { status: [], conversation: [], pas: 0, files: [] };
   terminals.on('status', (e) => events.status.push(e.status));
   terminals.on('conversation', (e) => events.conversation.push(e.conversation));
   terminals.on('texte', ({ id, ...piece }) => direct.wrote(id, piece));
   terminals.on('answered', ({ id }) => direct.drop(id));
-  terminals.on('pas', () => { events.pas += 1; });
+  terminals.on('pas', ({ files }) => { events.pas += 1; events.files.push(...files); });
   terminals.question = (id, q, done) => direct.ask(id, q, done);
   if (rules) terminals.rules = (_id, action) => rules(action);
   const { id } = terminals.start({ command: { file: process.execPath, args: ['vieux chemin'], canal: { kind, args: [kind === 'acp' ? FAKE_ACP : FAKE, mode], ...canal } }, cwd: os.tmpdir(), meta: { name: 'Codex', kind: 'agent' } });
@@ -91,6 +91,12 @@ test('the project’s rules answer alone, else the person does, here or in the t
   await w.ready();
   assert.strictEqual(w.direct.question(w.id), null);
   assert.match(w.screen(), /decline\s+Reçu/);
+  assert.deepStrictEqual(w.events.files, []);
+  await run('FICHIER /ailleurs/a.txt');
+  await until(() => w.direct.question(w.id));
+  w.terminals.write(w.id, 'o', 'pc:1');
+  await w.ready();
+  assert.deepStrictEqual(w.events.files, ['/ailleurs/a.txt']); // told to the other AIs
 });
 
 test('told something while it works, then stopped', async (t) => {
@@ -163,6 +169,7 @@ test('ACP: its conversation is kept, the rules answer, the person does for the r
   await w.ready();
   const edit = w.terminals.fil(w.id).items.find((x) => x.kind === 'modifier');
   assert.deepStrictEqual([edit.plus, edit.minus, edit.lines], [2, 1, ['-a', '+b', '+c']]);
+  assert.deepStrictEqual(w.events.files, ['/ailleurs/a.txt']);
 
   await run('CHOIX');
   await until(() => w.direct.question(w.id));

@@ -204,7 +204,15 @@ class Assemblage {
 
   // The agent is gone: its copy too, unless it holds work.
   leave(project, n) {
-    return this.espaces.close(project, n).catch(() => false).then((gone) => { if (gone) this.told(project, n, null, 'refuse'); this.changed(project.id); return gone; });
+    return this.espaces.close(project, n).catch(() => false).then(async (gone) => {
+      if (gone) { this.told(project, n, null, 'refuse'); await this.gather(project); }
+      this.changed(project.id);
+      return gone;
+    });
+  }
+
+  async gather(project) {
+    try { await this.espaces.gather(project); } catch (err) { log.warn('conversations', { jeu: project.id, message: err.message }); }
   }
 
   // Copies of agents that never came back. keep: the copies of agents « Reprendre » may bring back.
@@ -212,6 +220,7 @@ class Assemblage {
     for (const n of this.espaces.numbers(project)) {
       if (!keep.includes(n) && !this.running(project.id, n) && !this.taken.has(`${project.id}/${n}`)) await this.leave(project, n);
     }
+    await this.gather(project);
   }
 
   // For « Changements »: the copies of running agents and the ones that hold work.

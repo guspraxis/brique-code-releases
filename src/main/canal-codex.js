@@ -109,7 +109,9 @@ class CanalCodex extends Canal {
   }
 
   finished(item) {
-    if (['commandExecution', 'fileChange', 'mcpToolCall'].includes(item.type)) this.say('pas');
+    if (['commandExecution', 'fileChange', 'mcpToolCall'].includes(item.type)) {
+      this.say('pas', item.type === 'fileChange' && item.status === 'completed' ? (item.changes || []).flatMap((c) => [c.path, c.kind?.move_path]).filter(Boolean) : []);
+    }
     if (item.type === 'agentMessage') {
       if (this.wrote !== item.id && item.text) { this.newLine(); this.print(item.text); }
       this.newLine();

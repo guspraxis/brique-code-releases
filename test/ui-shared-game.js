@@ -1,6 +1,6 @@
 // UI test: a game opened from a friend's .zip (Accueil › Ouvrir un projet partagé; the test gives the file, no file
 // window). Until the person says they looked at it, its agents ask before acting: the import toast and the
-// bar under the tabs say so, with « J’ai regardé ce projet, mes agents peuvent agir seuls ». Antigravity and OpenCode do
+// bar under the tabs say so, with « J’ai regardé ce projet, mes IA peuvent agir seules ». Antigravity and OpenCode do
 // not start meanwhile. An agent asking the person shows « Attend ta réponse », and Brique types nothing into its
 // question: its note goes once the person answered. The files written after the yes are checked by run-ui.js.
 (async () => {
@@ -9,7 +9,7 @@
   const b = window.__brique;
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
-  const TRUST = 'J’ai regardé ce projet, mes agents peuvent agir seuls';
+  const TRUST = 'J’ai regardé ce projet, mes IA peuvent agir seules';
   const flat = (text) => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\s+/g, '');
   const seen = async (id, text) => flat((await window.brique.term.snapshot(id))?.buffer || '').includes(flat(text));
   const toastWith = (text) => [...document.querySelectorAll('.toast')].find((t) => t.textContent.includes(text));
@@ -21,7 +21,7 @@
   b.update({ view: 'home' });
   const importBtn = await until(() => [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Ouvrir un projet partagé')));
   importBtn?.click();
-  const toast = await until(() => toastWith('tes agents te demandent avant d’agir'));
+  const toast = await until(() => toastWith('tes IA te demandent avant d’agir'));
   check(toast, 'import toast');
   check(toast?.querySelector('button')?.textContent.includes(TRUST), 'button in the import toast');
   check(await until(() => b.state.view === 'workspace' && b.state.project?.untrustedImport === true), 'shared game opened, not looked at yet');
@@ -39,7 +39,8 @@
   }
 
   // 3. A Claude agent asks the person: « Attend ta réponse », and Brique's note waits for the answer.
-  document.querySelector('.agent-add')?.click();
+  document.querySelector('.side-new').click();
+  document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'agent ready');
   const agent = agents()[0];
   const label = () => document.querySelector(`.pane[data-id="${agent?.id}"] .state`)?.textContent || '';
@@ -60,7 +61,7 @@
   bar()?.querySelector('button')?.click();
   check(await until(() => !barShown()), 'bar gone');
   const done = await until(() => toastWith('C’est noté'));
-  check(done?.textContent.includes('Ceux déjà ouverts peuvent encore te demander'), `trust toast: ${done?.textContent}`);
+  check(done?.textContent.includes('Celles déjà ouvertes peuvent encore te demander'), `trust toast: ${done?.textContent}`);
   check(b.state.project?.untrustedImport === false, 'game no longer marked');
   try {
     const s = await window.brique.term.startAgent({ projectId, agentId: 'agy', cols: 80, rows: 24 });

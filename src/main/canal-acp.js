@@ -182,6 +182,7 @@ class CanalAcp extends Canal {
     const more = { ok: call.status === 'completed' && !(call.rawOutput?.metadata?.exit > 0), ms: at ? at - known.item.at : undefined };
     if (known.no) Object.assign(more, { ok: false, refused: true, out: known.no }); else if (act.kind !== 'modifier' && act.kind !== 'lire' || !more.ok) this.fil.output(known.item, outOf(call), more);
     this.fil.change(known.item, more);
+    if (more.ok && act.kind === 'modifier' && !this.replaying) this.say('pas', known.agreed || pathsOf(call));
     if (this.replaying || call.kind !== 'execute') return;
     const out = String(more.out || '').trimEnd().split('\n').slice(-8).join('\n');
     if (out) this.print(dim(`${cut(out, 1200)}\n`));

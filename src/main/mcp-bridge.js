@@ -10,6 +10,7 @@ const aide = require('./aide');
 const depot = require('./depot');
 const compte = require('./github-ia');
 const { lineOf } = require('./equipe');
+const { answer } = require('./mcp/brique-mcp');
 const memoire = require('./memoire');
 const souvenirs = require('./souvenirs');
 
@@ -68,10 +69,12 @@ class McpBridge {
       res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(data));
     };
-    const m = /^\/(?:outil\/([a-z_]+)|direct)$/.exec(req.url || '');
+    const m = /^\/(?:outil\/([a-z_]+)|direct|mcp\/([\w-]+))$/.exec(req.url || '');
     const given = Buffer.from(String(req.headers['x-brique-pont'] || ''));
     const expected = Buffer.from(String(this.token || ''));
     const tokenOk = given.length === expected.length && expected.length > 0 && crypto.timingSafeEqual(given, expected);
+    // Claude Code asks for a stream of news: none here.
+    if (tokenOk && m?.[2] && req.method !== 'POST') { reply(405, {}); return; }
     if (req.method !== 'POST' || req.headers.origin || !tokenOk || !m) {
       reply(403, { error: 'refusé' });
       return;
@@ -82,10 +85,26 @@ class McpBridge {
     req.on('end', async () => {
       let body;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { reply(400, { error: 'JSON' }); return; }
+      if (m[2]) { this.mcp(m[2], String(req.headers['x-brique-agent'] || ''), body || {}, res); return; }
       if (!m[1]) { this.live(String(req.headers['x-brique-terminal'] || ''), body, res); return; }
       if (!body.agent && body.dossier) try { body.agent = this.agentIn?.(this.projects.get(String(body.jeu || '')), String(body.dossier)); } catch { /* unknown */ }
       try { reply(200, this.withNews(await this.call(m[1], body), body)); } catch (err) { reply(200, text(err.message, true)); }
     });
+  }
+
+  // MCP over HTTP, for Claude Code. A call may wait for the person: the answer is a stream, opened at once and kept awake.
+  async mcp(jeu, tag, body, res) {
+    if (body.id === undefined || body.id === null) { res.writeHead(202); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+    res.write(': ok\n\n');
+    const awake = setInterval(() => res.write(': ok\n\n'), 20000);
+    const agent = /^[a-z]+-\d+$/.test(tag) ? tag : null;
+    const said = await answer(body, {
+      services: this.services?.names() || [],
+      call: async (tool, args) => { try { return this.withNews(await this.call(tool, { jeu, agent, args }), { jeu, agent }); } catch (err) { return text(err.message, true); } },
+    });
+    clearInterval(awake);
+    if (!res.destroyed) res.end(`event: message\ndata: ${JSON.stringify(said)}\n\n`);
   }
 
   // A hook of an AI's CLI (direct.js): it waits here as long as the person has not answered.

@@ -10,8 +10,8 @@
   const project = await window.brique.projects.create({ name: 'Voix ' + Date.now() });
   await b.openProject(project);
   await wait(300);
-  const adders = () => [...document.querySelectorAll('.agent-add')];
-  adders()[0].click(); await wait(400); adders()[0].click();
+  const add = (i = 0) => { document.querySelector('.side-new').click(); document.querySelectorAll('.agent-pick')[i].click(); };
+  add(0); await wait(400); add(0);
   const sessions = () => [...b.state.sessions.values()].filter((s) => s.meta.kind === 'agent');
   check(await until(() => sessions().length === 2 && sessions().every((s) => s.status === 'ready')), 'two agents ready');
   const panes = () => [...document.querySelectorAll('.pane')];

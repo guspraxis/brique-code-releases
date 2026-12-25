@@ -83,7 +83,7 @@ async function shareGame() {
     let info;
     try { info = await window.brique.projects.shareInfo(id); } catch (err) { toast(err.message, 'error'); m?.close(); return; }
     body.replaceChildren(
-      h('p', { style: { margin: 0 } }, 'Brique crée un fichier .zip à envoyer. Ton ami l’ouvre dans Brique (Accueil › Ouvrir un projet partagé) : il retrouve le projet avec sa mémoire, et ses agents savent tout ce qui a été fait. Tes clés et tes comptes ne sont jamais dedans.'),
+      h('p', { style: { margin: 0 } }, 'Brique crée un fichier .zip à envoyer. Ton ami l’ouvre dans Brique (Accueil › Ouvrir un projet partagé) : il retrouve le projet avec sa mémoire, et ses IA savent tout ce qui a été fait. Tes clés et tes comptes ne sont jamais dedans.'),
       h('div', {}, h('b', {}, 'Mémoire incluse : '), info.memory.length ? info.memory.join(', ') : 'aucune pour l’instant'),
       h('div', { class: 'faint' }, `${info.files} fichiers, ${megas(info.size)}.`, info.left ? ` ${info.left} fichiers trop gros laissés de côté (${megas(info.leftSize)}).` : ''));
   }

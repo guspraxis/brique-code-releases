@@ -210,7 +210,7 @@ function showTrust(entry, value) {
 
 // CLIs ask "do you trust this folder?" on the first launch in a game folder.
 // TUIs often move the cursor instead of printing spaces, so match with spaces removed.
-const TRUST = /(oneyoutrust|trustthisfolder|trust(this|the)(files|directory|contents)|doyoutrust)/i;
+const TRUST = /(trusteveryworktree|oneyoutrust|trustthisfolder|trust(this|the)(files|directory|contents)|doyoutrust)/i;
 
 export function writeData(id, data) {
   const entry = ensureTerm(id);

@@ -203,6 +203,30 @@ test('delivery: requests of a stopped agent wait for « Relancer », go with « 
   d.stop();
 });
 
+test('terminals: Claude Code says itself that it starts and ends', async () => {
+  const { spawn, ptys } = fakePtyFactory();
+  const t = new Terminals(spawn);
+  const { id } = t.start({ command: { file: 'x', args: [] }, cwd: os.tmpdir(), meta: { kind: 'agent' } });
+  const s = t.sessions.get(id);
+  ptys[0].emit('data', '❯\r\n⏵⏵ accept edits on (shift+tab to cycle)');
+  await wait(20);
+  s.lastOutput = Date.now() - 600;
+  t.tick();
+  assert.strictEqual(s.status, 'ready', 'its box is there');
+  t.says(id, true);
+  assert.strictEqual(s.status, 'busy', 'at once');
+  ptys[0].emit('data', '\x1b[2J\x1b[H✻ Réfléchit… (esc to interrupt)');
+  await wait(20);
+  t.tick();
+  t.says(id, false);
+  t.tick();
+  assert.strictEqual(s.status, 'busy', 'still at it on its screen: its own checks run');
+  ptys[0].emit('data', '\x1b[2J\x1b[H❯\r\n⏵⏵ accept edits on (shift+tab to cycle)');
+  await wait(450);
+  assert.strictEqual(s.status, 'ready');
+  t.killAll();
+});
+
 test('terminals: the folder question keeps the agent "starting"; once answered it is ready after a quiet moment', async () => {
   const { spawn, ptys } = fakePtyFactory();
   const t = new Terminals(spawn);
@@ -220,6 +244,13 @@ test('terminals: the folder question keeps the agent "starting"; once answered i
   assert.strictEqual(s.status, 'starting', 'cannot take a request yet');
   assert.deepStrictEqual(trust, [true]);
   assert.strictEqual(t.snapshot(id).trust, true);
+  // Claude Code's words for a project and for a copy: not work, in spite of « esc to cancel ».
+  for (const words of ['Trust this folder?', 'Trust every worktree listed in this folder, now or later?']) {
+    ptys[0].emit('data', `\x1b[2J\x1b[H${words}\r\n❯ No, exit\r\nYes\r\nenter to confirm · esc to cancel`);
+    await wait(60);
+    t.tick();
+    assert.strictEqual(s.status, 'starting', words);
+  }
   // Answered: the CLI redraws its own screen.
   ptys[0].emit('data', '\x1b[2J\x1b[HClaude Code\r\n> ');
   await wait(60);

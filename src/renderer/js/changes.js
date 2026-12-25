@@ -88,7 +88,7 @@ export function renderChanges(root) {
 
   function draw() {
     const copies = state.copies || [];
-    list.replaceChildren(...(copies.length ? copies.map(card) : [h('div', { class: 'empty-state' }, 'Aucune copie en ce moment. La première IA travaille dans ton projet ; les suivantes ont chacune leur copie, qui apparaît ici.')]));
+    list.replaceChildren(...(copies.length ? copies.map(card) : [h('p', { class: 'muted', style: { margin: '0 0 14px' } }, 'Aucune copie en ce moment. Tes IA travaillent directement dans le projet. Une IA lancée sur une tâche a sa copie, qui apparaît ici.')]));
   }
 
   function drawTests(result = null) {
@@ -117,9 +117,9 @@ export function renderChanges(root) {
       return h('label', { class: 'switch' }, box, h('span', {}, title, h('small', {}, text)));
     };
     options.replaceChildren(
-      toggle('actif', 'Une copie du projet par IA', 'Pour les prochaines IA, sauf le chef. La validation manuelle impose une copie à toutes les IA.'),
+      toggle('actif', 'Une copie pour les tâches et les aides', 'Plusieurs IA lancées en même temps sur des tâches ne se gênent pas. Les IA que tu ouvres travaillent directement dans le projet.'),
       toggle('relecture', 'Relu par une autre IA', 'Une IA qui n’a pas suivi la conversation relit chaque travail (une fois, seulement les changements), puis l’IA corrige. De préférence une autre marque, sinon la même dans une conversation neuve.'),
-      toggle('valider', 'Je valide chaque travail', 'Toute nouvelle IA, chef compris, travaille dans une copie à valider. Relance les IA déjà ouvertes dans le projet pour les isoler.'));
+      toggle('valider', 'Je valide chaque travail', 'Chaque nouvelle IA travaille dans une copie à valider. Relance les IA déjà ouvertes dans le projet pour les isoler.'));
   }
 
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '1000px' } },

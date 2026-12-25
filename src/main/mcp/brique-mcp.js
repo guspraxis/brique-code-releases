@@ -10,7 +10,8 @@ const readline = require('readline');
 
 const VERSION = '1.0.0';
 const GAME_DIR = path.resolve(__dirname, '..', '..');
-const GAME_ID = path.basename(GAME_DIR);
+// The folder's name is not always the project's (« Mon Site », an opened folder, is « mon-site »).
+const GAME_ID = process.env.BRIQUE_PROJET || path.basename(GAME_DIR);
 const PONT = process.env.BRIQUE_PONT || path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Brique Code', 'pont-mcp.json');
 // Who calls: the agent's terminal tag (BRIQUE_TAG, « claude-2 »), passed down by the agent's CLI; Brique shows its name.
 const AGENT = process.env.BRIQUE_AGENT || process.env.BRIQUE_TAG || null;
@@ -132,8 +133,7 @@ const TOOLS = [
 ];
 
 // « outils » only when a service is connected.
-function toolsNow() {
-  const services = readPont()?.services || [];
+function toolsNow(services) {
   return TOOLS.filter((t) => t.name !== 'outils' || services.length).map((t) => (t.name === 'outils' ? { ...t, description: t.description.replace('{services}', services.join(', ')) } : t));
 }
 
@@ -180,43 +180,39 @@ function forward(tool, args, id = null) {
   });
 }
 
-async function handle(msg) {
+// The answer to one message, null for a notification. Also used by Brique itself (mcp-bridge.js): call(tool, args, id).
+async function answer(msg, { services = [], call }) {
   const { id, method, params } = msg;
-  const isRequest = id !== undefined && id !== null;
+  if (id === undefined || id === null) return null;
+  const result = (r) => ({ jsonrpc: '2.0', id, result: r });
+  const error = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
   try {
     if (method === 'initialize') {
-      send({ jsonrpc: '2.0', id, result: {
+      return result({
         protocolVersion: params?.protocolVersion || '2025-06-18',
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'Brique', version: VERSION },
         instructions: 'Plusieurs IA travaillent dans ce projet : equipe "prendre" avant de modifier, "finir" après. memoire "chercher" et "retenir" : ce que les IA savent déjà du projet. apercu : ouvrir, regarder et tester le site ou l’appli. presenter pose une question à la personne.',
-      } });
-    } else if (method === 'tools/list') {
-      send({ jsonrpc: '2.0', id, result: { tools: toolsNow() } });
-    } else if (method === 'tools/call') {
-      const name = params?.name;
-      if (!TOOLS.some((t) => t.name === name)) send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Outil inconnu : ${name}` } });
-      else {
-        const result = await forward(name, params?.arguments, id);
-        // A cancelled call gets no answer (MCP: the client already dropped it).
-        if (!cancelled.delete(id)) send({ jsonrpc: '2.0', id, result });
-      }
-    } else if (method === 'ping') {
-      send({ jsonrpc: '2.0', id, result: {} });
-    } else if (method === 'notifications/cancelled') {
-      const req = inflight.get(params?.requestId);
-      if (req) {
-        cancelled.add(params.requestId);
-        inflight.delete(params.requestId);
-        req.destroy(new Error('annulé'));
-      }
-    } else if (isRequest) {
-      send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Méthode inconnue : ${method}` } });
+      });
     }
-    // Notifications (notifications/initialized, cancelled…): nothing to answer.
-  } catch (err) {
-    if (isRequest) send({ jsonrpc: '2.0', id, error: { code: -32603, message: err.message } });
+    if (method === 'tools/list') return result({ tools: toolsNow(services) });
+    if (method === 'tools/call') return TOOLS.some((t) => t.name === params?.name) ? result(await call(params.name, params.arguments || {}, id)) : error(-32602, `Outil inconnu : ${params?.name}`);
+    return method === 'ping' ? result({}) : error(-32601, `Méthode inconnue : ${method}`);
+  } catch (err) { return error(-32603, err.message); }
+}
+
+async function handle(msg) {
+  if (msg.method === 'notifications/cancelled') {
+    const req = inflight.get(msg.params?.requestId);
+    if (!req) return;
+    cancelled.add(msg.params.requestId);
+    inflight.delete(msg.params.requestId);
+    req.destroy(new Error('annulé'));
+    return;
   }
+  const said = await answer(msg, { services: readPont()?.services, call: forward });
+  // A cancelled call gets no answer (MCP: the client already dropped it).
+  if (said && !cancelled.delete(msg.id)) send(said);
 }
 
 // Run by an agent: listens on stdin. Required by Brique's tests: only gives its tool list.
@@ -234,4 +230,4 @@ if (require.main === module) {
   rl.on('close', () => process.exit(0));
 }
 
-module.exports = { TOOLS };
+module.exports = { TOOLS, answer };

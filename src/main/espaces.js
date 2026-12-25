@@ -338,6 +338,12 @@ class Espaces {
     });
   }
 
+  // The conversations of the copies that are gone go to the project's own.
+  gather(project) {
+    if (!root() || process.env.BRIQUE_FAKE_AGENT) return null;
+    return this.versions.serial(project, async () => require('./conversations').rejoin(project, path.join(root(), String(project.id)), { keep: this.numbers(project) }));
+  }
+
   numbers(project) {
     try { return fs.readdirSync(path.join(root(), project.id)).filter((f) => /^\d+$/.test(f) && this.exists(project, f)).map(Number).sort((a, b) => a - b); } catch { return []; }
   }

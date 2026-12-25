@@ -1,7 +1,7 @@
 {
   "name": "brique-code",
   "productName": "Brique Code",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Plusieurs IA qui codent ensemble sur le même projet.",
   "main": "src/main/main.js",
   "author": "guspraxis",
@@ -86,5 +86,10 @@
       "repo": "brique-code-releases"
     },
     "afterPack": "build/after-pack.js"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }

@@ -28,10 +28,26 @@ if (process.argv.includes('--relecture')) {
   process.exit(0);
 }
 
+const brique = () => JSON.parse(fs.readFileSync('.brique/mcp.json', 'utf8')).mcpServers.Brique;
+// A tool of Brique, called like Claude Code does (over HTTP) or like the others (a program).
+async function callTool(name, params) {
+  const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: params } });
+  if (process.env.BRIQUE_JETON) {
+    const res = await fetch(brique().url, { method: 'POST', headers: { 'x-brique-pont': process.env.BRIQUE_JETON, 'x-brique-agent': process.env.BRIQUE_TAG }, body: call });
+    return JSON.parse(/^data: (.+)$/m.exec(await res.text())[1]).result.content;
+  }
+  const { command, args, env } = JSON.parse(fs.readFileSync('.agents/mcp_config.json', 'utf8')).mcpServers.Brique;
+  const child = require('child_process').spawn(command, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
+  child.stdin.write(`${call}\n`);
+  let got = '';
+  for await (const d of child.stdout) { got += d; if (got.includes('\n')) break; }
+  child.kill();
+  return JSON.parse(got).result.content;
+}
+
 // What Claude Code's own hooks send (projects.js liveHooks).
 async function direct(kind) {
-  const { port, token } = JSON.parse(fs.readFileSync(JSON.parse(fs.readFileSync('.brique/mcp.json', 'utf8')).mcpServers.Brique.env.BRIQUE_PONT, 'utf8'));
-  const hook = async (body) => (await fetch(`http://127.0.0.1:${port}/direct`, { method: 'POST', headers: { 'x-brique-pont': token, 'x-brique-terminal': process.env.BRIQUE_TERM_ID }, body: JSON.stringify(body) })).text();
+  const hook = async (body) => (await fetch(new URL('/direct', brique().url), { method: 'POST', headers: { 'x-brique-pont': process.env.BRIQUE_JETON, 'x-brique-terminal': process.env.BRIQUE_TERM_ID }, body: JSON.stringify(body) })).text();
   const answer = ['Je prépare la page **Contact**.\n\n', '- un formulaire simple\n', '- une carte\n', '- les horaires\n'];
   for (const [index, delta] of answer.entries()) { await hook({ hook_event_name: 'MessageDisplay', message_id: 'm1', index, delta, final: index === 3 }); await new Promise((r) => setTimeout(r, 700)); }
   says(answer.join(''));
@@ -55,12 +71,11 @@ function actLike(text) {
   }
   const tool = /^(EQUIPE|APERCU) (\{.*\})/.exec(text);
   if (tool) {
-    const { command, args, env } = JSON.parse(fs.readFileSync('.brique/mcp.json', 'utf8')).mcpServers.Brique;
-    const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool[1].toLowerCase(), arguments: JSON.parse(tool[2]) } });
-    const child = require('child_process').spawn(command, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
-    let got = '';
-    child.stdout.on('data', (d) => { got += d; if (!got.includes('\n')) return; if (tool[1] === 'APERCU') { uses('z', 'mcp__Brique__apercu', JSON.parse(tool[2])); gives('z', JSON.parse(got).result.content); } process.stdout.write(`\r\nOutil : ${JSON.parse(got).result.content.map((c) => c.text || c.type).join(' / ').replace(/\s+/g, ' ')}\r\n> `); child.kill(); });
-    child.stdin.write(`${call}\n`);
+    const input = JSON.parse(tool[2]);
+    callTool(tool[1].toLowerCase(), input).then((content) => {
+      if (tool[1] === 'APERCU') { uses('z', 'mcp__Brique__apercu', input); gives('z', content); }
+      process.stdout.write(`\r\nOutil : ${content.map((c) => c.text || c.type).join(' / ').replace(/\s+/g, ' ')}\r\n> `);
+    });
   }
   const task = /Ta tâche : FAIRE (\S+)/.exec(text); // a helper that changes a file
   if (task) {

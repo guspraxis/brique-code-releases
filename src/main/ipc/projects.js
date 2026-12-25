@@ -5,7 +5,7 @@ const { app, shell, dialog } = require('electron');
 const projects = require('../projects');
 
 // The game as the window sees it: untrustedImport = a shared game not looked at yet, shown with « J’ai regardé ce projet,
-// mes agents peuvent agir seuls » (renderer shared-game.js; it sends { importTrusted: true } to projects:update).
+// mes IA peuvent agir seules » (renderer shared-game.js; it sends { importTrusted: true } to projects:update).
 const view = (project) => ({ ...project, untrustedImport: projects.untrustedImport(project) });
 
 function register(ctx) {

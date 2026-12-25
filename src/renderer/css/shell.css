@@ -12,7 +12,6 @@
 .side-item kbd { border: 0; padding: 0; color: var(--faint); }
 .side-new { color: var(--text); font-weight: 600; }
 .side-new svg { color: var(--accent); stroke-width: 2.4; }
-.side-picks { display: grid; margin: 2px 0 6px; padding: 4px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--panel); }
 .agent-add { display: flex; align-items: center; gap: 10px; height: 31px; padding: 0 9px; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; }
 .agent-add:hover { background: var(--panel-3); }
 .agent-add.missing { opacity: .45; }

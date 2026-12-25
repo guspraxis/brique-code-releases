@@ -16,7 +16,8 @@
   check(next?.value === 'normal', 'Normal by default');
   pick(next, 'eco');
   check(await until(async () => (await window.brique.agents.nextMode()) === 'eco'), 'the choice is kept');
-  document.querySelector('.agent-add').click();
+  document.querySelector('.side-new').click();
+  document.querySelector('.agent-pick').click();
   check(await ready((s) => s.meta.mode === 'eco'), 'started in Éco');
   const first = agents()[0];
   check(await until(() => head(first)?.value === 'eco'), 'its head says Éco');

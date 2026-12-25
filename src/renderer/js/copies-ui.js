@@ -34,7 +34,7 @@ export function copiesBox() {
     const m = modal({
       title: 'Revenir à cette copie ?',
       body: [
-        h('p', { style: { margin: 0 } }, `Les fichiers du projet (mémoire, plan, scripts écrits par les agents, place .rbxl enregistrée) reviennent comme ${c.before ? 'avant la dernière restauration' : `le ${date(c.day)}`}.`),
+        h('p', { style: { margin: 0 } }, `Les fichiers du projet (mémoire, plan, scripts écrits par les IA) reviennent comme ${c.before ? 'avant la dernière restauration' : `le ${date(c.day)}`}.`),
         h('p', { class: 'faint', style: { margin: '8px 0 0' } }, 'Brique fait d’abord une copie de maintenant : tu pourras revenir en arrière. Rien n’est supprimé (les fichiers créés depuis restent).'),
       ],
       footer: [
@@ -43,7 +43,7 @@ export function copiesBox() {
           m.close();
           try {
             const r = await window.brique.copies.restore(projectId, c.id);
-            toast(`${r.files} fichiers remis. Dis à tes agents de relire memoire-ia/index.md.`, 'ok', 8000);
+            toast(`${r.files} fichiers remis. Dis à tes IA de relire memoire-ia/index.md.`, 'ok', 8000);
           } catch (err) { toast(err.message, 'error', 9000); }
           load();
         } }, icon('history'), 'Restaurer'),

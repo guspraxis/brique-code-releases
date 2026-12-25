@@ -30,7 +30,7 @@ export function paneMenu(session, { newConversation, restart }) {
   const el = h('div', { class: 'pane-menu', role: 'menu', hidden: true },
     undo,
     item('Faire relire par une autre IA', 'search', 'Une autre IA (une autre marque si possible) cherche les erreurs dans son dernier travail. Elle ne change rien, et ça utilise son abonnement.', () => secondLook(session)),
-    item('Nouvelle conversation', 'plus', 'Nouvelle conversation : l’agent oublie la conversation (pas le projet). Chaque action renvoie toute la conversation, donc une conversation neuve coûte beaucoup moins cher. À faire entre deux demandes sans rapport.', () => newConversation(session)),
+    item('Nouvelle conversation', 'plus', 'Nouvelle conversation : l’IA oublie la conversation (pas le projet). Chaque action renvoie toute la conversation, donc une conversation neuve coûte beaucoup moins cher. À faire entre deux demandes sans rapport.', () => newConversation(session)),
     item('Relancer', 'restart', 'Relancer (reprend la conversation)', () => restart(session.id)),
     used);
   const button = h('button', { class: 'icon-btn pane-more', title: 'Plus : annuler son travail, nouvelle conversation, relancer', 'aria-haspopup': 'menu', onclick: () => (el.hidden ? open() : close()) }, icon('dots'));

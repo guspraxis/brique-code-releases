@@ -25,7 +25,7 @@ export function diagnosticBox({ compact = false } = {}) {
   }
   return h('div', { class: 'form-card diagnostic', style: compact ? {} : { marginTop: '18px' } },
     h('b', {}, 'Ça marche pas ?'),
-    h('p', { class: 'faint', style: { margin: 0 } }, 'Brique vérifie tes agents IA, internet, la place sur le disque et le dossier du projet. Il répare ce qu’il peut tout seul et te dit le reste.'),
+    h('p', { class: 'faint', style: { margin: 0 } }, 'Brique vérifie tes IA, internet, la place sur le disque et le dossier du projet. Il répare ce qu’il peut tout seul et te dit le reste.'),
     h('div', {}, button),
     result);
 }

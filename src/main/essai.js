@@ -8,6 +8,7 @@ const projects = require('./projects');
 const prereqs = require('./prereqs');
 const log = require('./log');
 const { placeOf } = require('./espaces');
+const { claudeConversations } = require('./delete-game');
 const { READS } = require('./ipc/fil');
 const { startAgent, closeAgent } = require('./ipc/terminals');
 
@@ -199,6 +200,9 @@ class Essai {
       }
     } finally {
       if (now()) await closeAgent(this.ctx, id);
+      // Not one more conversation in the Claude app.
+      const said = a.id === 'claude' && !process.env.BRIQUE_FAKE_AGENT && claudeConversations(project.dir);
+      if (said) try { fs.rmSync(said, { recursive: true, force: true }); } catch { /* next time */ }
       this.term = null;
     }
   }

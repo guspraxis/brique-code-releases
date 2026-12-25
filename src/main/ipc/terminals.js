@@ -118,8 +118,8 @@ function conversationOf(project, slot) {
   return record ? records.currentSessionId(project.dir, record) : null;
 }
 
-// With manual approval even the chief works in its own copy of the project (../assemblage.js), made first. An agent brought back
-// goes where its conversation is. copy: a copy left with work, to go on with. A promise only when a copy is made.
+// An AI works in the project's folder. In its own copy (../assemblage.js): the ones that work side by side on tasks (team),
+// all of them with manual approval, and the one that takes over a copy left with work (copy). A promise only for these.
 function startAgent(ctx, opts) {
   const project = projects.get(opts.projectId);
   // An old conversation opened again: it goes on in the project itself, where it was had.
@@ -132,15 +132,20 @@ function startAgent(ctx, opts) {
   if (!project || !assemblage || !agents.catalog().some((a) => a.id === opts.agentId && a.installed)) return startAgentFor(ctx, opts);
   const list = records.read(project);
   const known = opts.slot && opts.resume ? list.find((r) => r.slot === opts.slot && r.agentId === opts.agentId) : null;
-  const chief = !opts.team && !ctx.agentSessions(project.id).some((s) => s.meta.role === 'main');
   const wanted = opts.copy || known?.espace || null;
-  if (!wanted && !opts.seul && !assemblage.manual() && (known || chief)) return startAgentFor(ctx, opts);
+  const shared = !opts.team && !opts.seul && !assemblage.manual();
+  if (!wanted && (shared || (known && !opts.seul && !assemblage.manual()))) return startAgentFor(ctx, opts);
   if (wanted && assemblage.running(project.id, wanted)) {
     if (opts.slot && ctx.agentSessions(project.id).some((s) => s.meta.slot === opts.slot && s.meta.espace === wanted)) return startAgentFor(ctx, opts);
     throw new Error('Une IA travaille déjà dans cette copie.');
   }
+  if (shared && !opts.copy) return assemblage.leave(project, wanted).then((gone) => (gone ? startAgentFor(ctx, opts) : ownCopy(ctx, project, opts, wanted, list)));
+  return ownCopy(ctx, project, opts, wanted, list);
+}
+
+function ownCopy(ctx, project, opts, wanted, list) {
   projects.writeAgentFiles(project);
-  return assemblage.place(project, { wanted, alone: opts.seul, used: list.map((r) => r.espace).filter(Boolean), agentId: opts.agentId })
+  return ctx.assemblage.place(project, { wanted, alone: opts.seul, used: list.map((r) => r.espace).filter(Boolean), agentId: opts.agentId })
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 
@@ -376,7 +381,7 @@ function register(ctx) {
     const spare = [...ctx.pretes.keys()].map((id) => ctx.agentSessions(opts?.projectId).find((s) => s.id === id)).find(Boolean);
     if (spare) {
       // The same AI, nothing else asked: that one.
-      if (spare.meta.agentId === opts.agentId && spare.status !== 'exited' && !opts.resume && !opts.conversation && !opts.mode) return { ...view(ctx, spare), reused: true };
+      if (spare.meta.agentId === opts.agentId && spare.status !== 'exited' && !opts.team && !opts.resume && !opts.conversation && !opts.mode) return { ...view(ctx, spare), reused: true };
       return putAway(ctx, (meta) => meta.projectId === opts.projectId).then(() => startOne(opts));
     }
     if (!shortOfMemory(ctx)) { pausedAt.delete(opts?.projectId); return startAgent(ctx, opts || {}); }

@@ -8,6 +8,8 @@ const { spawn } = require('child_process');
 const { Direct, codexWriting } = require('../src/main/direct');
 const { codexGuard } = require('../src/main/garde');
 const { McpBridge } = require('../src/main/mcp-bridge');
+const { answer } = require('../src/main/agent-hook');
+const { tmpDir } = require('./tmp');
 
 test('the text comes line by line, and leaves once the conversation has it', () => {
   const d = new Direct();
@@ -43,6 +45,47 @@ test('questions: one after the other, the first answer counts', () => {
   ask('ls');
   d.forget('t1');
   assert.strictEqual(got[1], null, 'closed: the hook is let go');
+});
+
+test('Brique answers Claude’s hooks and tools itself, for the right project and AI', async (t) => {
+  const dir = path.join(tmpDir('brique-pont-'), 'site');
+  fs.mkdirSync(path.join(dir, '.brique', 'sessions'), { recursive: true });
+  const env = { BRIQUE_TAG: 'claude-1', BRIQUE_SLOT: 'abc', BRIQUE_COUTS: path.dirname(dir), CLAUDE_PROJECT_DIR: dir };
+  const works = [];
+  const direct = new Direct({
+    works: (id, on) => works.push([id, on]),
+    rules: (id, mode, body) => { const said = answer(mode, body, { dir, env }); return said ? JSON.parse(said) : null; },
+  });
+  const calls = [];
+  const bridge = new McpBridge({ projects: { get: (id) => (id === 'site' ? { id, dir } : null) }, direct, file: path.join(dir, 'pont.json'), agentName: (p, tag) => tag });
+  bridge.call = async (tool, info) => { calls.push([tool, info]); return { content: [{ type: 'text', text: 'fait' }] }; };
+  await bridge.start();
+  t.after(() => bridge.stop());
+  const post = (route, body, headers = {}) => fetch(`http://127.0.0.1:${bridge.port}${route}`, { method: 'POST', headers: { 'x-brique-pont': bridge.token, 'x-brique-terminal': 't1', 'x-brique-agent': 'claude-1', ...headers }, body: JSON.stringify(body) });
+  const hook = async (body) => { const r = await (await post('/direct', { cwd: dir, ...body })).text(); return r ? JSON.parse(r).hookSpecificOutput : null; };
+
+  assert.strictEqual(await hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' } }), null);
+  assert.strictEqual((await hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git reset --hard' } })).permissionDecision, 'ask');
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'bonjour', session_id: '11111111-2222-4333-8444-555555555555', transcript_path: path.join(dir, 'x.jsonl') });
+  await hook({ hook_event_name: 'Stop' });
+  assert.deepStrictEqual(works, [['t1', true], ['t1', false]]);
+  assert.match(fs.readFileSync(path.join(dir, '.brique', 'sessions', 'abc.json'), 'utf8'), /11111111/);
+
+  const rpc = async (method, params, id = 1) => {
+    const r = await post('/mcp/site', { jsonrpc: '2.0', id, method, params });
+    return JSON.parse(/^data: (.+)$/m.exec(await r.text())[1]);
+  };
+  assert.strictEqual((await rpc('initialize', { protocolVersion: '2025-11-25' })).result.serverInfo.name, 'Brique');
+  const names = (await rpc('tools/list')).result.tools.map((x) => x.name);
+  assert.ok(names.includes('memoire') && !names.includes('outils'), String(names));
+  assert.strictEqual((await rpc('tools/call', { name: 'etat' }, 7)).result.content[0].text, 'fait');
+  assert.deepStrictEqual(calls, [['etat', { jeu: 'site', agent: 'claude-1', args: {} }]]);
+  assert.strictEqual((await rpc('tools/call', { name: 'rien' })).error.code, -32602);
+  assert.strictEqual((await rpc('server/discover')).error.code, -32601);
+  assert.strictEqual((await post('/mcp/site', { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+  assert.strictEqual((await fetch(`http://127.0.0.1:${bridge.port}/mcp/site`, { headers: { 'x-brique-pont': bridge.token } })).status, 405);
+  assert.strictEqual((await post('/mcp/site', {}, { 'x-brique-pont': 'faux' })).status, 403);
+  assert.strictEqual((await post('/mcp/site', {}, { origin: 'http://ailleurs' })).status, 403);
 });
 
 test('Codex: what it is writing, read on its screen', () => {
@@ -95,10 +138,14 @@ test('Codex: a dangerous command waits for the person, the others go', async () 
 });
 
 test('what Brique starts: Claude’s live hooks, Codex’s guard, none for « Tester mes IA »', (t) => {
-  const { hooks } = JSON.parse(JSON.stringify({ hooks: require('../src/main/projects').liveHooks(4321) }));
+  const base = require('../src/main/projects').hooks('/x/brique-hook.js', 'node');
+  const hooks = JSON.parse(JSON.stringify(require('../src/main/projects').liveHooks(base, 4321)));
+  assert.deepStrictEqual([hooks.PreToolUse[0].hooks[0].type, hooks.PreToolUse[0].matcher], ['http', base.PreToolUse[0].matcher]);
+  assert.deepStrictEqual(hooks.Stop.map((h) => h.hooks[0].type), ['command', 'http']);
+  assert.deepStrictEqual(hooks.SessionStart, base.SessionStart); // Claude Code only takes a program there
   assert.strictEqual(hooks.PermissionRequest[0].hooks[0].url, 'http://127.0.0.1:4321/direct');
   assert.ok(!JSON.stringify(hooks).includes('token') && hooks.MessageDisplay[0].hooks[0].headers['x-brique-pont'] === '$BRIQUE_JETON', 'no secret in the project');
-  assert.deepStrictEqual(require('../src/main/projects').liveHooks(''), {});
+  assert.deepStrictEqual(require('../src/main/projects').liveHooks(base, ''), base);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brique-garde-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const [one, two] = ['a', 'b'].map((p) => codexGuard({ dir: path.join(dir, p), exe: `/x/${p}`, bridge: path.join(dir, 'pont.json') }));

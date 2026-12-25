@@ -42,11 +42,11 @@ export function versionsBox() {
       h('button', { class: 'btn subtle small versions-publish', title: 'À cliquer quand tu mets cette version en ligne : tu pourras la corriger plus tard sans tes nouveautés', onclick: publish }, icon('rocket'), 'Marquer comme publiée'),
       h('button', { class: 'btn subtle small versions-save', onclick: saveNow }, icon('check'), 'Sauvegarder une version'));
     const intro = h('p', { class: 'faint', style: { margin: 0 } },
-      'Brique garde une version de tes fichiers après chaque tâche d’un agent, et toutes les 15 min quand tu modifies toi-même. Revenir en arrière ne supprime rien.');
+      'Brique garde une version de tes fichiers après chaque tâche d’une IA, et toutes les 15 min quand tu modifies toi-même. Revenir en arrière ne supprime rien.');
     const banner = mode.mode === 'correctif'
       ? h('div', { class: 'versions-fix', style: { borderLeft: '3px solid var(--yellow)', background: 'var(--panel-2)', borderRadius: '8px', padding: '10px 12px', display: 'grid', gap: '8px' } },
         h('b', {}, `Tu corriges la version publiée ${mode.n}`),
-        h('span', {}, 'Les fichiers sont revenus à cette version (les nouveautés sont mises de côté, rien n’est perdu). Corrige le bug (toi ou ton agent), mets en ligne, puis termine : les nouveautés reviennent avec la correction.'),
+        h('span', {}, 'Les fichiers sont revenus à cette version (les nouveautés sont mises de côté, rien n’est perdu). Corrige le bug (toi ou ton IA), mets en ligne, puis termine : les nouveautés reviennent avec la correction.'),
         h('div', {}, h('button', { class: 'btn primary small versions-finish', onclick: finishFix }, icon('check'), 'Terminer le correctif')))
       : null;
     if (error) { box.replaceChildren(head, h('p', { style: { margin: 0, color: 'var(--yellow)' } }, error)); return; }
@@ -60,7 +60,7 @@ export function versionsBox() {
       !v.current && mode.mode !== 'correctif' ? h('button', { class: 'btn subtle small version-restore', onclick: () => restore(v) }, 'Revenir ici') : null,
       v.published && mode.mode !== 'correctif' ? h('button', { class: 'btn small version-fix', onclick: () => startFix(v) }, 'Corriger cette version') : null));
     box.replaceChildren(head, intro, ...(banner ? [banner] : []),
-      ...(all.length ? list : [h('p', { class: 'faint', style: { margin: 0 } }, 'Pas encore de version : la première arrive après la prochaine tâche d’un agent.')]),
+      ...(all.length ? list : [h('p', { class: 'faint', style: { margin: 0 } }, 'Pas encore de version : la première arrive après la prochaine tâche d’une IA.')]),
       all.length > SHOWN ? h('button', { class: 'btn subtle small', onclick: () => { more = !more; draw(); } }, more ? 'Moins' : `Voir les ${all.length} versions`) : '');
   }
 
@@ -130,7 +130,7 @@ export function versionsBox() {
   function startFix(v) {
     confirm(`Corriger la version publiée ${v.published} ?`, [
       `Les fichiers reviennent à la version publiée ${v.published}, celle qui est en ligne. Tes nouveautés sont mises de côté (rien n’est perdu).`,
-      'Corrige le bug (ou demande-le à ton agent), mets en ligne, puis clique « Terminer le correctif » : les nouveautés reviennent avec la correction.',
+      'Corrige le bug (ou demande-le à ton IA), mets en ligne, puis clique « Terminer le correctif » : les nouveautés reviennent avec la correction.',
     ], async () => {
       try {
         await api.startFix(projectId(), v.published);
@@ -145,7 +145,7 @@ export function versionsBox() {
       const done = await api.finishFix(projectId());
       if (done.empty) toast('Correctif terminé (rien n’avait changé). Tes nouveautés sont revenues.', 'ok', 8000);
       else if (done.merged) toast('Correctif terminé : tes nouveautés sont revenues, avec la correction.', 'ok', 9000);
-      else toast(done.toldAgent ? 'Tes nouveautés sont revenues. La correction touchait les mêmes lignes : ton agent la reporte à la main.' : 'Tes nouveautés sont revenues. La correction touchait les mêmes lignes : lance un agent pour la reporter.', 'ok', 12000);
+      else toast(done.toldAgent ? 'Tes nouveautés sont revenues. La correction touchait les mêmes lignes : ton IA la reporte à la main.' : 'Tes nouveautés sont revenues. La correction touchait les mêmes lignes : lance un agent pour la reporter.', 'ok', 12000);
       load();
     } catch (err) { toast(err.message, 'error', 12000); }
   }

@@ -1,8 +1,8 @@
 // The AIs of a project: the conversation of one, or their real terminals side by side, and the request bar.
 import { h, icon, clear, toast, timeAgo, modal, whenIs } from './ui.js';
-import { state, subscribe, liveSessions, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
+import { state, subscribe, liveSessions, spare, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
 import { mount, focusTerm, onTrustChange, answerTrust, hasTrustPrompt, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
-import { startAgent, startFirstAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, preferredAgent, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
+import { startFirstAgent, stopAgent, restartAgent, changeMode, askAgent, askAll, preferredAgent, pendingCount, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
 import { micButton, settleDictation } from './voice-ui.js';
 import { copyText, toDecide } from './changes.js';
 import { modeMenu } from './modes.js';
@@ -34,7 +34,7 @@ export function renderSwarm(root) {
   const projectId = state.project?.id;
   const panes = h('div', { class: 'panes' });
   const emptyBox = h('div', { class: 'swarm-empty' });
-  const target = h('select', { title: 'Agent qui reçoit la demande' });
+  const target = h('select', { title: 'L’IA qui reçoit la demande' });
   const input = h('textarea', { rows: 1, placeholder: 'Écris ta demande' });
   const sendBtn = h('button', { class: 'btn primary send-btn', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: () => submit() }, icon('up'));
   // Images and documents for the request: pasted (Ctrl+V), dropped, or picked with the paperclip.
@@ -46,6 +46,7 @@ export function renderSwarm(root) {
   // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
   target.addEventListener('change', () => {
     if (target.value === COMPARE) { input.focus(); return; }
+    if (state.nouvelle) { input.focus(); return; }
     if (spare()) { startFirstAgent(target.value); return; }
     if (target.value !== ALL && state.sessions.has(target.value) && target.value !== state.focusedId) update({ focusedId: target.value });
   });
@@ -141,7 +142,7 @@ export function renderSwarm(root) {
       sent = attached;
       if (!text && !attached.length) return;
       const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
-      ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value });
+      ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle });
     } finally {
       sending = false;
       sendBtn.disabled = false;
@@ -211,10 +212,10 @@ export function renderSwarm(root) {
   async function newConversation(session) {
     const command = NEW_CHAT[session.meta.agentId];
     if (!command) return;
-    if (session.status === 'busy') { toast('Attends que l’agent ait fini sa demande.', 'error'); return; }
+    if (session.status === 'busy') { toast('Attends que l’IA ait fini ta demande.', 'error'); return; }
     try {
       await window.brique.term.send(session.id, command);
-      toast('Nouvelle conversation : l’agent repart léger (le projet, le plan et la mémoire restent).', 'ok');
+      toast('Nouvelle conversation : l’IA repart légère (le projet, le plan et la mémoire restent).', 'ok');
     } catch (err) { toast(err.message, 'error'); }
   }
 
@@ -251,11 +252,11 @@ export function renderSwarm(root) {
     const menu = paneMenu(session, { newConversation, restart: restartAgent });
     const body = h('div', { class: 'pane-body' });
     const trustBar = h('div', { class: 'pane-exit trust-bar', style: { display: 'none' } },
-      h('span', {}, 'L’agent demande s’il peut travailler dans le dossier de ton projet.'),
+      h('span', {}, 'L’IA demande si elle peut travailler dans le dossier de ton projet.'),
       h('button', { class: 'btn primary small', onclick: () => { answerTrust(session.id, session.meta.agentId); focusTerm(session.id); } }, icon('check'), 'Oui, je fais confiance'));
     const limitBar = h('div', { class: 'pane-exit limit-bar', style: { display: 'none' } });
     const exitBar = h('div', { class: 'pane-exit exit-bar', style: { display: 'none' } },
-      h('span', {}, 'Cet agent s’est arrêté.'),
+      h('span', {}, 'Cette IA s’est arrêtée.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn small', onclick: () => restartAgent(session.id) }, icon('restart'), 'Relancer'),
         h('button', { class: 'btn subtle small', onclick: () => stopAgent(session.id) }, 'Fermer')));
@@ -264,7 +265,7 @@ export function renderSwarm(root) {
     // cut badly here; one tap gives it this screen's size.
     const otherSizeBtn = h('button', {
       class: 'btn subtle small pane-other-size', style: { display: 'none' },
-      title: 'L’agent est à la taille de l’autre écran (PC ou tablette) : son texte peut être mal coupé ici. Un clic l’adapte à cet écran.',
+      title: 'L’IA est à la taille de l’autre écran (PC ou tablette) : son texte peut être mal coupé ici. Un clic l’adapte à cet écran.',
       // No keyboard popping up on a tablet: the person wanted to read, maybe not to type.
       onclick: () => { claimTerm(session.id); if (!window.brique.web) focusTerm(session.id); },
     }, '↔ Adapter à cet écran');
@@ -291,7 +292,7 @@ export function renderSwarm(root) {
         nextBtn,
         sizeBtn,
         menu.button,
-        h('button', { class: 'icon-btn', title: 'Arrêter cet agent', onclick: () => stopAgent(session.id) }, icon('x'))),
+        h('button', { class: 'icon-btn', title: 'Arrêter cette IA', onclick: () => stopAgent(session.id) }, icon('x'))),
       menu.el, trustBar, limitBar, exitBar, body);
     el.style.setProperty('--agent', info.color);
     const offTrust = onTrustChange(session.id, (on) => { trustBar.style.display = on ? 'flex' : 'none'; });
@@ -307,7 +308,8 @@ export function renderSwarm(root) {
     for (const [id, entry] of paneEls) {
       if (!state.sessions.has(id)) { entry.offTrust(); entry.el.remove(); paneEls.delete(id); }
     }
-    const n = sessions.length;
+    // The page of a new conversation covers the open ones, which go on.
+    const n = state.nouvelle ? 0 : sessions.length;
     if (state.maximizedId && !sessions.some((s) => s.id === state.maximizedId)) state.maximizedId = null;
     // Tablet or phone: several terminals side by side are unreadable; start with one big, swipe for the others.
     if (vue() === 'terminal' && window.brique.web && window.innerWidth < 1100 && n > 1 && !state.maximizedId && !autoBig) {
@@ -324,7 +326,7 @@ export function renderSwarm(root) {
     swarm.classList.toggle('talking', Boolean(reading));
     swarm.classList.toggle('alone', !n);
     if (reading) chat.show(talking); else chat.hide();
-    regard.show((talking || sessions.find((s) => s.id === state.focusedId) || sessions[0])?.id);
+    regard.show(n ? (talking || sessions.find((s) => s.id === state.focusedId) || sessions[0]).id : null);
     const big = talking ? talking.id : state.maximizedId;
     panes.style.display = n && !reading ? '' : 'none';
     emptyBox.style.display = n ? 'none' : '';
@@ -334,7 +336,7 @@ export function renderSwarm(root) {
     sessions.forEach((s, i) => {
       const entry = paneFor(s);
       if (panes.children[i] !== entry.el) panes.insertBefore(entry.el, panes.children[i] || null);
-      if (!entry.mounted && !reading) { mount(s.id, entry.body); entry.mounted = true; }
+      if (!entry.mounted && !reading && n) { mount(s.id, entry.body); entry.mounted = true; }
       const [dot, label] = statusOf(s);
       entry.stateEl.replaceChildren(h('span', { class: `dot ${dot}` }), label);
       entry.el.classList.toggle('focused', state.focusedId === s.id && n > 1);
@@ -351,13 +353,13 @@ export function renderSwarm(root) {
       entry.el.style.display = big && !isBig ? 'none' : '';
       entry.sizeBtn.style.display = talking ? 'none' : '';
       entry.sizeBtn.replaceChildren(icon(isBig ? 'shrink' : 'expand'));
-      entry.sizeBtn.title = isBig ? 'Réduire (Échap) : revoir tous les agents' : 'Agrandir cet agent (double-clic sur sa barre)';
+      entry.sizeBtn.title = isBig ? 'Réduire (Échap) : revoir toutes les IA' : 'Agrandir cette IA (double-clic sur sa barre)';
       for (const b of [entry.prevBtn, entry.nextBtn]) b.style.display = isBig && n > 1 && !talking ? '' : 'none';
       entry.dots.style.display = isBig && n > 1 && !talking ? '' : 'none';
       if (isBig && n > 1) entry.dots.replaceChildren(...sessions.map((x) => h('span', { class: `pane-dot${x.id === s.id ? ' on' : ''}`, style: { '--agent': agentInfo(x.meta.agentId).color } })));
     });
     // Terminals take their new size once the layout changed.
-    if (!reading) requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
+    if (!reading && n) requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
     if (!n) renderEmpty(emptyBox);
     renderTargets();
   }
@@ -408,16 +410,13 @@ export function renderSwarm(root) {
     for (const [id, entry] of paneEls) entry.otherSizeBtn.style.display = state.sessions.get(id)?.status !== 'exited' && otherSize(id) ? '' : 'none';
   }
 
-  // The AI started ahead, alone and not used yet: another one can still be picked.
-  function spare() { const live = liveSessions(); return live.length === 1 && live[0].meta.prete ? live[0] : null; }
-
   let targetsKey = '';
   function renderTargets() {
-    const live = liveSessions();
-    const fresh = spare();
+    const live = state.nouvelle ? [] : liveSessions();
+    const fresh = live.length ? spare() : null;
     const options = live.length && !fresh ? live.map((s) => [s.id, live.length > 1 ? `${s.meta.name} #${s.meta.number}` : s.meta.name]) : state.catalog.filter((a) => a.installed).map((a) => [a.id, a.name]);
     // « Envoyer à tous »: the same request to every agent of the game (a rule for all, « arrêtez », « relisez le plan »).
-    if (live.length > 1) options.push([ALL, `Tous les agents (${live.length})`]);
+    if (live.length > 1) options.push([ALL, `Toutes les IA (${live.length})`]);
     if (state.catalog.filter((a) => a.installed).length > 1) options.push([COMPARE, 'Comparer deux IA…']);
     const key = JSON.stringify(options);
     // Rebuilt only when the agents change: an open list must not close under the finger at each status change.
@@ -438,7 +437,7 @@ export function renderSwarm(root) {
   render();
   const off = subscribe((_s, changes) => {
     // project: its agents' records changed (« Pause », « Supprimer ») — the empty screen shows the paused session.
-    if ('sessions' in changes || 'focusedId' in changes || 'catalog' in changes || 'maximizedId' in changes || 'project' in changes || 'copies' in changes || 'vue' in changes) render();
+    if ('sessions' in changes || 'focusedId' in changes || 'catalog' in changes || 'maximizedId' in changes || 'project' in changes || 'copies' in changes || 'vue' in changes || 'nouvelle' in changes) render();
   });
   const onResize = () => projectSessions().forEach((s) => refit(s.id));
   window.addEventListener('resize', onResize);
@@ -452,27 +451,27 @@ export function renderSwarm(root) {
 function renderEmpty(box) {
   const installed = state.catalog.filter((a) => a.installed);
   // « Pause » of last time: the whole team comes back with its conversations.
-  const paused = pausedSession();
+  const paused = !state.nouvelle && pausedSession();
   if (paused) {
     clear(box).append(h('div', { class: 'box paused-session' },
       h('h2', {}, 'Session en pause trouvée'),
-      h('p', { class: 'muted' }, `${paused.count} agent${paused.count > 1 ? 's' : ''} en pause ${timeAgo(paused.at)}. Chacun reprend sa conversation là où il s’était arrêté.`),
+      h('p', { class: 'muted' }, `${paused.count} IA en pause ${timeAgo(paused.at)}. Chacune reprend sa conversation là où elle s’était arrêtée.`),
       h('div', { class: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '14px' } },
         h('button', { class: 'btn primary', onclick: () => resumeAgents() }, icon('play'), 'Reprendre la session'),
         h('button', { class: 'btn subtle', onclick: () => confirmDrop(paused) }, 'Supprimer'))));
     return;
   }
   clear(box).append(h('div', { class: 'box' },
-    h('h2', {}, 'Avec quelle IA veux-tu travailler ?'),
-    h('p', { class: 'muted' }, 'Choisis-en une, ou écris directement ta demande.'),
+    h('h2', {}, 'Que veux-tu faire ?'),
+    h('p', { class: 'muted' }, 'Écris ta demande en dessous, ou choisis d’abord ton IA.'),
     installed.length
       ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
-        class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startAgent(a.id),
+        class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startFirstAgent(a.id),
       }, h('span', { class: 'mark' }), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
       : h('div', { style: { marginTop: '20px' } },
-        h('p', { class: 'muted' }, 'Aucun agent IA n’est installé sur ce PC.'),
+        h('p', { class: 'muted' }, 'Aucune IA n’est installée sur ce PC.'),
         h('button', { class: 'btn primary', onclick: () => document.getElementById('open-accounts').click() }, icon('user'), 'Connecter mon IA')),
-    state.project?.agents?.length
+    !state.nouvelle && state.project?.agents?.length
       ? h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn subtle', onclick: () => resumeAgents() }, icon('history'), 'Reprendre là où j’en étais'))
       : null));
 }
@@ -487,8 +486,8 @@ function confirmDrop(paused) {
     title: 'Supprimer la session en pause ?',
     body: [
       h('p', { style: { margin: 0 } }, many
-        ? `Les ${paused.count} agents en pause ne reprendront plus leur conversation : tes prochains agents commencent une conversation neuve.`
-        : 'L’agent en pause ne reprendra plus sa conversation : ton prochain agent commence une conversation neuve.'),
+        ? `Les ${paused.count} IA en pause ne reprendront plus leur conversation : tes prochaines IA commencent une conversation neuve.`
+        : 'L’IA en pause ne reprendra plus sa conversation : ta prochaine IA commence une conversation neuve.'),
       h('p', { class: 'faint', style: { margin: '8px 0 0' } }, 'Ton projet, son plan et sa mémoire ne changent pas.'),
     ],
     footer: [

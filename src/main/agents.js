@@ -147,13 +147,13 @@ function tomlEnv(env = {}) {
   return `{${Object.entries(env).map(([k, v]) => `${k}=${tomlString(v)}`).join(',')}}`;
 }
 
-function codexArgs({ askFirst = false, gameDir = null } = {}) {
+function codexArgs({ askFirst = false, project = null } = {}) {
   const args = [];
   for (const name of userCodexServers()) args.push('-c', `mcp_servers.${name}.enabled=false`);
   // MCP Brique (mcp-bridge.js): the copy in the game folder, on Brique's own executable. Paths as TOML basic strings.
-  if (gameDir) {
+  if (project) {
     const { briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS } = require('./projects');
-    const b = briqueServer(gameDir);
+    const b = briqueServer(project);
     args.push('-c', `mcp_servers.Brique.command=${tomlString(b.command)}`, '-c', `mcp_servers.Brique.args=[${tomlString(b.args[0])}]`,
       '-c', `mcp_servers.Brique.env=${tomlEnv(b.env)}`,
       '-c', `mcp_servers.Brique.tool_timeout_sec=${Math.round(BRIQUE_TOOL_TIMEOUT_MS / 1000)}`, '-c', 'mcp_servers.Brique.startup_timeout_sec=30');
@@ -210,7 +210,6 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
       '--permission-mode', 'acceptEdits',
       // Also denied in the settings: two locks, as a Workflow run can cost hundreds of dollars.
       '--disallowedTools', claudeOffTools().join(','),
-      '--name', `${project.name}`,
     ];
     // The project's CLAUDE.md is the person's: Brique's rules and skills are added on the side.
     args.push('--append-system-prompt-file', RULES, '--plugin-dir', '.brique/claude');
@@ -219,7 +218,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, mod
     args.push(...strength, ...session);
   } else if (agent.id === 'codex') {
     const askFirst = require('./projects').untrustedImport(project);
-    args = [...session, ...strength, ...codexArgs({ askFirst, gameDir: project.dir })];
+    args = [...session, ...strength, ...codexArgs({ askFirst, project })];
     if (more.length) args.push('-c', `sandbox_workspace_write.writable_roots=[${more.map(tomlString).join(',')}]`);
     const said = [`Lis ${RULES} avant de commencer.`, open.length && require('./agent-hook').PARTOUT].filter(Boolean).join(' ');
     args.push('-c', `developer_instructions=${tomlString(said)}`);

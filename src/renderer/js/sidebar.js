@@ -1,6 +1,6 @@
 // The left of the window: new conversation, search, the projects with the open one's conversations under it, the settings.
 import { h, icon, timeAgo } from './ui.js';
-import { state, update, subscribe, projectSessions, agentInfo } from './store.js';
+import { state, update, subscribe, projectSessions, agentInfo, newTalk } from './store.js';
 import { startAgent } from './agents.js';
 import { openPalette, showHelp } from './help.js';
 
@@ -11,20 +11,19 @@ const PROJECTS = 8;
 export function initSidebar(el, { openProject }) {
   const projects = h('div', { class: 'side-list side-projects' });
   const talks = h('div', { class: 'side-list side-talks' });
-  const picks = h('div', { class: 'side-picks', hidden: true });
-  const plus = h('button', { class: 'side-item side-new', onclick: () => { if (state.project) picks.hidden = !picks.hidden; else update({ view: 'home' }); } });
+  const plus = h('button', { class: 'side-item side-new', onclick: newTalk });
   const item = (id, name, label, run, cls = '') => h('button', { class: `side-item ${cls}`, id, onclick: run }, icon(name), h('span', {}, label));
   const accounts = item('open-accounts', 'user', 'Comptes IA', () => update({ view: 'accounts' }));
   const skills = window.brique.web ? null : item('open-skills', 'bolt', 'Skills', () => update({ view: 'skills' }));
   const services = window.brique.web ? null : item('open-services', 'box', 'Outils', () => update({ view: 'services' }));
   el.append(
     h('button', { class: 'brand', id: 'go-home', title: 'Accueil', onclick: () => update({ view: 'home' }) }, h('span', { class: 'brand-mark' }), 'Brique Code'),
-    plus, picks,
+    plus,
     h('button', { class: 'side-item side-find', onclick: openPalette }, icon('search'), h('span', {}, 'Rechercher'), h('kbd', {}, 'Ctrl K')),
     h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau projet', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
     h('div', { class: 'side-foot' }, skills, services, accounts, item('open-help', 'help', 'Aide', showHelp)));
   // A narrow window: the column opens over the page, and leaves once something is picked in it.
-  el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .agent-add, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
+  el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .side-new, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
   document.addEventListener('pointerdown', (e) => { if (!el.contains(e.target)) el.classList.remove('open'); });
 
   let past = [];
@@ -32,14 +31,6 @@ export function initSidebar(el, { openProject }) {
   let starting = false;
   let games = [];
   let order = [];
-
-  function drawPicks() {
-    picks.replaceChildren(...state.catalog.map((a) => h('button', {
-      class: `agent-add${a.installed ? '' : ' missing'}`, style: { '--agent': a.color },
-      title: a.installed ? `Nouvelle conversation avec ${a.name}` : `${a.name} n’est pas installé`,
-      onclick: () => { picks.hidden = true; update({ view: 'workspace', tab: 'swarm' }); startAgent(a.id); },
-    }, h('span', { class: 'mark' }), a.name)));
-  }
 
   function says(s) {
     if (s.status === 'exited') return ['red', 'arrêté'];
@@ -50,7 +41,7 @@ export function initSidebar(el, { openProject }) {
 
   function drawTalks() {
     const live = projectSessions();
-    const here = state.view === 'workspace' && state.tab === 'swarm';
+    const here = state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle;
     const rows = live.map((s) => {
       const mine = past.find((c) => c.terminal === s.id);
       const [dot, note] = says(s);
@@ -114,23 +105,20 @@ export function initSidebar(el, { openProject }) {
   }
 
   function drawPlace() {
-    plus.replaceChildren(icon('plus'), h('span', {}, state.project ? 'Nouvelle conversation' : 'Nouveau projet'));
+    plus.replaceChildren(icon('plus'), h('span', {}, state.project ? 'Nouvelle conversation' : 'Nouveau projet'), state.project ? h('kbd', {}, 'Ctrl N') : '');
     accounts.classList.toggle('on', state.view === 'accounts');
     skills?.classList.toggle('on', state.view === 'skills');
     services?.classList.toggle('on', state.view === 'services');
-    if (!state.project) picks.hidden = true;
   }
 
-  drawPicks();
   drawPlace();
   loadProjects();
   let pid = null;
   subscribe((_s, changes) => {
-    if ('catalog' in changes) drawPicks();
     if (state.project?.id !== pid) { pid = state.project?.id; past = []; all = false; last = 0; loadTalks(); }
     if ('project' in changes || 'view' in changes) { drawPlace(); loadProjects(); }
     if ('sessions' in changes) { loadTalks(); drawProjects(); }
-    if (['sessions', 'focusedId', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) drawTalks();
+    if (['sessions', 'focusedId', 'nouvelle', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) drawTalks();
   });
   window.brique.deleteGame?.onRemoved?.(loadProjects);
 }

@@ -25,7 +25,7 @@ const { Services } = require('./services');
 const { Apercu } = require('./apercu');
 const { Yeux } = require('./yeux');
 const { Direct } = require('./direct');
-const { freeOutput } = require('./agent-hook');
+const { freeOutput, answer } = require('./agent-hook');
 const { accord } = require('./accord');
 const { Locale } = require('./locale');
 const { Team, noReportMessage } = require('./team');
@@ -280,7 +280,7 @@ function watchProject(projectId) {
   // The history starts now, before the first task (quietly when Git is missing).
   if (process.env.BRIQUE_NO_VERSIONS) return;
   versions.open(project);
-  ctx.assemblage.tidy(project, agentRecords.read(project).map((r) => r.espace).filter(Boolean)).catch(log.catcher('espaces'));
+  ctx.assemblage.tidy(project, agentRecords.read(project).filter((r) => r.teamName).map((r) => r.espace).filter(Boolean)).catch(log.catcher('espaces'));
 }
 
 // Before the folder goes to the Recycle Bin: what Brique watches inside holds it.
@@ -347,6 +347,14 @@ app.whenReady().then(() => {
   ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
   ctx.direct = new Direct({
     hold: (id, on) => terminals.hold(id, on),
+    works: (id, on) => terminals.says(id, on),
+    rules: (id, mode, body) => {
+      const s = terminals.sessions.get(id);
+      const project = s && projects.get(s.meta.projectId);
+      if (!project) return null;
+      const said = answer(mode, body, { dir: project.dir, env: { ...s.env, BRIQUE_COUTS: projects.costsDir(project), CLAUDE_PROJECT_DIR: placeOf(project, s.meta) } });
+      return said ? JSON.parse(said) : null;
+    },
     asked: (id, q) => { const s = terminals.snapshot(id, { buffer: false }); if (s) notifyDesktop(`${s.meta.name} #${s.meta.number} ${q.title}.`); },
     reason: (id, request) => {
       const s = terminals.snapshot(id, { buffer: false });
@@ -365,9 +373,12 @@ app.whenReady().then(() => {
     const meta = terminals.snapshot(id, { buffer: false })?.meta;
     if (meta?.slot) agentRecords.patch(projects, meta.projectId, meta.slot, { sessionId: conversation });
   });
-  // What the other AIs said meanwhile, between two actions (Claude Code reads it from its hooks).
-  terminals.on('pas', async ({ id }) => {
+  // Between two actions: the others learn what it changed, and it learns what they said (Claude Code: from its hooks).
+  terminals.on('pas', async ({ id, files }) => {
     const meta = terminals.snapshot(id, { buffer: false })?.meta;
+    const place = meta && !meta.espace && projects.get(meta.projectId)?.dir;
+    const changed = place ? files.slice(0, 40).map((f) => path.relative(place, path.resolve(place, f))) : [];
+    for (const f of changed) if (!f.startsWith('..') && !path.isAbsolute(f)) ctx.equipe?.touche(meta.projectId, tagOf(meta), `${meta.name} #${meta.number}`, f);
     const lines = (meta?.projectId && ctx.equipe?.news(meta.projectId, tagOf(meta))) || [];
     if (lines.length && !(await terminals.glisse(id, lines.join('\n')))) delivery.push(id, lines.join(' '), { quiet: true });
   });

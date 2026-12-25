@@ -3,7 +3,7 @@
 import { h, icon, toast } from './ui.js';
 import { state, update, liveSessions } from './store.js';
 
-export const TRUST_LABEL = 'J’ai regardé ce projet, mes agents peuvent agir seuls';
+export const TRUST_LABEL = 'J’ai regardé ce projet, mes IA peuvent agir seules';
 
 // Agents already open may keep asking: a CLI reads its permissions when it starts (Codex always does).
 export async function trustImport(projectId) {
@@ -12,8 +12,8 @@ export async function trustImport(projectId) {
     if (state.project?.id === projectId) update({ project: { ...state.project, importTrusted: true, untrustedImport: project.untrustedImport } });
     const open = state.project?.id === projectId && liveSessions().length;
     toast(open
-      ? 'C’est noté : tes agents agiront seuls dans ce projet. Ceux déjà ouverts peuvent encore te demander, jusqu’à ce que tu les relances.'
-      : 'C’est noté : tes agents agiront seuls dans ce projet, comme dans tes autres projets.', 'ok', 7000);
+      ? 'C’est noté : tes IA agiront seules dans ce projet. Celles déjà ouvertes peuvent encore te demander, jusqu’à ce que tu les relances.'
+      : 'C’est noté : tes IA agiront seules dans ce projet, comme dans tes autres projets.', 'ok', 7000);
     return true;
   } catch (err) {
     toast(err.message, 'error');
@@ -42,7 +42,7 @@ export function sharedNotice() {
     if (!project?.untrustedImport) { bar.replaceChildren(); return; }
     bar.replaceChildren(
       h('span', {}, h('b', {}, 'Projet partagé par une autre personne. '),
-        'Tant que tu ne l’as pas regardé, tes agents te demandent avant d’agir : lis leur question et réponds dans leur fenêtre.'),
+        'Tant que tu ne l’as pas regardé, tes IA te demandent avant d’agir : lis leur question et réponds dans leur fenêtre.'),
       trustButton(project.id));
   };
   draw();

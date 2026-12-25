@@ -10,8 +10,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Ouvrir un dossier** (accueil) : pour un projet que tu as déjà. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste sans rien supprimer.
-- **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » demande avec quelle
-  IA. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Skills », « Outils », « Comptes IA » et « Aide ».
+- **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » (Ctrl+N) : écris
+  ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. En bas, « Skills », « Outils », « Comptes IA » et « Aide ».
 - **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
   l'app, « GitHub » envoie son code.
 - **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
@@ -81,9 +81,12 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   (Codex, si tu as accepté son garde-fou). Pas pour un projet reçu de quelqu'un, ni pour un autre disque. À
   relancer : les IA déjà ouvertes.
 - **Équipe** : le chef peut demander des aides (4 au plus). Chacune a sa zone, puis rend un rapport au chef.
-- **Une copie par IA** : la première IA travaille dans ton projet, chaque autre dans sa copie. Quand elle finit, Brique
-  assemble son travail avec le tien, lance les tests, puis l'ajoute. Si les tests échouent ou si deux IA ont changé les
-  mêmes lignes, l'IA corrige elle-même (2 essais), puis c'est toi qui décides dans « À valider ». Il faut Git.
+- **Le même dossier pour tes IA** : chaque IA que tu ouvres travaille dans ton projet, avec les autres. Celle qui veut
+  changer un fichier qu'une autre vient de modifier est arrêtée une fois : elle le relit avant d'écrire.
+- **Une copie pour les tâches et les aides** : lancées à plusieurs en même temps, elles travaillent chacune dans une copie
+  du projet. Brique assemble leur travail, lance les tests, puis l'ajoute. Si les tests échouent ou si deux IA ont changé
+  les mêmes lignes, l'IA corrige elle-même (2 essais), puis c'est toi qui décides dans « À valider ». La copie disparaît
+  ensuite et sa conversation est rangée avec celles du projet, dans l'appli Claude aussi. Il faut Git.
 - **Relu par une autre IA** (À valider) : le travail fait dans une copie est relu avant d'entrer dans le projet, par une IA
   qui n'a pas suivi la conversation : une autre marque si elle est prête, sinon la même dans une conversation neuve. Elle
   cherche les bugs, les tests affaiblis et le code en trop. Une seule fois, et seulement les changements.

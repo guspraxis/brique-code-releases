@@ -14,10 +14,10 @@ export function initHud(el) {
     // An AI that asks the person something waits for them: said first, from any page.
     const asking = all.filter((x) => x.asking).length;
     const busy = all.filter((x) => x.status === 'busy' && !x.asking).length;
-    status.hidden = !all.length;
+    status.hidden = !asking && !busy;
     status.classList.toggle('waits', asking > 0);
-    status.replaceChildren(h('span', { class: `dot ${asking ? 'yellow pulse' : busy ? 'orange pulse' : 'green'}` }),
-      asking ? `${asking} IA attend${asking > 1 ? 'ent' : ''} ta réponse` : busy ? `${busy} IA au travail` : all.length > 1 ? `${all.length} IA prêtes` : '1 IA prête');
+    status.replaceChildren(h('span', { class: `dot ${asking ? 'yellow pulse' : 'orange pulse'}` }),
+      asking ? `${asking} IA attend${asking > 1 ? 'ent' : ''} ta réponse` : `${busy} IA au travail`);
   }
 
   function drawFolder() {

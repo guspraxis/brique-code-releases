@@ -547,6 +547,31 @@ test('a record\'s slot never leads out of the game: dropped when read, never a p
   }
 });
 
+test('the AIs opened work in the project, a helper in its copy; an old copy without work is left', async () => {
+  const root = tmpDir();
+  const restore = withTestGames(root);
+  const prefs = { get: () => undefined };
+  const { Assemblage } = require('../src/main/assemblage');
+  const closed = [];
+  let all = null;
+  const assemblage = new Assemblage({ prefs, send() {}, agentSessions: (id) => all.list((m) => m.kind === 'agent' && m.projectId === id) }, { numbers: () => [], open: async () => {}, close: async (_p, n) => { closed.push(n); return n !== 7; }, gather: async () => {} });
+  const { t, handlers } = terminalHandlers({ prefs, assemblage });
+  all = t;
+  try {
+    const p = projects.create({ name: 'Ensemble' }, root);
+    const start = handlers.get('term:startAgent');
+    const espace = async (opts) => (await start({ projectId: p.id, agentId: 'claude', ...opts })).meta.espace;
+    assert.strictEqual(await espace({}), undefined);
+    assert.strictEqual(await espace({ agentId: 'codex' }), undefined);
+    assert.strictEqual(await espace({ team: 'interface' }), 1);
+    records.change(projects, p.id, (list) => [...list, { slot: 'vieux', agentId: 'claude', role: 'helper', espace: 5, pausedAt: 1 }, { slot: 'encours', agentId: 'claude', role: 'helper', espace: 7, pausedAt: 1 }]);
+    assert.strictEqual(await espace({ slot: 'vieux', resume: true }), undefined);
+    assert.strictEqual(await espace({ slot: 'encours', resume: true }), 7);
+    assert.deepStrictEqual(closed, [5, 7]);
+    t.killAll();
+  } finally { restore(); }
+});
+
 test('manual approval isolates the chief even with copies disabled and never falls back on failure', async () => {
   const root = tmpDir();
   const restore = withTestGames(root);

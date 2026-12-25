@@ -16,7 +16,7 @@ const online = () => Promise.any(HOSTS.map((h) => dns.promises.lookup(h))).then(
 async function agentCheck(agents) {
   const check = { id: 'agents', label: 'Agents IA' };
   const list = (agents.catalog() || []).filter((a) => a.installed);
-  if (!list.length) return { ...check, state: 'bad', detail: 'Aucun agent IA n’est installé : dans Comptes IA, installe Claude Code (conseillé) et connecte ton compte.' };
+  if (!list.length) return { ...check, state: 'bad', detail: 'Aucune IA n’est installée : dans Comptes IA, installe Claude Code (conseillé) et connecte ton compte.' };
   const signed = await Promise.all(list.map(async (a) => [a.name, await withTimeout(agents.loginStatus(a.id), 10000, null)]));
   const ok = signed.filter(([, v]) => v === true).map(([name]) => name);
   const out = signed.filter(([, v]) => v === false).map(([name]) => name);

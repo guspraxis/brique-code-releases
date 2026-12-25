@@ -33,7 +33,7 @@
   await say(chief, 'FICHIER equipe/demandes/longue.json {"nom":"longue","tache":"ATTENDRE 90 secondes"}');
   check(await until(() => agents().some((s) => s.meta.teamName === 'longue' && s.status === 'busy'), 30000), 'long helper working');
   const longue = helperNamed('longue');
-  document.querySelector(`.pane[data-id="${longue?.id}"] [title="Arrêter cet agent"]`)?.click();
+  document.querySelector(`.pane[data-id="${longue?.id}"] [title="Arrêter cette IA"]`)?.click();
   check(await until(() => !agents().some((s) => s.meta.teamName === 'longue'), 15000), 'long helper closed');
   check(await until(async () => await seen(chief, 'L’aide « longue »') && await seen(chief, 'a été fermée par la personne avant d’écrire'), 30000), 'chief told the helper was closed');
 

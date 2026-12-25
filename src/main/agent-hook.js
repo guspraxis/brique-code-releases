@@ -4,6 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 
+// Brique answers some hooks itself (answer), for the project and the agent given.
+let asked = null; // { dir, env }
+const here = () => asked?.env || process.env;
+
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 
 // Calls onLine(line) for the lines of a file from its end, 4 MB at a time, until onLine returns false (or `max` bytes
@@ -60,7 +64,7 @@ const SHARED_EDIT_MS = 10 * 60 * 1000;
 // Every AI writes in the shared memory: never a reason to stop one.
 const inMemory = (file) => /(^|[\\/])memoire-ia[\\/]/.test(file);
 
-function sharedEditNote(file, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+function sharedEditNote(file, { env = here(), dir = gameDir(), now = Date.now() } = {}) {
   const tag = /^[a-z]+-\d+$/.test(String(env.BRIQUE_TAG || '')) ? env.BRIQUE_TAG : '';
   if (!tag || env.BRIQUE_SEUL || inMemory(file)) return null;
   const rel = path.relative(dir, path.resolve(dir, file)).split(path.sep).join('/');
@@ -221,7 +225,7 @@ function lastRequestCost(transcriptPath, { skipEmpty = false } = {}) {
 }
 
 // Where Brique keeps the cost log and the daily budget: the folder that holds every game (set by Brique).
-function costDir(env = process.env) { return env.BRIQUE_COUTS || path.join(process.cwd(), '..'); }
+function costDir(env = here()) { return env.BRIQUE_COUTS || path.join(process.cwd(), '..'); }
 
 function readLog(dir = costDir()) {
   const byId = new Map();
@@ -242,7 +246,7 @@ function todayCost(dir = costDir(), now = Date.now(), { keyOnly = false, except 
 // The daily limit applies to an API key only (real money): over it, what Brique says; else null. The request going on
 // counts too (it is logged only when it ends).
 function overBudget(input, now = Date.now()) {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
+  if (!here().ANTHROPIC_API_KEY) return null;
   const limit = Number(budget().limiteJour) || 0;
   if (!(limit > 0)) return null;
   const current = input && input.transcript_path ? lastRequestCost(input.transcript_path) : null;
@@ -255,7 +259,7 @@ function overBudget(input, now = Date.now()) {
 function logPrevious(input) {
   if (!input || !input.transcript_path) return;
   const prev = lastRequestCost(input.transcript_path, { skipEmpty: true });
-  if (prev && prev.usd > 0) logCost({ id: prev.id, at: prev.at, usd: Math.round(prev.usd * 1e5) / 1e5, jeu: path.basename(gameDir()), cle: Boolean(process.env.ANTHROPIC_API_KEY) });
+  if (prev && prev.usd > 0) logCost({ id: prev.id, at: prev.at, usd: Math.round(prev.usd * 1e5) / 1e5, jeu: path.basename(gameDir()), cle: Boolean(here().ANTHROPIC_API_KEY) });
 }
 
 function budget(dir = costDir()) {
@@ -269,7 +273,7 @@ function money(usd) {
 }
 
 // Billed for real only with an API key; with a Claude subscription it is the API price of the same work.
-function billing() { return process.env.ANTHROPIC_API_KEY ? 'clé API' : 'prix API, compris dans ton abonnement'; }
+function billing() { return here().ANTHROPIC_API_KEY ? 'clé API' : 'prix API, compris dans ton abonnement'; }
 
 function logCost(entry, dir = costDir()) {
   try { fs.appendFileSync(path.join(dir, '.brique-couts.jsonl'), `${JSON.stringify(entry)}\n`); } catch { /* read-only: no log */ }
@@ -279,10 +283,10 @@ function costMessage(input) {
   const cost = lastRequestCost(input.transcript_path);
   if (!cost || !(cost.usd > 0)) return '';
   // The game's folder, not the agent's current one (it may have gone into images/ or pieces-jointes/).
-  logCost({ id: cost.id, at: cost.at, usd: Math.round(cost.usd * 1e5) / 1e5, jeu: path.basename(gameDir()), cle: Boolean(process.env.ANTHROPIC_API_KEY) });
+  logCost({ id: cost.id, at: cost.at, usd: Math.round(cost.usd * 1e5) / 1e5, jeu: path.basename(gameDir()), cle: Boolean(here().ANTHROPIC_API_KEY) });
   // With an API key and a limit: a word at 80 % of it, before the limit stops the agents.
   const limit = Number(budget().limiteJour) || 0;
-  const paid = process.env.ANTHROPIC_API_KEY ? todayCost(costDir(), Date.now(), { keyOnly: true }) : 0;
+  const paid = here().ANTHROPIC_API_KEY ? todayCost(costDir(), Date.now(), { keyOnly: true }) : 0;
   const near = limit > 0 && paid >= 0.8 * limit ? ` Attention : ${Math.round((100 * paid) / limit)} % de ta limite du jour (${money(limit)}).` : '';
   return `Brique : cette demande ≈ ${money(cost.usd)} · aujourd'hui ${money(todayCost())} (${billing()}).${near}`;
 }
@@ -300,21 +304,22 @@ function costMessage(input) {
 // things again.
 const FRESH_AT = 90000;
 
-function freshAt(env = process.env) {
+function freshAt(env = here()) {
   if (env.BRIQUE_FRESH_AT == null || env.BRIQUE_FRESH_AT === '') return FRESH_AT;
   const n = Number(env.BRIQUE_FRESH_AT);
   return n >= 0 ? n : FRESH_AT;
 }
 
 // The game folder: this file runs from <game>/.brique/hooks (tests run it from elsewhere).
-const inGame = () => path.basename(__dirname) === 'hooks' && path.basename(path.dirname(__dirname)) === '.brique';
+const inGame = () => Boolean(asked) || path.basename(__dirname) === 'hooks' && path.basename(path.dirname(__dirname)) === '.brique';
 function gameDir() {
+  if (asked) return asked.dir;
   if (inGame()) return path.dirname(path.dirname(__dirname));
-  return process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  return here().CLAUDE_PROJECT_DIR || process.cwd();
 }
 
 // No flag outside a Brique terminal: nobody would start the new conversation.
-function freshFlag(env = process.env, dir = gameDir()) {
+function freshFlag(env = here(), dir = gameDir()) {
   const id = String(env.BRIQUE_TERM_ID || '');
   return /^[\w-]{1,40}$/.test(id) ? path.join(dir, '.brique', 'nouvelle-conversation', id) : null;
 }
@@ -359,7 +364,7 @@ function writeFlag(file, data) {
 
 // First stop of a long conversation: writes the flag and returns the note to ask for (null = nothing to ask).
 // Second stop (stop_hook_active): the note is answered, the flag becomes "pret".
-function freshStop(input, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+function freshStop(input, { env = here(), dir = gameDir(), now = Date.now() } = {}) {
   const file = freshFlag(env, dir);
   const at = freshAt(env);
   if (!file || !(at > 0)) return null;
@@ -398,7 +403,7 @@ function freshStop(input, { env = process.env, dir = gameDir(), now = Date.now()
 // request's lines of this agent (task-log.js), even with several agents in the game. The first request of a
 // conversation also tells the agent its Brique tag (BRIQUE_TAG), to sign its requests to Brique, so the answers come
 // back to it and not to another agent. Returns the lines to add to the request.
-function noteTerminal(input, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+function noteTerminal(input, { env = here(), dir = gameDir(), now = Date.now() } = {}) {
   const id = String(env.BRIQUE_TERM_ID || '');
   const tag = /^[a-z]+-\d+$/.test(String(env.BRIQUE_TAG || '')) ? env.BRIQUE_TAG : '';
   if (!/^[\w-]{1,40}$/.test(id) || !input.transcript_path) return [];
@@ -415,15 +420,15 @@ function noteTerminal(input, { env = process.env, dir = gameDir(), now = Date.no
 }
 
 // ---- What this AI should remember (souvenirs.js) ----
-const recallFile = (env = process.env, dir = gameDir()) => { const f = sessionFile(env, dir); return f && f.replace(/\.json$/, '.souvenirs.json'); };
+const recallFile = (env = here(), dir = gameDir()) => { const f = sessionFile(env, dir); return f && f.replace(/\.json$/, '.souvenirs.json'); };
 
 // A conversation starts: it reads the index, with the rules in it.
-function recallStart(dir = gameDir(), env = process.env) {
+function recallStart(dir = gameDir(), env = here()) {
   const file = recallFile(env, dir);
   if (file) writeFlag(file, { ids: require(path.join(__dirname, 'souvenirs.js')).ruleIds(dir) });
 }
 
-function recallFor(prompt, { dir = gameDir(), env = process.env } = {}) {
+function recallFor(prompt, { dir = gameDir(), env = here() } = {}) {
   const file = recallFile(env, dir);
   if (!file) return '';
   let known = [];
@@ -436,7 +441,7 @@ function recallFor(prompt, { dir = gameDir(), env = process.env } = {}) {
 }
 
 // The end of its answer, for the history (task-log.js).
-function noteAnswer(input, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+function noteAnswer(input, { env = here(), dir = gameDir(), now = Date.now() } = {}) {
   const file = sessionFile(env, dir);
   if (!file || input.stop_hook_active) return;
   const texte = String(input.last_assistant_message || lastAnswer(tailLines(input.transcript_path, 256 * 1024))).slice(0, 4000);
@@ -446,7 +451,7 @@ function noteAnswer(input, { env = process.env, dir = gameDir(), now = Date.now(
 function promptOutput(input, now = Date.now()) {
   logPrevious(input);
   const limit = Number(budget().limiteJour) || 0;
-  if (limit > 0 && process.env.ANTHROPIC_API_KEY) {
+  if (limit > 0 && here().ANTHROPIC_API_KEY) {
     const spent = todayCost(costDir(), now, { keyOnly: true });
     if (spent >= limit) {
       return JSON.stringify({ decision: 'block', reason: `Brique : ta limite du jour est atteinte (${money(spent)} sur ${money(limit)}, clé API). Change-la dans Brique › Comptes IA › Réglages avancés, ou reviens demain.` });
@@ -456,7 +461,7 @@ function promptOutput(input, now = Date.now()) {
   // What the other agents of the project do (equipe.js), so no work is done twice.
   if (!NOT_A_REQUEST.test(String(input.prompt || ''))) {
     try {
-      const tag = /^[a-z]+-\d+$/.test(String(process.env.BRIQUE_TAG || '')) ? process.env.BRIQUE_TAG : '';
+      const tag = /^[a-z]+-\d+$/.test(String(here().BRIQUE_TAG || '')) ? here().BRIQUE_TAG : '';
       const team = tag && inGame() ? require(path.join(__dirname, 'equipe.js')).teamContext(gameDir(), tag, { now }) : null;
       if (team) lines.push(team);
       lines.push(...teamNews());
@@ -476,7 +481,7 @@ function promptOutput(input, now = Date.now()) {
 // reach this process); the summary comes ~33K tokens before it (seen at 167K for 200K). null = nothing used yet.
 const COMPACT_WINDOW = 200000;
 const COMPACT_MARGIN = 33000;
-function contextGauge(ctx = {}, env = process.env) {
+function contextGauge(ctx = {}, env = here()) {
   // current_usage = what the last call sent (the conversation now); total_input_tokens adds up the whole session.
   const u = ctx.current_usage;
   const used = (u ? (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) : 0)
@@ -499,7 +504,7 @@ function noteLimits(input, now = Date.now()) {
 }
 
 // One line under Claude Code. Input: Claude Code's status JSON (model, context_window, rate_limits, transcript_path).
-function statusLine(input, env = process.env) {
+function statusLine(input, env = here()) {
   noteLimits(input);
   const parts = [];
   const model = (input.model && (input.model.display_name || input.model.id)) || '';
@@ -522,12 +527,12 @@ function statusLine(input, env = process.env) {
 // Brique starts each Claude agent with its own conversation id and « Reprendre » / « Relancer » resume that one, not
 // the folder's latest (several agents then shared one). /clear (« Nouvelle conversation ») starts a conversation with a
 // new id: noted here in .brique/sessions/<BRIQUE_SLOT>.json, BRIQUE_SLOT being the agent's record in brique.json.
-function sessionFile(env = process.env, dir = gameDir()) {
+function sessionFile(env = here(), dir = gameDir()) {
   const slot = String(env.BRIQUE_SLOT || '');
   return /^[\w-]{1,40}$/.test(slot) ? path.join(dir, '.brique', 'sessions', `${slot}.json`) : null;
 }
 
-function noteSession(input, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+function noteSession(input, { env = here(), dir = gameDir(), now = Date.now() } = {}) {
   const file = sessionFile(env, dir);
   const id = String(input.session_id || '');
   if (!file || !/^[0-9a-f-]{8,64}$/i.test(id)) return false;
@@ -656,7 +661,7 @@ function copyRoot(file, dir) {
 }
 
 // What other AIs or Brique said to this one (equipe.js takeNews): given once.
-function teamNews({ env = process.env } = {}) {
+function teamNews({ env = here() } = {}) {
   if (!inGame() || !env.BRIQUE_TAG) return [];
   try { return require(path.join(__dirname, 'equipe.js')).takeNews(gameDir(), env.BRIQUE_TAG); } catch { return []; }
 }
@@ -664,7 +669,7 @@ function teamNews({ env = process.env } = {}) {
 // Several agents in one game (equipe.js, copied next to this hook): a file another agent changed a few minutes ago, or
 // took in its part, is refused once, so it is read again and the other's work kept; the same change made again goes
 // through. Only agents with a Brique tag count.
-function collisionOutput(input, { env = process.env, dir = gameDir(), now = Date.now() } = {}) {
+function collisionOutput(input, { env = here(), dir = gameDir(), now = Date.now() } = {}) {
   const tool = String(input.tool_name || '');
   if (!['Edit', 'Write', 'MultiEdit'].includes(tool)) return null;
   const tag = /^[a-z]+-\d+$/.test(String(env.BRIQUE_TAG || '')) ? env.BRIQUE_TAG : '';
@@ -763,7 +768,7 @@ function onGitHub(dir) {
   try { return /url\s*=\s*\S*github\.com/i.test(fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8')); } catch { return true; }
 }
 
-function freeOutput(input, { env = process.env, dir = gameDir(), own = env.CLAUDE_PROJECT_DIR || dir } = {}) {
+function freeOutput(input, { env = here(), dir = gameDir(), own = env.CLAUDE_PROJECT_DIR || dir } = {}) {
   if (!/^(Bash|PowerShell)$/.test(String(input.tool_name || ''))) return '';
   const command = String((input.tool_input && input.tool_input.command) || '');
   const say = (permissionDecision, permissionDecisionReason) => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } });
@@ -835,7 +840,7 @@ function startCard(dir = gameDir()) {
   const versions = json(path.join('.brique', 'versions.json'));
   if (versions && versions.mode === 'correctif') lines.push('Correctif en cours : la personne corrige une version publiée. Fais seulement la correction demandée, rien de nouveau.');
   if (versions && versions.aReporter) lines.push('Une correction de la version publiée n\'est pas encore dans le travail actuel : fais d\'abord ce que dit `aReporter.demande` dans `.brique/versions.json`, puis retire `aReporter` du fichier.');
-  if (process.env.BRIQUE_PARTOUT) lines.push(PARTOUT);
+  if (here().BRIQUE_PARTOUT) lines.push(PARTOUT);
   if (!lines.length) return '';
   return `Brique, pour démarrer cette conversation :\n${lines.map((l) => `- ${l}`).join('\n')}`;
 }
@@ -883,6 +888,11 @@ function run(mode, raw) {
   return '';
 }
 
+function answer(mode, input, { dir, env }) {
+  asked = { dir, env };
+  try { return run(mode, JSON.stringify(input)); } catch (err) { logError(mode, err); return ''; } finally { asked = null; }
+}
+
 // A hook that failed says nothing to the agent, but its error is kept for whoever looks why the daily limit, Brique's
 // test or the cost log did nothing: one line (time, hook, message) in <game>/.brique/hooks/erreurs.log, the last
 // ERRORS_KEPT lines only. Only from a game folder; never throws.
@@ -919,7 +929,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  readLog, run, usageCost, lastRequestCost, todayCost, statusLine, money,
+  readLog, run, answer, usageCost, lastRequestCost, todayCost, statusLine, money,
   freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
   PARTOUT, codexOutput, agentOutput, askReason, freeOutput, unlinkPackages, installs, isOutside, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

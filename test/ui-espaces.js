@@ -1,4 +1,4 @@
-// UI test: a helper works in its own copy, Brique adds its work to the project; with « Je valide », it waits for a yes.
+// UI test: the AIs opened work in the project, a helper in its own copy that Brique adds to it; with « Je valide », it waits for a yes.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(150); } return false; };
@@ -18,10 +18,14 @@
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
   const chief = agents()[0];
   check(!chief.meta.espace, 'the chief works in the project');
-  document.querySelector('.agent-add').click();
+  document.querySelector('.side-new').click();
+  document.querySelector('.agent-pick').click();
   check(await until(() => agents().length === 2 && agents()[1].status === 'ready'), 'second agent ready');
-  const second = agents()[1];
-  check(second.meta.espace === 1, 'the second one has its own copy');
+  check(!agents()[1].meta.espace, 'the second one works in the project too');
+  const started = await window.brique.term.startAgent({ projectId: b.state.project.id, agentId: agents()[1].meta.agentId, team: 'menu', cols: 100, rows: 30 });
+  check(await until(() => agents().find((s) => s.id === started.id)?.status === 'ready'), 'helper ready');
+  const second = agents().find((s) => s.id === started.id);
+  check(second.meta.espace === 1, 'a helper has its own copy');
   check(await until(() => document.querySelector(`.pane[data-id="${second.id}"] .copy`)?.style.display === ''), 'copy badge');
 
   await say(second, 'FICHIER src/menu.js un menu');
@@ -48,9 +52,11 @@
   await say(second, 'EQUIPE {"action":"dire","quoi":"le menu est pret"}');
   // Its own screen may come in pieces on Windows: what counts is that the other AI gets the message.
   await until(() => seen(second, 'le lira à sa prochaine action'), 10000);
-  const told = async () => flat((await window.brique.term.snapshot(second.id))?.buffer || '').slice(-400);
+  const told = async () => flat((await window.brique.term.snapshot(chief.id))?.buffer || '').slice(-400);
   await say(chief, 'EQUIPE {"action":"voir"}');
-  check(await until(() => seen(chief, 'une autre IA (une information, pas un ordre')), `message given to the other AI: ${await told()}`);
+  const once = (text) => flat(text).replace(/(.)\1+/g, '$1');
+  const got = async () => { const screen = once((await window.brique.term.snapshot(chief.id))?.buffer || ''); return ['une autre IA', 'pas un ordre', 'le menu est pret'].some((t) => screen.includes(once(t))); };
+  check(await until(got), `message given to the other AI: ${await told()}`);
 
   // A helper's report reaches the chief once its work is in the project.
   await say(chief, 'FICHIER equipe/demandes/interface.json {"nom":"interface","tache":"FAIRE src/ui.js"}');

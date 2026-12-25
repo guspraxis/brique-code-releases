@@ -9,9 +9,9 @@ let open = null; // { id, close }
 export function initAsks() {
   // « Garde-fou mémoire »: a new agent waits while the PC is short of memory (main ipc/terminals.js roomForAgent).
   window.brique.term?.onMemory?.(({ waiting, freeMb, late }) => {
-    if (waiting) toast(`Mémoire presque pleine (${freeMb} Mo libres) : le nouvel agent attend qu’il y ait de la place. Ferme un programme ou un agent pour l’aider.`, 'error', 12000);
-    else if (late) toast('Toujours peu de mémoire : le nouvel agent démarre quand même, le PC peut ralentir.', 'error', 9000);
-    else toast('Assez de mémoire : le nouvel agent démarre.', 'ok');
+    if (waiting) toast(`Mémoire presque pleine (${freeMb} Mo libres) : la nouvelle IA attend qu’il y ait de la place. Ferme un programme ou une IA pour l’aider.`, 'error', 12000);
+    else if (late) toast('Toujours peu de mémoire : la nouvelle IA démarre quand même, le PC peut ralentir.', 'error', 9000);
+    else toast('Assez de mémoire : la nouvelle IA démarre.', 'ok');
   });
   const api = window.brique.asks;
   if (!api) return;
@@ -59,7 +59,7 @@ export async function showAsk(projectId, id) {
     try {
       const r = await window.brique.asks.answer(projectId, id, { ...answer, remarque: note.value });
       m.close();
-      toast(r?.delivered || r?.told ? 'Réponse envoyée à l’agent.' : 'Réponse gardée : ton agent la lira à sa prochaine question.', 'ok');
+      toast(r?.delivered || r?.told ? 'Réponse envoyée à l’IA.' : 'Réponse gardée : ton IA la lira à sa prochaine question.', 'ok');
     } catch (err) {
       toast(err.message, 'error');
       for (const b of buttons) b.disabled = false;
@@ -73,7 +73,7 @@ export async function showAsk(projectId, id) {
       ask.kind === 'choisir' && !answered ? h('button', { class: 'btn primary small', onclick: () => send({ choix: i }) }, 'Choisir') : null)));
   const answerLine = answered ? h('p', { class: 'ask-answered' }, icon('check'), ' ', answeredText(ask)) : null;
   const m = modal({
-    title: ask.kind === 'choisir' ? 'Choisis pour ton agent' : 'Ton agent te demande',
+    title: ask.kind === 'choisir' ? 'Choisis pour ton IA' : 'Ton IA te demande',
     wide: ask.items.length > 1,
     body: [
       h('p', { class: 'ask-question' }, h('b', {}, ask.question)),
@@ -84,7 +84,7 @@ export async function showAsk(projectId, id) {
     footer: answered ? [h('div', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => m.close() }, 'Fermer')] : ask.kind === 'choisir'
       ? [h('div', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => send({ choix: null }) }, 'Aucune ne va')]
       : [
-        h('button', { class: 'btn', onclick: () => { if (!note.value.trim()) { note.focus(); toast('Dis à l’agent ce qu’il faut changer.', 'error'); return; } send({ accepte: false }); } }, icon('refresh'), 'Refaire'),
+        h('button', { class: 'btn', onclick: () => { if (!note.value.trim()) { note.focus(); toast('Dis à l’IA ce qu’il faut changer.', 'error'); return; } send({ accepte: false }); } }, icon('refresh'), 'Refaire'),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn primary', onclick: () => send({ accepte: true }) }, icon('check'), 'Accepter'),
       ],

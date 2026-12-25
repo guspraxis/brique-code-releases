@@ -16,10 +16,10 @@
   const project = await window.brique.projects.create({ name: 'Stress ' + Date.now() });
   await b.openProject(project);
   await wait(300);
-  const adders = () => [...document.querySelectorAll('.agent-add')];
+  const add = (i = 0) => { document.querySelector('.side-new').click(); document.querySelectorAll('.agent-pick')[i].click(); };
 
   // 1. Start five agents.
-  for (let i = 0; i < 5; i++) { adders()[i % 4].click(); await wait(250); }
+  for (let i = 0; i < 5; i++) { add(i % 4); await wait(250); }
   check(await until(() => sessions().length === 5 && sessions().every((s) => s.status === 'ready'), 30000), 'five agents ready');
   check(document.querySelectorAll('.pane').length === 5, 'five panes');
   const numbers = sessions().map((s) => s.meta.number);
@@ -37,7 +37,7 @@
   // 3. Remove the chief and one helper while another one works.
   const [chief, second, third] = sessions();
   window.brique.term.send(third.id, 'pendant-suppression');
-  const stop = (id) => document.querySelector(`.pane[data-id="${id}"] [title="Arrêter cet agent"]`).click();
+  const stop = (id) => document.querySelector(`.pane[data-id="${id}"] [title="Arrêter cette IA"]`).click();
   stop(chief.id);
   stop(second.id);
   await wait(400);
@@ -48,7 +48,7 @@
   check(await until(() => (paneText(third.id) || '').includes('Reçu : pendant-suppression')), 'work continued during removal');
 
   // 4. A new agent gets a fresh number.
-  adders()[0].click();
+  add(0);
   check(await until(() => sessions().length === 4), 'fourth started');
   const newest = sessions().at(-1);
   check(newest.meta.number === 6, `new number ${newest.meta.number}`);

@@ -158,7 +158,7 @@ export function pauseAgents() {
   const working = live.filter((s) => s.status === 'busy' || s.status === 'starting').length;
   const go = async (wait) => {
     m.close();
-    toast(wait ? 'Pause dès que les agents ont fini leur tâche…' : 'Mise en pause des agents…', 'ok');
+    toast(wait ? 'Pause dès que les IA ont fini leur tâche…' : 'Mise en pause des IA…', 'ok');
     try {
       const res = await window.brique.term.pause(project.id, { wait });
       if (res.project && state.project?.id === project.id) update({ project: { ...state.project, agents: res.project.agents } });
@@ -166,9 +166,9 @@ export function pauseAgents() {
     } catch (err) { toast(err.message, 'error'); }
   };
   const m = modal({
-    title: 'Mettre les agents en pause ?',
+    title: 'Mettre les IA en pause ?',
     body: [
-      h('p', { style: { margin: 0 } }, 'Chaque conversation est gardée, puis les agents s’arrêtent. Tu reprends quand tu veux, même après un redémarrage du PC.'),
+      h('p', { style: { margin: 0 } }, 'Chaque conversation est gardée, puis les IA s’arrêtent. Tu reprends quand tu veux, même après un redémarrage du PC.'),
       working ? h('p', { class: 'faint', style: { margin: '8px 0 0' } }, `${working} agent${working > 1 ? 's travaillent' : ' travaille'} encore : sa tâche en cours serait coupée. Tu peux attendre qu’ils finissent.`) : null,
       h('p', { class: 'faint', style: { margin: '8px 0 0' } }, 'Reprendre une conversation relit tout son contexte : le lendemain c’est sans souci, après plusieurs jours ça peut entamer ton quota.'),
     ],
@@ -259,18 +259,18 @@ export function startFirstAgent(agentId) {
 
 // Sends a request to an agent: the one given (sessionId), else the focused one (or the chief). Starts an agent if
 // none runs. quiet: a note from Brique itself (no tab switch, no toast; it may go together with other notes).
-// stay: the page shown stays.
-export async function askAgent(text, { sessionId = null, agentId = null, quiet = false, stay = false } = {}) {
+// stay: the page shown stays. fresh: a new conversation, even when others are open.
+export async function askAgent(text, { sessionId = null, agentId = null, fresh = false, quiet = false, stay = false } = {}) {
   const chosen = sessionId ? state.sessions.get(sessionId) : null;
   // A note for one agent never goes to another one instead.
   if (quiet && sessionId && (!chosen || chosen.status === 'exited')) return false;
   let target = chosen && chosen.status !== 'exited' ? chosen : targetSession();
   // A note from Brique with no agent running: nobody to tell, do not start one just for it.
   if (!target && quiet) return false;
-  if (!target || (agentId && target.meta.prete && target.meta.agentId !== agentId)) {
+  if (!target || fresh || (agentId && target.meta.prete && target.meta.agentId !== agentId)) {
     const who = agentId || preferredAgent();
     if (!who) {
-      toast('Aucun agent IA installé. Ouvre « Comptes IA » pour en ajouter un.', 'error');
+      toast('Aucune IA installée. Ouvre « Comptes IA » pour en ajouter une.', 'error');
       return false;
     }
     const id = await startFirstAgent(who);
@@ -294,7 +294,7 @@ export async function askAgent(text, { sessionId = null, agentId = null, quiet =
   if (stay) return true;
   // The conversation shows it by itself.
   if (vue() === 'conversation' && readable(target)) return true;
-  if (res.status !== 'ready' || res.ahead > 0) toast(`Demande envoyée à ${target.meta.name} dès qu’il est prêt.`);
+  if (res.status !== 'ready' || res.ahead > 0) toast(`Demande envoyée à ${target.meta.name} dès qu’elle est prête.`);
   else toast(`Demande envoyée à ${target.meta.name} #${target.meta.number}.`, 'ok');
   return true;
 }
@@ -315,8 +315,8 @@ export async function askAll(text) {
     try { const res = await window.brique.term.ask(s.id, shared, { quiet: false }); setWaiting(s.id, res.pending); sent++; } catch { /* said below */ }
   }
   update({ sessions: state.sessions });
-  if (sent) toast(`Demande envoyée à ${sent} agent${sent > 1 ? 's' : ''}.`, 'ok');
-  else toast('La demande n’est partie chez aucun agent.', 'error');
+  if (sent) toast(`Demande envoyée à ${sent} IA.`, 'ok');
+  else toast('La demande n’est partie chez aucune IA.', 'error');
   return sent > 0;
 }
 

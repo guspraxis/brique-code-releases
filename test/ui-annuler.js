@@ -26,7 +26,8 @@
   await b.openProject(await window.brique.projects.create({ name: 'Annuler' }));
   document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
-  document.querySelector('.agent-add').click();
+  document.querySelector('.side-new').click();
+  document.querySelector('.agent-pick').click();
   check(await until(() => agents().length === 2 && agents()[1].status === 'ready'), 'second ready');
   const [chief, second] = agents();
   check(await open(chief, 'Rien à annuler'), 'nothing to undo yet');

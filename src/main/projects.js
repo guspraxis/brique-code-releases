@@ -97,7 +97,7 @@ function markUnchecked(root, id, on) {
 }
 
 // A game opened from someone else's .zip that the person has not said they looked at (« J’ai regardé ce projet, mes
-// agents peuvent agir seuls »): its agents ask before acting (writeAgentFiles, agents.js).
+// IA peuvent agir seules »): its agents ask before acting (writeAgentFiles, agents.js).
 function untrustedImport(project) {
   if (!project || !project.dir || project.linked) return false;
   if (project.importedAt && project.importTrusted !== true) return true;
@@ -213,16 +213,23 @@ function scriptRunner() {
 // that variable for an MCP server (« Blocked dangerous environment variable override », seen live).
 const asNode = (exe) => (exe === process.execPath ? { ELECTRON_RUN_AS_NODE: '1' } : {});
 
-function briqueServer(dir, exe = scriptRunner()) {
+// The same tools, straight from Brique: one program less for each Claude (mcp-bridge.js). The secret is in its environment.
+function briqueHttp(project, port = process.env.BRIQUE_PONT_PORT) {
+  return port ? { type: 'http', url: `http://127.0.0.1:${port}/mcp/${project.id}`, headers: { 'x-brique-pont': '${BRIQUE_JETON}', 'x-brique-agent': '${BRIQUE_TAG}' } } : null;
+}
+
+function briqueServer({ id, dir }, exe = scriptRunner()) {
   return {
     command: exe,
     args: [path.join(dir, '.brique', 'mcp', 'brique-mcp.js')],
-    env: { ...asNode(exe), BRIQUE_PONT: process.env.BRIQUE_PONT_FILE || '' },
+    env: { ...asNode(exe), BRIQUE_PONT: process.env.BRIQUE_PONT_FILE || '', BRIQUE_PROJET: id },
   };
 }
 
 const PLUGIN = `${JSON.stringify({ name: 'brique', version: '1.0.0', description: 'Brique Code' }, null, 2)}\n`;
 const IGNORED = ['guides/', 'hooks/', 'mcp/', 'claude/', 'codex/', 'equipe/', 'versions/', 'sessions/', 'terminaux/', 'nouvelle-conversation/'];
+
+const costsDir = (project) => (project.linked ? projectsRoot() : path.dirname(project.dir));
 
 // Writes the files the agents read on start. Safe to call on every open.
 function writeAgentFiles(project, home = os.homedir()) {
@@ -247,7 +254,7 @@ function writeAgentFiles(project, home = os.homedir()) {
     if (!fs.existsSync(path.join(dir, name))) fs.writeFileSync(path.join(dir, name), text);
   }
   // Antigravity's project MCP file; the person's own one is left alone.
-  const brique = briqueServer(dir);
+  const brique = briqueServer(project);
   linked.writeOwn(dir, '.agents/mcp_config.json', JSON.stringify({ mcpServers: { Brique: brique } }, null, 2), made);
   if (JSON.stringify(made) !== JSON.stringify(project.made || [])) {
     project.made = made;
@@ -261,7 +268,7 @@ function writeAgentFiles(project, home = os.homedir()) {
   // Kept short (agent-hook.js rotateMemory): the oldest lines go to .brique/memoire-archive.md.
   try { rotateMemory(dir); } catch { /* next open */ }
   memoire.refresh(project);
-  writeIfChanged(path.join(dir, '.brique', 'mcp.json'), JSON.stringify({ mcpServers: { Brique: brique } }, null, 2));
+  writeIfChanged(path.join(dir, '.brique', 'mcp.json'), JSON.stringify({ mcpServers: { Brique: briqueHttp(project) || brique } }, null, 2));
 
   // Git for Windows' shell, when it is there: PowerShell then leaves the agent's tool list (agents.js claudeOffTools).
   const bash = gitBash();
@@ -282,14 +289,14 @@ function writeAgentFiles(project, home = os.homedir()) {
     // BRIQUE_COUTS: the folder of every project, where the cost log and the daily budget live.
     env: {
       MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS), MAX_MCP_OUTPUT_TOKENS: '10000', ELECTRON_RUN_AS_NODE: '1',
-      CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AUTO_COMPACT_TOKENS), BRIQUE_COUTS: project.linked ? projectsRoot() : path.dirname(dir),
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AUTO_COMPACT_TOKENS), BRIQUE_COUTS: costsDir(project),
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', BASH_MAX_OUTPUT_LENGTH: '20000', CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '10000',
       ...(process.env.BRIQUE_PONT_FILE ? { BRIQUE_PONT: process.env.BRIQUE_PONT_FILE } : {}),
       ...(bash && isWin ? { CLAUDE_CODE_GIT_BASH_PATH: bash } : {}),
     },
   };
   // Given with --settings (agents.js), which nothing in the project can undo.
-  Object.assign(claude, { claudeMdExcludes: claudeMdExcludes(dir, home), autoCompactWindow: AUTO_COMPACT_TOKENS, hooks: { ...claude.hooks, ...liveHooks() } });
+  Object.assign(claude, { claudeMdExcludes: claudeMdExcludes(dir, home), autoCompactWindow: AUTO_COMPACT_TOKENS, hooks: liveHooks(claude.hooks) });
   writeIfChanged(path.join(dir, ...CLAUDE_FLAGS_FILE.split('/')), JSON.stringify(claude, null, 2));
 
   writeIfChanged(path.join(dir, '.brique', 'gemini.json'), JSON.stringify({
@@ -325,14 +332,19 @@ function hooks(hookFile, exe = scriptRunner()) {
   };
 }
 
-// What Claude writes and asks goes to Brique at once (direct.js), and what a command printed (tri.js). The port changes at each start: written with the agent.
-function liveHooks(port = process.env.BRIQUE_PONT_PORT) {
-  if (!port) return {};
+// Answered by Brique itself (direct.js): what Claude writes and asks, what a command printed (tri.js), when it starts and
+// ends, and the rules before each action, without a program to start each time. The port changes at each start: written
+// with the agent. base: the same hooks as programs, without Brique.
+function liveHooks(base = {}, port = process.env.BRIQUE_PONT_PORT) {
+  if (!port) return base;
   const hook = (timeout, matcher) => [{ ...(matcher && { matcher }), hooks: [{
     type: 'http', url: `http://127.0.0.1:${port}/direct`, timeout,
     headers: { 'x-brique-pont': '$BRIQUE_JETON', 'x-brique-terminal': '$BRIQUE_TERM_ID' }, allowedEnvVars: ['BRIQUE_JETON', 'BRIQUE_TERM_ID'],
   }] }];
-  return { MessageDisplay: hook(5), PostToolUse: hook(5, 'Bash|PowerShell'), PermissionRequest: hook(24 * 3600) };
+  return {
+    ...base, MessageDisplay: hook(5), PostToolUse: hook(5, 'Bash|PowerShell'), PermissionRequest: hook(24 * 3600),
+    PreToolUse: hook(60, base.PreToolUse?.[0].matcher), UserPromptSubmit: hook(10), Stop: [...(base.Stop || []), ...hook(5)],
+  };
 }
 
 // A folder name already used: by a game here, or by a deleted one (Codex keeps its conversations, and « Reprendre » in
@@ -389,7 +401,7 @@ function update(id, changes, root = projectsRoot()) {
   const project = get(id, root);
   if (!project) throw new Error('Projet introuvable.');
   for (const key of ['name', 'description', 'agents', 'openedAt']) if (key in changes) project[key] = changes[key];
-  // « J’ai regardé ce projet, mes agents peuvent agir seuls »: a shared game becomes like any other (only ever turned on).
+  // « J’ai regardé ce projet, mes IA peuvent agir seules »: a shared game becomes like any other (only ever turned on).
   const trusted = changes.importTrusted === true && untrustedImport(project);
   if (trusted) {
     markUnchecked(root, project.id, false);
@@ -485,6 +497,6 @@ function savePlan(id, text, base, prefer = null, root = projectsRoot()) {
 
 module.exports = {
   importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
-  briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks, liveHooks,
+  briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks, liveHooks, costsDir,
   readPlan, savePlan, writeAgentFiles, claudeMdExcludes, importClaudeMemory, rewriteOwnFiles,
 };

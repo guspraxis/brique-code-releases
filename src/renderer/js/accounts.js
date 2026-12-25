@@ -23,7 +23,7 @@ export function renderAccounts(root) {
 
   function badge(a) {
     if (!a.installed) return h('span', { class: 'badge' }, 'Pas installé');
-    if (perdus[a.id]) return h('span', { class: 'badge bad', title: 'Un agent a dit que sa connexion a expiré ou a été refusée' }, 'À reconnecter');
+    if (perdus[a.id]) return h('span', { class: 'badge bad', title: 'Une IA a dit que sa connexion a expiré ou a été refusée' }, 'À reconnecter');
     if (signedIn[a.id] === true) return h('span', { class: 'badge ok' }, icon('check'), a.id === 'gemini' ? 'Clé enregistrée' : 'Connecté');
     if (signedIn[a.id] === false) return h('span', { class: 'badge warn' }, 'À connecter');
     if (checking.has(a.id)) return h('span', { class: 'badge' }, 'Vérification…');
@@ -94,8 +94,8 @@ export function renderAccounts(root) {
         claude = await window.brique.agents.claudeSettings({ fresh: fresh.checked });
         // Off reaches the agents already open (their hook reads it at once); an agent started while it was off
         // keeps it off until it is started again.
-        toast(fresh.checked ? 'Choix enregistré : relance tes agents Claude pour l’appliquer.'
-          : 'Choix enregistré : plus aucune remise à zéro, même pour les agents déjà ouverts.', 'ok');
+        toast(fresh.checked ? 'Choix enregistré : relance tes Claude pour l’appliquer.'
+          : 'Choix enregistré : plus aucune remise à zéro, même pour les IA déjà ouvertes.', 'ok');
       } catch (err) { fresh.checked = !fresh.checked; toast(err.message, 'error'); }
     });
     const rows = [h('label', { class: 'fresh-toggle' }, fresh,
@@ -144,7 +144,7 @@ export function renderAccounts(root) {
         perdus.claude = false;
         applySignIn('claude', info);
         m.close();
-        toast(claude.key ? 'Clé Claude enregistrée. Relance tes agents Claude.' : 'Clé Claude supprimée.', 'ok');
+        toast(claude.key ? 'Clé Claude enregistrée. Relance tes Claude.' : 'Clé Claude supprimée.', 'ok');
         renderList();
         renderAdvanced();
       } catch (err) { toast(err.message, 'error'); }

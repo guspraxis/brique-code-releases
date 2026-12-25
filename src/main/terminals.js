@@ -14,6 +14,11 @@ const SOON_MS = 8;
 const FLUSH_MS = 50;
 const AWAY_FLUSH_MS = 1000;
 const BUSY_GRACE = 1500; // ms the working marker must be gone before an agent counts as "ready"
+const SAID_GRACE = 250; // the same, once it said itself that it ended (says)
+const QUIET_MS = 2500; // how long it prints nothing before it counts as started
+const LOOK_MS = 120; // its screen is read again that soon after it printed
+// Claude Code's line under its box: started.
+const BOX = /shift\+tabtocycle\)|\?forshortcuts/i;
 // The person is typing in a terminal: text typed and not sent, touched less than this ago. Brique's own notes wait
 // (renderer agents.js deliver), so they never land in the middle of the person's line.
 const DRAFT_MS = 60000;
@@ -26,7 +31,7 @@ const EXITED_KEEP_MS = 10 * 60 * 1000; // an agent that stopped by itself is for
 const WORKING = /esc(ape)?to(interrupt|cancel)|…\(\d+(m\d+)?s[·•]|Working\(\d+/i;
 // The question CLIs ask the first time they start in a game folder ("do you trust this folder?"), same words as the
 // window's banner (renderer xterms.js). While it shows, the agent cannot take a request: it stays "starting".
-const TRUST = /(oneyoutrust|trustthisfolder|trust(this|the)(files|directory|contents)|doyoutrust)/i;
+const TRUST = /(trusteveryworktree|oneyoutrust|trustthisfolder|trust(this|the)(files|directory|contents)|doyoutrust)/i;
 // What a terminal answers by itself to the CLI's questions (cursor position, terminal kind, status, a mode, a setting,
 // a colour). Windows' ConPTY answers most of them itself and passes the others on to the pages (which ones depends on
 // the Windows version, e.g. the palette colours on Windows 11 25H2): then every page showing the agent answers, and the
@@ -171,7 +176,7 @@ class Terminals extends EventEmitter {
     const pty = command.canal
       ? new (CANAUX[command.canal.kind]())({ command, cwd: place, env, name: meta.name, terminal, rules: (action) => this.rules(id, action) }) : terminal();
     const session = {
-      id, pty, meta, chunks: [], size: 0, pending: '',
+      id, pty, meta, env, chunks: [], size: 0, pending: '',
       status: 'starting', bornAt: Date.now(), startedAt: Date.now(), lastOutput: Date.now(), lastWorking: 0, lastInput: 0, busySince: 0, exitCode: null,
       draftChars: 0, typedAt: 0, submittedAt: 0, typing: false,
       screen: new Screen({ cols, rows, allowProposedApi: true, scrollback: 0 }),
@@ -190,7 +195,7 @@ class Terminals extends EventEmitter {
       pty.ecoute('texte', alive((piece) => this.emit('texte', { id, ...piece })));
       pty.ecoute('conversation', alive((conversation) => { session.conversation = conversation; this.emit('conversation', { id, conversation }); }));
       pty.ecoute('terminal', alive(() => { delete meta.canal; this.emit('terminal', { id }); }));
-      pty.ecoute('pas', alive(() => this.emit('pas', { id })));
+      pty.ecoute('pas', alive((files = []) => this.emit('pas', { id, files })));
       pty.ecoute('demande', alive((question, done) => this.question?.(id, question, done)));
     }
     pty.onExit(({ exitCode }) => {
@@ -242,6 +247,7 @@ class Terminals extends EventEmitter {
     session.pending += data;
     session.lastOutput = Date.now();
     if (!session.released) session.screen.write(data);
+    this.lookSoon(session);
     // A question of the CLI waits for a page's answer: never held back.
     this.flushSoon(this.noteQueries(session, data) || session.pending.length > SCROLLBACK);
   }
@@ -287,6 +293,20 @@ class Terminals extends EventEmitter {
   // Busy = the agent's working line is on its screen.
   tick() { for (const s of [...this.sessions.values()]) this.look(s); }
 
+  lookSoon(s, ms = LOOK_MS) {
+    if (s.lookTimer || s.status === 'exited') return;
+    s.lookTimer = setTimeout(() => { s.lookTimer = null; if (!s.killed && this.sessions.has(s.id)) this.look(s); }, ms);
+    s.lookTimer.unref?.();
+  }
+
+  // Claude Code's own word (direct.js): a request starts, or ended.
+  says(id, on) {
+    const s = this.sessions.get(id);
+    if (!s || s.killed || s.status === 'exited') return;
+    s.endedAt = on ? 0 : Date.now();
+    if (on) { s.lastWorking = Date.now(); s.trustDone = true; this.look(s); } else setTimeout(() => this.lookSoon(s), SAID_GRACE).unref?.();
+  }
+
   look(s, now = Date.now()) {
     if (s.status === 'exited') {
       if (now - s.exitedAt > EXITED_KEEP_MS) this.sessions.delete(s.id);
@@ -300,17 +320,22 @@ class Terminals extends EventEmitter {
     const asking = onScreen || Boolean(s.held);
     // A question Brique has too (hold), answered in the terminal.
     if (s.held && s.heldSeen && !onScreen) { s.heldSeen = false; this.emit('answered', { id: s.id }); } else if (s.held && onScreen) s.heldSeen = true;
-    s.working = asking || (own ? own.occupe : WORKING.test(shown));
-    if (s.working) { s.lastWorking = now; s.trustDone = true; }
+    // First: Claude Code's folder question says « esc to cancel », as when it works.
     const trust = this.asks(s, shown, now);
+    s.working = !trust && (asking || (own ? own.occupe : WORKING.test(shown)));
+    if (s.working) {
+      s.lastWorking = now;
+      s.trustDone = true;
+      if (now - s.endedAt > 1000) s.endedAt = 0; // it went on by itself
+    }
     if (trust !== s.trust) {
       s.trust = trust;
       // Answered: the CLI now loads (MCP servers...). Ready only after it was quiet a moment, as at start.
       if (!trust) { s.trustDone = true; s.startedAt = now; s.lastOutput = now; }
       this.emit('trust', { id: s.id, on: trust });
     }
-    const drawing = own ? s.working : now - s.lastWorking < BUSY_GRACE;
-    const starting = own ? !own.pret : s.status === 'starting' && now - s.startedAt < 12000 && now - s.lastOutput < 2500;
+    const drawing = own ? s.working : now - s.lastWorking < (s.endedAt ? SAID_GRACE : BUSY_GRACE);
+    const starting = own ? !own.pret : s.status === 'starting' && now - s.startedAt < 12000 && now - s.lastOutput < (BOX.test(shown) ? 500 : QUIET_MS);
     const next = s.trust || starting ? 'starting' : drawing ? 'busy' : 'ready';
     if (next === 'busy' && s.status !== 'busy') s.busySince = now;
     const askingChanged = asking !== Boolean(s.asking);

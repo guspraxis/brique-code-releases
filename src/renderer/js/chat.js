@@ -174,7 +174,8 @@ function summary(items, me) {
   const said = [by('lire').length && `${count(new Set(by('lire').map((x) => x.what)).size, 'fichier lu', 'fichiers lus')}`, files && count(files, 'fichier modifié', 'fichiers modifiés'), by('lancer').length && count(by('lancer').length, 'commande')].filter(Boolean);
   const last = items[items.length - 1]?.at;
   if (me?.at && last > me.at) said.push(clock(last - me.at));
-  return said.join(' · ') || count(items.filter((x) => x.k === 'action').length, 'action');
+  const acts = items.filter((x) => x.k === 'action').length;
+  return said.join(' · ') || (acts ? count(acts, 'action') : '');
 }
 
 export function chatView({ onTerminal, onFix, onAgain }) {
@@ -307,7 +308,7 @@ export function chatView({ onTerminal, onFix, onAgain }) {
       const before = items.slice(0, end);
       if (before.length) {
         const key = `t${before[0].i}`;
-        const way = h('details', { class: 'chat-way', open: open.has(key) }, h('summary', {}, summary(items, me)));
+        const way = h('details', { class: 'chat-way', open: open.has(key) }, h('summary', {}, summary(items, me) || 'Étapes'));
         const fill = () => { if (way.open && way.children.length === 1) way.append(...partsOf(before, open)); };
         way.addEventListener('toggle', () => { if (way.open) open.add(key); else open.delete(key); fill(); });
         fill();
@@ -320,7 +321,7 @@ export function chatView({ onTerminal, onFix, onAgain }) {
       const answer = [...items].reverse().find((x) => x.k === 'texte');
       if (answer && me) box.append(h('div', { class: 'chat-foot' },
         h('button', { class: 'icon-btn', title: 'Copier la réponse', onclick: () => navigator.clipboard.writeText(answer.text).then(() => toast('Copié.', 'ok', 1500), () => {}) }, icon('copy')),
-        h('span', { class: 'faint' }, last ? `${summary(items)} · ${timeAgo(answer.at)}` : timeAgo(answer.at)),
+        h('span', { class: 'faint' }, [last && summary(items), timeAgo(answer.at)].filter(Boolean).join(' · ')),
         timesBox(items, me, me.first ? talk(id).openedIn : 0, open)));
     }
     return box;

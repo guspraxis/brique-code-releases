@@ -54,21 +54,22 @@
   check(agents().filter((s) => s.meta.role === 'main').length === 1, 'one chief');
 
   // 3. A new agent gets a new conversation of its own; closed, it leaves the game's list.
-  document.querySelectorAll('.agent-add')[0]?.click();
+  document.querySelector('.side-new').click();
+  document.querySelector('.agent-pick').click();
   check(await until(() => agents().length === 3 && agents().every((s) => s.status === 'ready')), 'third agent ready');
   const third = agents().find((s) => s.id !== chief?.id && s.id !== again?.id);
   check(third?.meta.role === 'helper', `new agent is a helper: ${third?.meta.role}`);
   check(await until(() => seen(third?.id, 'session nouvelle ')), 'new agent starts its own conversation (--session-id)');
   list = await saved('donjon');
   check(list.length === 3 && list.find((r) => r.slot === third?.meta.slot)?.sessionId, `new record with its id: ${JSON.stringify(list.map((r) => r.slot))}`);
-  document.querySelector(`.pane[data-id="${third?.id}"] [title="Arrêter cet agent"]`)?.click();
+  document.querySelector(`.pane[data-id="${third?.id}"] [title="Arrêter cette IA"]`)?.click();
   check(await until(async () => (await saved('donjon')).length === 2), 'closed agent left the list');
 
   // 4. Closing the chief while the helper runs: the helper becomes the chief, in the window and in the game's list.
-  document.querySelector(`.pane[data-id="${chief?.id}"] [title="Arrêter cet agent"]`)?.click();
+  document.querySelector(`.pane[data-id="${chief?.id}"] [title="Arrêter cette IA"]`)?.click();
   check(await until(() => agents().length === 1 && agents()[0].meta.role === 'main'), 'helper promoted in the window');
   check(await until(async () => { const l = await saved('donjon'); return l.length === 1 && l[0].slot === 'aide1' && l[0].role === 'main'; }), `helper promoted in the list: ${JSON.stringify(await saved('donjon'))}`);
-  for (const s of agents()) document.querySelector(`.pane[data-id="${s.id}"] [title="Arrêter cet agent"]`)?.click();
+  for (const s of agents()) document.querySelector(`.pane[data-id="${s.id}"] [title="Arrêter cette IA"]`)?.click();
   check(await until(() => agents().length === 0), 'all closed');
 
   // 5. A game saved by an older Brique (names only): one chief continues the latest conversation, as before; not three.
@@ -87,6 +88,6 @@
   check(await until(() => seen(agents()[0]?.id, 'session reprise de la dernière')), 'it continues the latest conversation (--continue)');
   list = await saved('ancien');
   check(list.length === 1 && typeof list[0] === 'object' && list[0].slot, `old list now a record: ${JSON.stringify(list)}`);
-  for (const s of agents()) document.querySelector(`.pane[data-id="${s.id}"] [title="Arrêter cet agent"]`)?.click();
+  for (const s of agents()) document.querySelector(`.pane[data-id="${s.id}"] [title="Arrêter cette IA"]`)?.click();
   return { ok: errors.length === 0, errors };
 })()

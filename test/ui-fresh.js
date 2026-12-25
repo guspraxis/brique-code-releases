@@ -43,10 +43,10 @@
   box()?.click();
   check(await until(async () => (await window.brique.agents.claudeSettings()).fresh === false), 'turned off');
   // Off reaches the agents already open (their hook reads it at once): nothing to restart.
-  check(await toastSays('plus aucune remise à zéro, même pour les agents déjà ouverts'), 'off: says it applies to open agents');
+  check(await toastSays('plus aucune remise à zéro, même pour les IA déjà ouvertes'), 'off: says it applies to open agents');
   box()?.click();
   check(await until(async () => (await window.brique.agents.claudeSettings()).fresh === true), 'turned on again');
-  check(await toastSays('relance tes agents Claude pour l’appliquer'), 'on: says to restart the agents');
+  check(await toastSays('relance tes Claude pour l’appliquer'), 'on: says to restart the agents');
 
   // 2. A Claude agent gets its terminal id (BRIQUE_TERM_ID).
   const project = await window.brique.projects.create({ name: 'Longue ' + Date.now() });
@@ -61,14 +61,15 @@
   // 3. A flag left with the next terminal's id (an earlier Brique run) is removed when that terminal starts.
   const nextId = `t${Number(chief.id.slice(1)) + 1}`;
   await say(chief.id, flag(nextId, { etape: 'pret' }));
-  document.querySelectorAll('.agent-add')[0]?.click();
+  document.querySelector('.side-new').click();
+  document.querySelector('.agent-pick').click();
   check(await until(() => agents().length === 2 && agents().every((s) => s.status === 'ready')), 'second agent ready');
   const second = agents().find((s) => s.id !== chief.id);
   check(second?.id === nextId, `second terminal ${second?.id}, expected ${nextId}`);
   check(await journal(new RegExp(`nouvelle-conversation-drapeau-retire : terminal=${nextId} ·`)), 'the old flag is removed when its terminal starts');
   await wait(500);
   check(resets === 0 && !(await seen(second.id, 'Reçu : /clear')), 'old flag ignored: no /clear for a new agent');
-  document.querySelector(`.pane[data-id="${second?.id}"] [title="Arrêter cet agent"]`)?.click();
+  document.querySelector(`.pane[data-id="${second?.id}"] [title="Arrêter cette IA"]`)?.click();
   check(await until(() => agents().length === 1), 'second agent closed');
 
   // 4. Note asked but not answered yet: nothing, at Brique's first look nor at its second one.

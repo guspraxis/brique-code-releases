@@ -81,8 +81,8 @@ export function signInLost(info = {}) {
         ? `${who} dit que ta clé API est refusée (expirée, supprimée ou sans crédit). Sans clé qui marche, il ne peut plus rien faire.`
         : `${who} dit que sa connexion à ton compte a expiré ou a été refusée. Sans connexion, il ne peut plus rien faire.`),
       h('p', { class: 'faint', style: { margin: 0 } }, key
-        ? 'Mets une clé qui marche dans Comptes IA, puis clique sur « Relancer » sur le terminal de l’agent : sa conversation est gardée.'
-        : 'Ton navigateur s’ouvre, tu te reconnectes, puis tu cliques sur « Relancer » sur le terminal de l’agent : sa conversation est gardée.'),
+        ? 'Mets une clé qui marche dans Comptes IA, puis clique sur « Relancer » sur le terminal de l’IA : sa conversation est gardée.'
+        : 'Ton navigateur s’ouvre, tu te reconnectes, puis tu cliques sur « Relancer » sur le terminal de l’IA : sa conversation est gardée.'),
     ],
     footer: [
       h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Plus tard'),
@@ -125,7 +125,7 @@ async function ask(agentId) {
       title: `Connecte ${agent.name}`,
       body: [
         h('p', { style: { margin: 0 } }, `${agent.name} n’est pas encore connecté à ton compte (${agent.plan}). Sans connexion, il ne peut rien faire.`),
-        h('p', { class: 'faint', style: { margin: 0 } }, 'Ton navigateur s’ouvre sur la page d’autorisation. Une fois accepté, ton agent démarre tout seul. Brique ne voit jamais ton mot de passe.'),
+        h('p', { class: 'faint', style: { margin: 0 } }, 'Ton navigateur s’ouvre sur la page d’autorisation. Une fois accepté, ton IA démarre toute seule. Brique ne voit jamais ton mot de passe.'),
       ],
       footer: [
         h('button', { class: 'btn subtle start-anyway', onclick: () => take(async () => { checked.add(agentId); return true; }) }, 'Lancer quand même'),

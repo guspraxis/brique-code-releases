@@ -66,8 +66,8 @@ export function renderWorkspace(root, { top, share }) {
   const more = moreMenu([
     pc && ['Mémoire', 'book', 'Ce que tes IA savent du projet, et tes règles', '', () => update({ tab: 'memory' })],
     pc && ['Carte', 'graph', 'Les fichiers et leurs liens, avec ce que chaque IA touche', '', () => update({ tab: 'graph' })],
-    ['Pause', 'pause', 'Garde la conversation de chaque agent et les arrête : « Reprendre » les ramène, même demain', 'pause-item', pauseAgents],
-    ['Équipes', 'swarm', 'Tes équipes d’agents enregistrées, relancées en un clic', '', showTeams],
+    ['Pause', 'pause', 'Garde la conversation de chaque IA et les arrête : « Reprendre » les ramène, même demain', 'pause-item', pauseAgents],
+    ['Équipes', 'swarm', 'Tes équipes d’IA enregistrées, relancées en un clic', '', showTeams],
     pc && ['La main partout', 'key', 'Laisser tes IA travailler dans tous tes dossiers et installer des programmes', 'everywhere', everywhere],
     pc && ['Partager ce projet', 'external', 'Un fichier .zip à envoyer, sans tes clés ni tes comptes', '', share],
   ], 'Plus : mémoire, carte, pause, équipes, partager');

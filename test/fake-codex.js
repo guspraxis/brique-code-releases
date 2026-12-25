@@ -30,7 +30,7 @@ async function work(text) {
   if (file) {
     tell('item/started', { item: { type: 'fileChange', id: 'f1', changes: [{ path: file, kind: { type: 'update' } }] } });
     const { decision } = await ask('item/fileChange/requestApproval', { itemId: 'f1' });
-    tell('item/completed', { item: { type: 'fileChange', id: 'f1', changes: [{ path: file }] } });
+    tell('item/completed', { item: { type: 'fileChange', id: 'f1', status: decision === 'accept' ? 'completed' : 'declined', changes: [{ path: file, kind: { type: 'update' } }] } });
     write(decision);
   }
   setTimeout(() => { write(`Reçu : ${text}`); end(); }, 50);

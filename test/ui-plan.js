@@ -56,13 +56,13 @@
   check(await until(async () => (await file()) === mine), `kept the person's line: ${JSON.stringify(await file())}`);
   check(await until(() => !bar() && saidSaved()), `question closed: ${bar()}`);
 
-  // 4. « Prendre la version de l’agent » takes the agent's line, and keeps the person's other changes.
+  // 4. « Prendre la version de l’IA » takes the agent's line, and keeps the person's other changes.
   const mine2 = edit(edit(mine, '- [ ] Boutique avec 3 produits', '- [ ] Boutique de pets'), '# Plan', '# Plan du jeu');
   type(mine2);
   const theirs2 = edit(mine, '- [ ] Boutique avec 3 produits', '- [x] Boutique avec 3 produits');
   await agentWrites(theirs2);
   check(await until(() => /mêmes lignes/.test(bar())), `asks again: ${bar()}`);
-  await press(/Prendre la version de l’agent/);
+  await press(/Prendre la version de l’IA/);
   const both = edit(theirs2, '# Plan', '# Plan du jeu');
   check(await until(async () => (await file()) === both && box().value === both), `the agent's line, the person's title: ${JSON.stringify(box().value)}`);
 

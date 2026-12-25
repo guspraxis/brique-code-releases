@@ -2,23 +2,24 @@
 // and « Signaler un problème », a ready report (version, PC, what happened, Brique's log) to paste to whoever helps.
 // Also « Ctrl+K »: type a few letters to go to a game, a tab or a page.
 import { h, icon, toast, modal } from './ui.js';
-import { state, update } from './store.js';
+import { state, update, newTalk } from './store.js';
 import { startAgent } from './agents.js';
 
 const GLOSSARY = [
-  ['Agent', 'Une IA (Claude Code, Codex, Antigravity…) qui travaille dans ton projet. Le chef répartit le travail, les aides font chacune une partie.'],
+  ['IA', 'Claude Code, Codex, Antigravity… Chacune travaille dans ton projet avec ton abonnement. Une IA peut en lancer d’autres pour l’aider : ses aides.'],
   ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Terminaux », en haut, les montre toutes côte à côte.'],
   ['Mémoire commune', '« … » › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
-  ['MCP', 'Le « câble » qui laisse tes agents parler à Brique : savoir qui fait quoi, te poser une question.'],
+  ['MCP', 'Le « câble » qui laisse tes IA parler à Brique : savoir qui fait quoi, te poser une question.'],
   ['Tokens', 'Les morceaux de texte que l’IA lit et écrit. Plus une conversation est longue, plus chaque action en use.'],
 ];
 
 const SHORTCUTS = [
+  ['Ctrl + N', 'Nouvelle conversation'],
   ['Ctrl + K', 'Aller à un projet ou une page, retrouver une phrase dite à une IA'],
   ['F8', 'Parler au lieu d’écrire (dictée)'],
   ['Entrée / Maj + Entrée', 'Envoyer / aller à la ligne'],
-  ['Échap', 'Fermer une fenêtre, sortir du plein écran d’un agent'],
+  ['Échap', 'Fermer une fenêtre, sortir du plein écran d’une IA'],
 ];
 
 export function showHelp() {
@@ -74,6 +75,7 @@ export function initPalette(list) {
       e.preventDefault();
       openPalette();
     }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !document.querySelector('.modal')) { e.preventDefault(); newTalk(); }
   });
 }
 

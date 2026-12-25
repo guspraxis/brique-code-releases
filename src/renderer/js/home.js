@@ -92,7 +92,7 @@ async function importShared(openProject, button = null) {
     const project = await window.brique.projects.importGame();
     if (!project) return;
     toast(h('span', { class: 'shared-toast' },
-      `« ${project.name} » est ajouté à tes projets, avec sa mémoire. Il vient d’une autre personne : tant que tu ne l’as pas regardé, tes agents te demandent avant d’agir.`,
+      `« ${project.name} » est ajouté à tes projets, avec sa mémoire. Il vient d’une autre personne : tant que tu ne l’as pas regardé, tes IA te demandent avant d’agir.`,
       trustButton(project.id)), 'ok', 12000);
     openProject(project);
   } catch (err) { toast(err.message, 'error'); } finally {

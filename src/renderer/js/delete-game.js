@@ -72,7 +72,7 @@ export async function confirmRemove(project) {
     body: project.linked ? h('div', { class: 'remove-body' },
       h('p', {}, 'Le projet quitte la liste de Brique. ', h('b', {}, 'Ton dossier et tous ses fichiers restent à leur place'), ' : tu pourras le rouvrir.'),
       h('p', { class: 'faint' }, 'Seules les copies du jour faites à la main, gardées par Brique, partent dans la Corbeille.'),
-      running ? h('p', { class: 'remove-warn' }, 'Les agents ouverts dans ce projet seront arrêtés avant.') : null,
+      running ? h('p', { class: 'remove-warn' }, 'Les IA ouvertes dans ce projet seront arrêtées avant.') : null,
       status) : h('div', { class: 'remove-body' },
       h('p', {}, 'Brique met à la Corbeille de Windows :'),
       h('ul', { class: 'remove-list' },
@@ -80,8 +80,8 @@ export async function confirmRemove(project) {
         h('li', {}, h('b', {}, 'les copies du jour'), ' de ce projet (Historique › Copies du jour) ;'),
         h('li', {}, h('b', {}, 'les conversations de Claude'), ' de ce projet, s’il y en a.')),
       running ? h('p', { class: 'remove-warn' }, running > 1
-        ? `Les ${running} agents ouverts dans ce projet seront arrêtés avant.`
-        : 'L’agent ouvert dans ce projet sera arrêté avant.') : null,
+        ? `Les ${running} IA ouvertes dans ce projet seront arrêtées avant.`
+        : 'L’IA ouverte dans ce projet sera arrêtée avant.') : null,
       h('p', { class: 'faint' }, 'Tu peux tout récupérer depuis la Corbeille tant qu’elle n’est pas vidée. '
         + 'Les conversations de Codex, Gemini, Antigravity et OpenCode restent sur l’ordinateur.'),
       status),
@@ -90,7 +90,7 @@ export async function confirmRemove(project) {
   async function remove() {
     go.disabled = true;
     cancel.disabled = true;
-    status.replaceChildren(h('span', { class: 'spinner' }), h('span', {}, running ? project.linked ? 'Arrêt des agents…' : 'Arrêt des agents, puis mise à la Corbeille…' : project.linked ? '' : 'Mise à la Corbeille…'));
+    status.replaceChildren(h('span', { class: 'spinner' }), h('span', {}, running ? project.linked ? 'Arrêt des IA…' : 'Arrêt des IA, puis mise à la Corbeille…' : project.linked ? '' : 'Mise à la Corbeille…'));
     try {
       const done = await window.brique.deleteGame.remove(project.id);
       m.close();

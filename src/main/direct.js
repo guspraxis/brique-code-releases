@@ -11,8 +11,9 @@ const bare = (s) => String(s || '').replace(/[^\p{L}\p{N}]+/gu, '');
 class Direct {
   // hold(id, on): its terminal counts as waiting for the person. asked(id): a new question.
   // reason(id, request): why Brique's guard wants a yes for this command, or null.
-  constructor({ hold = () => {}, asked = () => {}, reason = () => null } = {}) {
-    Object.assign(this, { hold, asked, reason });
+  // rules(id, mode, body): what Brique answers before an action or a request (agent-hook.js). works(id, on): it started, or ended.
+  constructor({ hold = () => {}, asked = () => {}, reason = () => null, rules = () => null, works = () => {} } = {}) {
+    Object.assign(this, { hold, asked, reason, rules, works });
     this.texts = new Map(); // terminal id -> { message, text, final, at }
     this.waiting = new Map(); // terminal id -> its questions, oldest first
     this.next = 1;
@@ -25,6 +26,8 @@ class Direct {
       done(null);
     } else if (body.hook_event_name === 'PermissionRequest') return this.ask(id, this.fromClaude(id, body), done);
     else if (body.hook_event_name === 'PostToolUse') done(afterCommand(body));
+    else if (body.hook_event_name === 'PreToolUse') done(this.rules(id, 'agent', body));
+    else if (body.hook_event_name === 'UserPromptSubmit') { done(this.rules(id, 'prompt', body)); this.works(id, true); } else if (body.hook_event_name === 'Stop') { done(null); this.works(id, false); }
     else if (body.garde) return this.ask(id, guarded(body), done);
     else done(null);
     return () => {};

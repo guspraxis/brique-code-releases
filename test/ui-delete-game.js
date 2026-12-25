@@ -61,7 +61,7 @@
   button(/Supprimer ce projet/, document.querySelector('.game-menu'))?.click();
   check(await until(() => modal()), 'confirm window');
   const said = modal()?.textContent || '';
-  for (const part of ['Supprimer « Jeu a supprimer » ?', 'Corbeille de Windows', 'le dossier du projet', 'les conversations de Claude', 'L’agent ouvert dans ce projet sera arrêté avant.',
+  for (const part of ['Supprimer « Jeu a supprimer » ?', 'Corbeille de Windows', 'le dossier du projet', 'les conversations de Claude', 'L’IA ouverte dans ce projet sera arrêtée avant.',
     'Les conversations de Codex, Gemini, Antigravity et OpenCode restent sur l’ordinateur.']) {
     check(said.includes(part), `confirm window says « ${part} »`);
   }

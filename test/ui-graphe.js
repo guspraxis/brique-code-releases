@@ -36,7 +36,8 @@
 
   press('.tab', 'Conversation');
   for (let i = 0; i < 3; i++) {
-    document.querySelector(i ? '.agent-add' : '.agent-pick').click();
+    document.querySelector('.side-new').click();
+    document.querySelector('.agent-pick').click();
     check(await until(() => agents().length === i + 1 && agents()[i].status === 'ready'), `agent ${i + 1} ready`);
   }
   for (const s of agents().slice(1)) await window.brique.term.send(s.id, `FICHIER prix.js par ${s.id}`);

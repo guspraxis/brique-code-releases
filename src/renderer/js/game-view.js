@@ -23,7 +23,7 @@ export function renderGame(root) {
     try {
       const project = await window.brique.projects.update(projectId, { description: about.value });
       if (state.project?.id === projectId) state.project = { ...state.project, description: project.description };
-      saved.textContent = 'Enregistré · les prochains agents le liront';
+      saved.textContent = 'Enregistré · les prochaines IA le liront';
     } catch (err) {
       dirty = true;
       toast(err.message, 'error');
@@ -112,9 +112,9 @@ export function renderGame(root) {
     planConflict = true;
     draft.write(text, base);
     planSaved.textContent = 'Pas encore enregistré';
-    bar('Un agent a changé les mêmes lignes du plan pendant que tu écrivais. Ton texte est toujours là. Pour ces lignes, lequel garder ?',
+    bar('Une IA a changé les mêmes lignes du plan pendant que tu écrivais. Ton texte est toujours là. Pour ces lignes, lequel garder ?',
       h('button', { class: 'btn small primary', onclick: () => choose('mine') }, 'Garder mon texte'),
-      h('button', { class: 'btn small', onclick: () => choose('theirs') }, 'Prendre la version de l’agent'));
+      h('button', { class: 'btn small', onclick: () => choose('theirs') }, 'Prendre la version de l’IA'));
   }
   function choose(prefer) {
     return inOrder(async () => {
@@ -134,7 +134,7 @@ export function renderGame(root) {
     const d = draft.read();
     if (!d || typeof d.text !== 'string') return;
     if (d.text === plan.value) { draft.clear(); return; }
-    bar('Ton dernier changement du plan n’a pas été enregistré : un agent avait changé les mêmes lignes.',
+    bar('Ton dernier changement du plan n’a pas été enregistré : une IA avait changé les mêmes lignes.',
       h('button', {
         class: 'btn small primary',
         // Kept aside until it is saved (a conflict again writes it again).
@@ -179,11 +179,11 @@ export function renderGame(root) {
 
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } },
     h('div', { class: 'view-head' },
-      h('div', {}, h('h2', {}, 'Description'), h('p', {}, 'Ce que chaque agent lit en premier.')),
+      h('div', {}, h('h2', {}, 'Description'), h('p', {}, 'Ce que chaque IA lit en premier.')),
       saved),
     h('div', { class: 'form-card' }, about),
     h('div', { class: 'view-head', style: { marginTop: '34px' } },
-      h('div', {}, h('h2', {}, 'Plan'), h('p', {}, 'Les étapes. Les agents cochent ce qui est fait.')),
+      h('div', {}, h('h2', {}, 'Plan'), h('p', {}, 'Les étapes. Les IA cochent ce qui est fait.')),
       h('div', { class: 'row' }, planSaved,
         h('button', { class: 'btn', onclick: () => askAgent('Réécris memoire-ia/plan.md : un plan court en étapes concrètes pour ce projet, sans rien coder pour l’instant.') }, icon('chat'), 'Faire le plan par l’IA'),
         h('button', { class: 'btn primary', onclick: () => askAgent('Prends la prochaine étape libre du plan, fais-la et teste-la.') }, icon('play'), 'Faire l’étape suivante'))),

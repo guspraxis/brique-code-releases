@@ -41,7 +41,7 @@ export async function showTeams() {
     const name = h('input', { class: 'input', placeholder: 'Nom de l’équipe (ex. Gros chantier)', value: draft.nom, oninput: (e) => { draft.nom = e.target.value; } });
     const saveLive = h('input', { class: 'input', placeholder: 'Nom de cette équipe' });
     body.replaceChildren(
-      h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Une équipe se relance en un clic sur n’importe quel projet. Le premier agent est le chef ; les autres sont ses aides, chacun avec son travail. Les conversations ne sont pas gardées : pour reprendre un travail en cours, utilise Pause.'),
+      h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Une équipe se relance en un clic sur n’importe quel projet. La première IA est le chef ; les autres sont ses aides, chacune avec son travail. Les conversations ne sont pas gardées : pour reprendre un travail en cours, utilise Pause.'),
       teams.length ? h('div', { class: 'team-list' }, teams.map((t) => h('div', { class: 'team-row' },
         h('div', {}, h('b', {}, t.nom), h('div', { class: 'faint' }, t.agents.map(label).join(' · '))),
         h('div', { class: 'spacer' }),

@@ -311,6 +311,11 @@ test('Antigravity gets Brique’s tools in the project and in a copy; the person
   const w = world();
   const file = path.join(w.p.dir, '.agents', 'mcp_config.json');
   assert.match(JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers.Brique.args[0], /brique-mcp\.js$/);
+  const named = path.join(tmpDir('brique-ouvert-'), 'Mon Site');
+  put(named, 'index.html', '');
+  const opened = projects.openFolder(named, tmpDir('brique-racine-'));
+  const { env } = JSON.parse(fs.readFileSync(path.join(named, '.agents', 'mcp_config.json'), 'utf8')).mcpServers.Brique;
+  assert.deepStrictEqual([opened.id, env.BRIQUE_PROJET], ['mon-site', 'mon-site'], 'the tools find a project named otherwise than its folder');
   const dir = tmpDir('brique-ouvert-');
   put(dir, '.agents/mcp_config.json', '{"mcpServers":{}}');
   projects.openFolder(dir, tmpDir('brique-racine-'));

@@ -97,7 +97,9 @@
   check(await until(() => $('.chat').style.display !== 'none' && all('.me').length), 'and back');
 
   // An AI Brique cannot read keeps its terminal, alone.
-  all('.side-picks .agent-add').find((x) => x.textContent.includes('Antigravity')).click();
+  $('.side-new').click();
+  check(all('.agent-pick').length > 1 && $('.chat').style.display === 'none' && document.activeElement === $('.send-bar textarea'), 'the page of a new conversation');
+  all('.agent-pick').find((x) => x.textContent.includes('Antigravity')).click();
   check(await until(() => $('.pane .xterm-rows') && $('.chat').style.display === 'none', 40000), `Antigravity in its terminal: ${[...b.state.sessions.values()].map((s) => `${s.meta.agentId} ${s.status}`)} ${all('.toast').map((x) => x.textContent)}`);
   all('.side-talks .side-row')[0].click();
   check(await until(() => $('.chat').style.display !== 'none'), 'back to Claude');

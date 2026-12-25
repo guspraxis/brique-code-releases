@@ -40,6 +40,7 @@ function register(ctx) {
     ctx.removing.add(key);
     ctx.apercu?.stop(id);
     try {
+      if (project) await ctx.assemblage?.gather(project);
       const done = await removeGame(id, {
         root: projectsRoot(),
         terminals: ctx.terminals,
@@ -55,6 +56,7 @@ function register(ctx) {
       // Every window (and the tablet) forgets the game and its agents.
       send('projects:removed', { id: done.id });
       await ctx.assemblage?.espaces.removeAll(done.id).catch(() => {});
+      if (project?.linked) await ctx.assemblage?.gather(project);
       // Its daily copies (up to ~2 GB, in Brique's own folder) go to the Recycle Bin too: nothing prunes them once the
       // game is gone. A failure keeps them (the game itself is deleted already).
       try {
