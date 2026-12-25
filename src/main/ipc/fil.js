@@ -13,6 +13,7 @@ const { toRecycleBin } = require('../delete-game');
 const { recycleBin } = require('./delete-game');
 
 const READS = ['claude', 'codex'];
+const QUIET_MS = 5 * 60 * 1000;
 
 function register(ctx) {
   const open = new Map(); // terminal id -> its conversation
@@ -77,6 +78,7 @@ function register(ctx) {
     return {
       lisible: true, file: name, v: fil?.v || 0, items: fil?.since(from) || [], cut: Boolean(fil?.cut), openedIn: snap.openedIn,
       asking, question: asked || (asking ? question(ctx.terminals.screen(id)) : null), writing,
+      perdue: !asking && Boolean(ctx.perdues?.has(id)), quiet: snap.quiet > QUIET_MS ? Math.round(snap.quiet / 60000) : 0,
     };
   };
   ctx.handle('fil:lire', (id, had) => ctx.conversation(id, had));
@@ -89,6 +91,17 @@ function register(ctx) {
     ctx.terminals.write(id, String(n));
     // Codex's start-up questions: the number only moves its cursor.
     if (/enter confirm|enter\/esc confirm/.test(ctx.terminals.screen(id))) setTimeout(() => { if (question(ctx.terminals.screen(id))?.text === text) ctx.terminals.write(id, '\r'); }, 400);
+    return true;
+  });
+
+  // A request it never took (delivery.js): its box emptied, then typed again.
+  ctx.handle('fil:renvoyer', (id) => {
+    agent(id);
+    const text = ctx.perdues?.get(id);
+    if (!text) throw new Error('Cette demande est déjà partie.');
+    ctx.perdues.delete(id);
+    ctx.terminals.write(id, '\x15');
+    setTimeout(() => ctx.delivery.push(id, text, { first: true }), 300);
     return true;
   });
 

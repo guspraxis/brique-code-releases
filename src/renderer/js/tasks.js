@@ -4,7 +4,7 @@ import { state, update, agentInfo } from './store.js';
 
 const COLUMNS = [['a-faire', 'À faire'], ['en-cours', 'En cours'], ['a-relire', 'À relire'], ['fini', 'Fini']];
 
-export function renderTasks(root) {
+export function renderTasks(root, opened = false) {
   const api = window.brique.taches;
   const pid = state.project.id;
   let board = { auto: false, list: [] };
@@ -61,13 +61,15 @@ export function renderTasks(root) {
     }));
   }
 
-  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } },
-    h('div', { class: 'view-head' }, h('div', {}, h('h2', {}, 'Tâches'), h('p', {}, 'Chaque tâche part à une IA. Trois en même temps au plus.')), auto),
+  const fold = h('details', { class: 'tasks-fold', open: opened },
+    h('summary', {}, h('h2', {}, 'Tâches en parallèle'), h('p', {}, 'Pour plusieurs petites demandes à la fois : chaque ligne part à une IA, trois en même temps au plus.')),
+    h('div', { class: 'row tasks-auto' }, h('span', { class: 'spacer' }), auto),
     h('div', { class: 'task-new' }, input, who, h('button', { class: 'btn task-add', onclick: add }, icon('plus'), 'Ajouter')),
-    columns)));
+    columns);
+  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } }, fold)));
   draw();
   let told = false; // a change that came before the first list is newer than it
-  const show = (b) => { board = b; draw(); };
+  const show = (b) => { if (b.list.length && !board.list.length) fold.open = true; board = b; draw(); };
   api.list(pid).then((b) => { if (!told) show(b); }, (err) => toast(err.message, 'error'));
   return api.onChanged((b) => { if (b.projectId === pid) { told = true; show(b); } });
 }

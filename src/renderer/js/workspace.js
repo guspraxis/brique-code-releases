@@ -7,7 +7,7 @@ import { projectActions } from './project-head.js';
 import { showTeams } from './teams-ui.js';
 import { renderTasks } from './tasks.js';
 import { renderFiles } from './files.js';
-import { renderGraph } from './graph.js';
+import { renderCarte } from './carte.js';
 import { renderMemory } from './memory.js';
 import { renderPreview } from './preview.js';
 import { renderSwarm } from './swarm.js';
@@ -35,7 +35,7 @@ export const PAGES = [
   { id: 'files', label: 'Fichiers', icon: 'folder', render: renderFiles, pc: true },
   { id: 'preview', label: 'Aperçu', icon: 'monitor', render: renderPreview, pc: true },
   { id: 'memory', label: 'Mémoire', icon: 'book', render: renderMemory, pc: true },
-  { id: 'graph', label: 'Carte', icon: 'graph', render: renderGraph, pc: true },
+  { id: 'graph', label: 'Carte', icon: 'graph', render: renderCarte, pc: true },
   { id: 'history', in: 'historique', label: 'Versions et tâches', icon: 'history', render: renderHistory },
   { id: 'changes', in: 'historique', label: 'À valider', icon: 'check', render: renderChanges },
   { id: 'github', in: 'historique', label: 'GitHub', icon: 'branch', render: renderGithub, pc: true },
@@ -53,7 +53,7 @@ function renderPlan(root, toTasks = false) {
   const plan = h('div');
   const tasks = h('div');
   clear(root).append(h('div', { class: 'plan-page' }, plan, tasks));
-  const offs = [renderGame(plan), renderTasks(tasks)];
+  const offs = [renderGame(plan), renderTasks(tasks, toTasks)];
   if (toTasks) tasks.scrollIntoView();
   return () => offs.forEach((f) => f?.());
 }

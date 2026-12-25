@@ -4,6 +4,7 @@ const fs = require('fs');
 const { app, shell, dialog } = require('electron');
 const projects = require('../projects');
 const { depotDe, surGithub } = require('../lieu');
+const etapes = require('../plan-etapes');
 
 // The game as the window sees it: untrustedImport = a shared game not looked at yet, shown with « J’ai regardé ce projet,
 // mes IA peuvent agir seules » (renderer shared-game.js; it sends { importTrusted: true } to projects:update).
@@ -121,6 +122,8 @@ function register(ctx) {
   });
   handle('projects:getPlan', (id) => projects.readPlan(id));
   // « Le projet »: what the person typed, merged with what an agent changed since the window read the plan.
+  handle('projects:etapes', (id) => etapes.parse(projects.readPlan(id)));
+  handle('projects:etape', (id, what) => { projects.changeStep(id, what || {}); return etapes.parse(projects.readPlan(id)); });
   handle('projects:savePlan', (id, text, base, prefer) => projects.savePlan(id, text, base, prefer));
 
   // limit: the newest tasks only (« Historique » shows 200 at first: up to 5000 are kept, megabytes for a tablet).

@@ -15,6 +15,7 @@ const FLUSH_MS = 50;
 const AWAY_FLUSH_MS = 1000;
 const BUSY_GRACE = 1500; // ms the working marker must be gone before an agent counts as "ready"
 const SAID_GRACE = 250; // the same, once it said itself that it ended (says)
+const ALIVE_MS = 4000; // while it works, a CLI draws its clock every second or so
 const QUIET_MS = 2500; // how long it prints nothing before it counts as started
 const LOOK_MS = 120; // its screen is read again that soon after it printed
 // Claude Code's line under its box: started.
@@ -303,6 +304,9 @@ class Terminals extends EventEmitter {
   says(id, on) {
     const s = this.sessions.get(id);
     if (!s || s.killed || s.status === 'exited') return;
+    s.told = on;
+    s.heardAt = Date.now();
+    s.stopping = false;
     s.endedAt = on ? 0 : Date.now();
     if (on) { s.lastWorking = Date.now(); s.trustDone = true; this.look(s); } else setTimeout(() => this.lookSoon(s), SAID_GRACE).unref?.();
   }
@@ -322,7 +326,12 @@ class Terminals extends EventEmitter {
     if (s.held && s.heldSeen && !onScreen) { s.heldSeen = false; this.emit('answered', { id: s.id }); } else if (s.held && onScreen) s.heldSeen = true;
     // First: Claude Code's folder question says « esc to cancel », as when it works.
     const trust = this.asks(s, shown, now);
-    s.working = !trust && (asking || (own ? own.occupe : WORKING.test(shown)));
+    const line = !own && WORKING.test(shown);
+    // Its own word counts when its display changed and that line is not found any more: it works as long as it draws.
+    if (line && s.told) s.lineKnown = true;
+    const still = Boolean(s.told) && !s.lineKnown && now - s.lastOutput < ALIVE_MS;
+    if (s.stopping && s.told && !line && now - s.lastOutput > SAID_GRACE * 4) s.told = false;
+    s.working = !trust && (asking || (own ? own.occupe : line || still));
     if (s.working) {
       s.lastWorking = now;
       s.trustDone = true;
@@ -418,6 +427,7 @@ class Terminals extends EventEmitter {
       ({ data, person } = this.fromPage(s, data, from));
       if (!data) return false;
     }
+    if (data === '\x1b' || data === '\x03') s.stopping = true;
     // The terminal's own answers are not the person: they say nothing about a line being typed.
     if (person) {
       s.lastInput = Date.now();
@@ -538,6 +548,22 @@ class Terminals extends EventEmitter {
     });
   }
 
+  // Did it take what was typed at that moment? Claude Code says so itself (says), else its screen shows it at work.
+  heard(id, since) {
+    const s = this.sessions.get(id);
+    return !s || s.status !== 'ready' || Math.max(s.heardAt || 0, s.lastWorking || 0) >= since;
+  }
+
+  // The text is still in its box: Enter once more.
+  enterAgain(id, text) {
+    const s = this.sessions.get(id);
+    if (!s || s.killed || s.status !== 'ready' || s.draftChars) return false;
+    const shown = screenText(s.screen).replace(/\s+/g, '').slice(-1500);
+    const end = String(text).replace(/\s+/g, '').slice(-24);
+    if (end.length < 4 || !shown.includes(end) || ASKING.test(shown) || this.asks(s, shown)) return false;
+    return this.type(s, '\r');
+  }
+
   // The same, for callers that only need to know the agent is there (true: it will be typed in a moment).
   send(id, text, opts) {
     return this.typeLine(id, text, opts) !== false;
@@ -598,9 +624,11 @@ class Terminals extends EventEmitter {
   snapshot(id, { buffer = true } = {}) {
     const s = this.sessions.get(id);
     if (!s) return null;
+    const own = s.pty.etat?.() || null;
     const snap = {
       status: s.status, meta: s.meta, draft: Boolean(s.draft), lastInput: s.lastInput, typing: this.isTyping(s), asking: Boolean(s.asking),
-      trust: s.trust, cols: s.cols, rows: s.rows, exitCode: s.exitCode, openedIn: s.openedIn, canal: Boolean(s.pty.etat?.()),
+      trust: s.trust, cols: s.cols, rows: s.rows, exitCode: s.exitCode, openedIn: s.openedIn, canal: Boolean(own),
+      quiet: s.status === 'busy' && !s.asking ? Date.now() - Math.max(s.lastOutput, s.busySince, own?.vu || 0) : 0,
     };
     // What it holds is not sent again after it.
     if (buffer) { this.flush(s); snap.buffer = this.output(s); }

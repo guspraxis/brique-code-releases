@@ -440,6 +440,10 @@ app.whenReady().then(() => {
   // The requests waiting for each agent (delivery.js): the pages only show how many.
   delivery = new Delivery({ terminals, send: (id, text, opts) => require('./ipc/terminals').typeRequest(ctx, id, text, opts), held: (id) => ctx.assemblage.busy.has(id) || ctx.limites.held(id) });
   delivery.on('queue', (payload) => send('agent:queue', payload));
+  // Typed, and never taken: the conversation says so and offers to send it again (ipc/fil.js).
+  ctx.perdues = new Map();
+  delivery.on('perdue', ({ id, text }) => { log.warn('demande-perdue', { id, ecran: log.mask(terminals.screen(id)).split('\n').filter((l) => l.trim()).slice(-6).join(' ⏎ ') }); ctx.perdues.set(id, text); });
+  terminals.on('status', ({ id, status }) => { if (status !== 'ready') ctx.perdues.delete(id); });
   taskLog = new TaskLog((id) => projects.get(id));
   // An AI at its limit: another one takes over when the person chose so, else its chief knows when it comes back.
   function atLimit(id, meta, limite) {

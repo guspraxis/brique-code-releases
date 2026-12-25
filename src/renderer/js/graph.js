@@ -1,4 +1,4 @@
-// « Carte »: the project's notes and files as points, linked as in Obsidian, and what each AI touches now.
+// « Carte » › Fichiers: the project's notes and files as points, linked as in Obsidian, and what each AI touches now.
 import { h, icon, clear, toast, whileShown } from './ui.js';
 import { state } from './store.js';
 import { openInFiles } from './files.js';
@@ -11,7 +11,7 @@ const CLASH = '#ee6f66';
 const FONT = '12px "Segoe UI", system-ui, sans-serif';
 const places = new Map(); // project id -> { at: Map id -> { x, y }, view }
 
-export function renderGraph(root) {
+export function renderFiles(root) {
   const pid = state.project.id;
   const kept = places.get(pid) || { at: new Map(), view: null };
   places.set(pid, kept);

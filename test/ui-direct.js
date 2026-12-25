@@ -41,5 +41,12 @@
   check(await until(() => $('.ask-plan h4')), 'the plan is laid out');
   button('Faire ce plan')?.click();
   check(await until(() => last().includes('acceptEdits')), `plan: ${last()}`);
+
+  // Typed and never taken: said, and sent again with a click.
+  await send('PERDRE cette demande');
+  check(await until(() => $('.chat-lost')?.textContent.includes('n’a pas reçu ta demande')), 'said lost');
+  $('.chat-lost .btn')?.click();
+  check(await until(() => last().includes('PERDRE cette demande') || all('.turn').pop()?.textContent.includes('PERDRE cette demande')), 'sent again');
+  check(await until(() => !$('.chat-lost')), 'no longer said');
   return { ok: errors.length === 0, errors };
 })()

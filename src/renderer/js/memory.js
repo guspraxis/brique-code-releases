@@ -2,7 +2,11 @@
 import { h, icon, clear, toast, whileShown } from './ui.js';
 import { state } from './store.js';
 import { openInFiles } from './files.js';
+import { askAgent } from './agents.js';
 
+const SHAPE = '« # Titre », une phrase qui dit à quoi sert la partie, « Fichiers : … », puis si besoin « ## Choix », « ## Pièges » et « ## À savoir », en lignes courtes, 25 lignes au plus';
+export const noteAsk = (name, files) => `Lis la partie « ${name} » du projet (${files.slice(0, 12).join(', ')}) et écris sa fiche dans memoire-ia, un fichier .md au nom court : ${SHAPE}. N’écris que ce que tu as vérifié dans le code. Ne change rien d’autre.`;
+const tidyAsk = (wrong) => `Corrige ces fiches de memoire-ia en vérifiant dans le code. Ne change rien d’autre.\n${wrong.map((n) => `- ${n.name}.md : ${n.soucis.join(', ')}`).join('\n')}\nForme d’une fiche : ${SHAPE}. Deux fiches sur le même sujet deviennent une seule, sans rien perdre d’utile.`;
 const FROM = { fait: 'Déjà fait', archive: 'Ancienne note' };
 const when = (at) => new Date(at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -25,6 +29,7 @@ export function renderMemory(root) {
   const found = h('div', { class: 'memory-found' });
   const done = h('div');
   const notes = h('div');
+  const tidy = h('div');
   const add = h('input', { class: 'input memory-add', maxlength: '300', placeholder: 'Exemple : toujours des boutons verts, jamais de tableau' });
   const search = h('input', { class: 'input memory-search', placeholder: 'Chercher dans la mémoire' });
 
@@ -43,7 +48,11 @@ export function renderMemory(root) {
       h('small', { class: 'faint' }, `${when(e.at)} · ${e.agent}`), h('div', {}, e.request), e.fait ? h('p', { class: 'faint' }, e.fait) : null,
       e.fichiers.length ? h('small', { class: 'faint' }, e.fichiers.join(', ')) : null))
       : [h('p', { class: 'faint' }, 'Rien encore. Brique note ici chaque demande terminée, tout seul.')]));
-    notes.replaceChildren(...(page.fiches.length ? page.fiches.map((n) => h('button', { class: 'memory-note', onclick: () => openInFiles(`memoire-ia/${n.name}.md`) }, h('b', {}, n.title), h('span', { class: 'faint' }, n.said)))
+    const wrong = page.fiches.filter((n) => n.soucis.length);
+    tidy.replaceChildren(...(wrong.length ? [h('div', { class: 'row steps-vague' }, h('span', {}, wrong.length > 1 ? `${wrong.length} fiches sont à revoir.` : 'Une fiche est à revoir.'),
+      h('button', { class: 'btn small memory-tidy', onclick: () => askAgent(tidyAsk(wrong)) }, wrong.length > 1 ? 'Les faire corriger' : 'La faire corriger'))] : []));
+    notes.replaceChildren(...(page.fiches.length ? page.fiches.map((n) => h('button', { class: 'memory-note', onclick: () => openInFiles(`memoire-ia/${n.name}.md`) }, h('b', {}, n.title), n.said ? h('span', { class: 'faint' }, n.said) : null,
+      n.fichiers.length ? h('small', { class: 'faint' }, n.fichiers.join(', ')) : null, n.soucis.length ? h('small', { class: 'memory-wrong' }, `À revoir : ${n.soucis.join(', ')}`) : null))
       : [h('p', { class: 'faint' }, 'Aucune fiche. Les IA en écrivent une par partie du projet.')]));
   }
   const change = (promise) => promise.then((page) => { show(page); return true; }).catch((err) => { toast(err.message, 'error'); return false; });
@@ -72,7 +81,7 @@ export function renderMemory(root) {
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap memory', style: { maxWidth: '980px' } },
     search, found,
     ...part('Tes règles', 'Données à toutes tes IA, dans ce projet. Pour tous tes projets : page « Skills ».', rules, h('div', { class: 'row' }, add, h('button', { class: 'btn primary memory-save', onclick: addRule }, icon('plus'), 'Ajouter')), ideas),
-    ...part('Fiches', 'Ce que les IA savent de chaque partie. Clique pour lire ou corriger.', notes),
+    ...part('Fiches', 'Ce que les IA savent de chaque partie. Clique pour lire ou corriger.', tidy, notes),
     ...part('Déjà fait', 'Noté par Brique. Une IA retrouve ici ce qu’une autre a fait.', done))));
   read();
   const stop = whileShown(search, read, 4000);

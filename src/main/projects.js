@@ -9,6 +9,7 @@ const { claudeFolder } = require('./task-log');
 const { rotateMemory, ARCHIVE } = require('./agent-hook');
 const { readWithBackup, writeJsonAtomic } = require('./json-file');
 const { mergePlan } = require('./plan-merge');
+const etapes = require('./plan-etapes');
 const { projectCommands } = require('./commands');
 const linked = require('./linked');
 const memoire = require('./memoire');
@@ -343,7 +344,7 @@ function liveHooks(base = {}, port = process.env.BRIQUE_PONT_PORT) {
   }] }];
   return {
     ...base, MessageDisplay: hook(5), PostToolUse: hook(5, 'Bash|PowerShell'), PermissionRequest: hook(24 * 3600),
-    PreToolUse: hook(60, base.PreToolUse && `${base.PreToolUse[0].matcher}|NotebookEdit`), UserPromptSubmit: hook(10), Stop: [...(base.Stop || []), ...hook(5)],
+    PreToolUse: hook(60, base.PreToolUse && `${base.PreToolUse[0].matcher}|NotebookEdit`), UserPromptSubmit: hook(10), Stop: [...(base.Stop || []), ...hook(5)], StopFailure: hook(5),
   };
 }
 
@@ -477,6 +478,15 @@ function readPlan(id, root = projectsRoot()) {
   try { return fs.readFileSync(path.join(project.dir, memoire.PLAN), 'utf8'); } catch { return ''; }
 }
 
+// One step added, reworded, moved, ticked or removed in « Plan » (plan-etapes.js change).
+function changeStep(id, what, root = projectsRoot()) {
+  const project = get(id, root);
+  if (!project) throw new Error('Projet introuvable.');
+  const file = path.join(project.dir, memoire.PLAN);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, planFile(project));
+  etapes.edit(file, (text) => etapes.change(text, what));
+}
+
 // « Le projet » saves the plan the person typed over `base` (plan.md as the window read it). An agent may have changed
 // plan.md since (it ticks the steps it built): both go in when they touch different lines (plan-merge.js). Read,
 // compared and written at once here, so nothing an agent wrote is lost between the window's read and this write.
@@ -496,7 +506,7 @@ function savePlan(id, text, base, prefer = null, root = projectsRoot()) {
 }
 
 module.exports = {
-  importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
+  changeStep, importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
   briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks, liveHooks, costsDir,
   readPlan, savePlan, writeAgentFiles, claudeMdExcludes, importClaudeMemory, rewriteOwnFiles,
 };

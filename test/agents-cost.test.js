@@ -386,7 +386,7 @@ test('the hook copied into a game notes the conversation at its start and keeps 
   });
   const out = run(installed, 'session', { session_id: '12345678-2222-4333-8444-555555555555', source: 'clear' }, p.dir);
   assert.strictEqual(out.status, 0);
-  assert.match(JSON.parse(out.stdout).hookSpecificOutput.additionalContext, /memoire-ia\/index\.md[\s\S]*étape sur 3/, 'the memory is given at the start');
+  assert.match(JSON.parse(out.stdout).hookSpecificOutput.additionalContext, /memoire-ia\/index\.md[\s\S]*decisions\.md/, 'the memory is given at the start');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(p.dir, '.brique', 'sessions', 'case9.json'), 'utf8')).sessionId, '12345678-2222-4333-8444-555555555555');
   assert.ok(!fs.readFileSync(path.join(p.dir, 'memoire-ia', 'decisions.md'), 'utf8').includes(long), 'the long line went to the archive');
   assert.ok(fs.readFileSync(path.join(p.dir, '.brique', 'memoire-archive.md'), 'utf8').includes(long));

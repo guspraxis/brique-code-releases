@@ -33,6 +33,7 @@
 
   // The shared plan: taken in one call, ready in the copy, ticked once the work is in the project; a message.
   const plan = () => window.brique.projects.getPlan(b.state.project.id);
+  for (const text of ['Dire ce qu’on veut', 'Première version qui marche']) await window.brique.projects.step(b.state.project.id, { quoi: 'ajouter', text });
   await until(() => second.status === 'ready');
   await say(second, 'EQUIPE {"action":"prendre","quoi":"2","cibles":["src/menu.js"]}');
   check(await until(async () => (await plan()).includes('Première version qui marche (en cours : ')), `step taken: ${await plan()}`);

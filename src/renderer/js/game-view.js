@@ -2,11 +2,12 @@
 import { h, icon, clear, toast, whileShown } from './ui.js';
 import { state, update } from './store.js';
 import { askAgent } from './agents.js';
+import { planList, PLAN_ASK } from './plan-list.js';
 
 export function renderGame(root) {
   const projectId = state.project.id;
   const saved = h('span', { class: 'faint' });
-  const about = h('textarea', { class: 'textarea', rows: 5, placeholder: 'Ce que fait le projet, pour qui, et ce qu’il faut éviter.', value: state.project.description || '' });
+  const about = h('textarea', { class: 'textarea', rows: 3, placeholder: 'Ce que fait le projet, pour qui, et ce qu’il faut éviter.', value: state.project.description || '' });
   let timer = null;
   let dirty = false;
   about.addEventListener('input', () => {
@@ -81,6 +82,7 @@ export function renderGame(root) {
     plan.placeholder = 'Les étapes du projet.';
     plan.disabled = false;
     offerDraft();
+    if (!planBar.hidden) showText(true);
   }).catch((err) => { plan.placeholder = `Le plan n’a pas pu être lu : ${err.message}`; });
 
   function savePlan() {
@@ -103,6 +105,7 @@ export function renderGame(root) {
     // Typed during the save: that text comes from `text`, so the next save merges the agent's lines from there.
     if (plan.value === text) { showPlan(res.text); planRead = res.text; } else planRead = text;
     draft.clear();
+    steps.read();
     if (!planDirty) planSaved.textContent = 'Enregistré';
   }
 
@@ -177,19 +180,41 @@ export function renderGame(root) {
     planTimer = setTimeout(savePlan, 700);
   });
 
+  const count = h('p', { class: 'plan-count' });
+  const progress = h('i');
+  const make = h('button', { class: 'btn', onclick: () => askAgent(PLAN_ASK) }, icon('chat'), 'Faire le plan par l’IA');
+  const next = h('button', { class: 'btn primary', onclick: () => askAgent('Prends la prochaine étape libre du plan, fais-la et vérifie qu’elle est vraiment finie.') }, icon('play'), 'Faire l’étape suivante');
+  const steps = planList(projectId, { onSteps: (all) => {
+    const done = all.filter((s) => s.state === 'faite').length;
+    count.textContent = all.length ? `${done} sur ${all.length} ${done > 1 ? 'faites' : 'faite'}` : 'Les étapes, dans l’ordre.';
+    progress.style.width = `${all.length ? (100 * done) / all.length : 0}%`;
+    next.style.display = all.some((s) => s.state === 'libre') ? '' : 'none';
+    make.classList.toggle('primary', !all.length);
+  } });
+  // The text itself, for who prefers to write it all at once.
+  const text = h('div', { class: 'plan-text', hidden: true }, plan);
+  const toText = h('button', { class: 'link-btn plan-as-text', onclick: () => showText(text.hidden) }, 'Modifier le texte');
+  function showText(on) {
+    text.hidden = !on;
+    steps.el.hidden = on;
+    toText.textContent = on ? 'Revenir aux étapes' : 'Modifier le texte';
+    if (on) refreshPlan(); else savePlan().then(() => steps.read());
+  }
+
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } },
     h('div', { class: 'view-head' },
       h('div', {}, h('h2', {}, 'Description'), h('p', {}, 'Ce que chaque IA lit en premier.')),
       saved),
     h('div', { class: 'form-card' }, about),
     h('div', { class: 'view-head', style: { marginTop: '34px' } },
-      h('div', {}, h('h2', {}, 'Plan'), h('p', {}, 'Les étapes. Les IA cochent ce qui est fait.')),
-      h('div', { class: 'row' }, planSaved,
-        h('button', { class: 'btn', onclick: () => askAgent('Réécris memoire-ia/plan.md : un plan court en étapes concrètes pour ce projet, sans rien coder pour l’instant.') }, icon('chat'), 'Faire le plan par l’IA'),
-        h('button', { class: 'btn primary', onclick: () => askAgent('Prends la prochaine étape libre du plan, fais-la et teste-la.') }, icon('play'), 'Faire l’étape suivante'))),
+      h('div', {}, h('h2', {}, 'Plan'), count),
+      h('div', { class: 'row' }, planSaved, make, next)),
+    h('div', { class: 'plan-progress' }, progress),
     planBar,
-    plan)));
+    steps.el,
+    text,
+    toText)));
   // Leaving the tab: what was typed is saved now (into this game, even if another one is being opened). A conflict
   // found then keeps the text aside for the next visit (conflict → draft).
-  return () => { clearTimeout(timer); stopPoll(); save(); savePlan(); update({}); };
+  return () => { clearTimeout(timer); stopPoll(); steps.stop(); save(); savePlan(); update({}); };
 }

@@ -14,6 +14,7 @@
 // - "PLANTER" in a helper's brief: the CLI stops at once with code 3 (a
 //   crash, a usage limit…), before any report.
 // - "LIMITE": its subscription's limit is reached, in the CLIs' words.
+// - "PERDRE …": the first time, takes the line away and does nothing.
 // - "DEMANDER": asks a permission question like Claude Code's (« Do you want to proceed? ❯ 1. Yes ») until « 1 » is
 //   pressed, then takes the question off the screen; anything else typed meanwhile is shown after the answer
 //   (« Tapé pendant la question : … »): Brique must type nothing there.
@@ -128,6 +129,7 @@ let answers = null;
 const ANSWERS = /\x1b\]4;(\d+);rgb:[0-9a-fA-F/]+(?:\x07|\x1b\\)|\x1b\[\d+;\d+R|\x1b\[\?[\d;]*c|\x1b\[0n/g;
 const answerName = (seq, index) => (index ? `couleur${index}` : seq.endsWith('R') ? 'position' : seq.endsWith('c') ? 'terminal' : 'etat');
 let asking = false;
+let lost = false;
 let typedInQuestion = '';
 if (process.stdin.isTTY) process.stdin.setRawMode(true);
 process.stdin.on('data', (buf) => {
@@ -145,6 +147,7 @@ process.stdin.on('data', (buf) => {
     if (ch === '\r') {
       const text = line;
       line = '';
+      if (/^PERDRE/.test(text) && !lost) { lost = true; out('\r\x1b[2K> '); continue; }
       // A new request while working: the old work line goes away, like a real CLI redraws its screen.
       if (working) { clearInterval(working); working = null; out('\r\x1b[2K'); }
       out('\r\n');
@@ -172,7 +175,7 @@ process.stdin.on('data', (buf) => {
           else out(`\r\x1b[2KReçu : ${text}\r\n> `);
         }
       }, 700);
-    } else if (ch === '\x7f') {
+    } else if (ch === '\x15') { line = ''; } else if (ch === '\x7f') {
       line = line.slice(0, -1);
     } else {
       line += ch;

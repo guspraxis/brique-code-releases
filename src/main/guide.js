@@ -63,8 +63,8 @@ Pour un vrai travail :
 - Outil \`memoire\` : \`chercher\` avant de refaire un choix ; \`retenir\` ce qui resservira (un choix et sa raison, un piège).
 - La personne dit « toujours », « jamais » ou te corrige : \`retenir\` avec le genre \`regle\`.
 - Qui utilise un fichier : cherche son nom dans \`carte.md\`. N'écris pas de journal, Brique le tient.
-- Une fiche par partie (\`connexion.md\`), 15 lignes au plus : \`# Titre\`, à quoi ça sert, \`Fichiers : src/a.js\`, les choix
-  faits, les fiches liées : \`[[panier]]\`. Corrige ce qui est devenu faux.
+- Une fiche par partie (\`connexion.md\`), 25 lignes max : \`# Titre\`, une phrase, \`Fichiers : src/a.js\`, puis
+  \`## Choix\`, \`## Pièges\`, \`## À savoir\`. Lien : \`[[panier]]\`. Corrige ce qui est devenu faux.
 
 ## À plusieurs
 
@@ -83,11 +83,13 @@ Tu es l'IA générale, sauf si on t'a dit que tu es une « aide ». Une grosse d
 function planFile(project) {
   return `# Plan de ${project.name}
 
-## Étapes
+<!-- Une étape :
+- [ ] Titre court
+  - Fini quand : ce qu'on peut voir ou essayer
+  - Fichiers : src/panier
+-->
 
-- [ ] Décrire ce qu'on veut
-- [ ] Première version qui marche
-- [ ] Tests
+## Étapes
 `;
 }
 
@@ -104,6 +106,7 @@ Tu es l'IA générale : tu planifies, tu poses la base commune, tu délègues, p
 ## Avant de déléguer
 
 1. Écris dans \`memoire-ia/plan.md\` les étapes et qui fait quoi.
+   Chaque étape dit \`Fini quand :\` (ce qu'on peut essayer) et \`Fichiers :\`.
 2. Écris toi-même ce que tout le monde utilise : dossiers, noms des fonctions, formats des données.
 3. Donne à chaque aide des dossiers ou fichiers qu'aucune autre ne touche. Deux tâches très liées : une seule aide.
 

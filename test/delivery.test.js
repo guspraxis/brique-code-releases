@@ -227,6 +227,64 @@ test('terminals: Claude Code says itself that it starts and ends', async () => {
   t.killAll();
 });
 
+test('terminals: a new display of Claude Code: its own word is enough', async () => {
+  const { spawn, ptys } = fakePtyFactory();
+  const t = new Terminals(spawn);
+  const { id } = t.start({ command: { file: 'x', args: [] }, cwd: os.tmpdir(), meta: { kind: 'agent', agentId: 'claude' } });
+  const s = t.sessions.get(id);
+  s.status = 'ready';
+  t.says(id, true);
+  s.lastWorking = 0;
+  ptys[0].emit('data', '\x1b[2J\x1b[Hun affichage jamais vu, 12 secondes');
+  await wait(20);
+  t.tick();
+  assert.strictEqual(s.status, 'busy');
+  t.says(id, false);
+  await wait(450);
+  t.tick();
+  assert.strictEqual(s.status, 'ready');
+  // Stopped with Esc: nothing says it ended, it stops drawing.
+  t.says(id, true);
+  t.write(id, '\x1b', 'pc:1');
+  s.lastWorking = 0;
+  s.lastOutput = Date.now() - 5000;
+  t.tick();
+  assert.strictEqual(s.status, 'ready');
+  t.write(id, 'a', 'pc:1');
+  s.lastOutput = Date.now();
+  t.tick();
+  assert.strictEqual(s.status, 'ready', 'typing is not work');
+  t.killAll();
+});
+
+test('a request Claude Code did not take: Enter once more, then the person is told', async () => {
+  const { spawn, ptys } = fakePtyFactory();
+  const t = new Terminals(spawn);
+  const { id } = t.start({ command: { file: 'x', args: [] }, cwd: os.tmpdir(), meta: { kind: 'agent', agentId: 'claude' } });
+  const s = t.sessions.get(id);
+  const typed = [];
+  ptys[0].write = (d) => typed.push(d);
+  s.status = 'ready';
+  s.lastOutput = 1;
+  const d = new Delivery({ terminals: t, send: (x, text) => t.typeLine(x, text), watchdogMs: 300 });
+  const lost = [];
+  d.on('perdue', (e) => lost.push(e.text));
+  ptys[0].emit('data', '> Ajoute un panier au site');
+  s.lastOutput = 1;
+  d.push(id, 'Ajoute un panier au site');
+  await wait(1100);
+  assert.strictEqual(typed.filter((x) => x === '\r').length, 2);
+  assert.deepStrictEqual(lost, ['Ajoute un panier au site']);
+  d.push(id, 'Ajoute un menu');
+  await wait(300);
+  t.says(id, true);
+  t.says(id, false);
+  await wait(900);
+  assert.strictEqual(lost.length, 1, 'taken: nothing to say');
+  d.stop();
+  t.killAll();
+});
+
 test('terminals: the folder question keeps the agent "starting"; once answered it is ready after a quiet moment', async () => {
   const { spawn, ptys } = fakePtyFactory();
   const t = new Terminals(spawn);

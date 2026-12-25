@@ -21,7 +21,7 @@
     press('.tab', label);
     check(document.querySelector(el) && on() === label && !names('.subtab'), `${label}: ${on()}`);
   }
-  for (const [label, el] of [['Mémoire', '.memory'], ['Carte', '.graph']]) {
+  for (const [label, el] of [['Mémoire', '.memory'], ['Carte', '.graph-page']]) {
     more(label);
     check(document.querySelector(el) && on() === '', `${label}: ${on()}`);
   }
@@ -56,7 +56,7 @@
   input.value = 'carte';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  check(document.querySelector('.graph'), 'gone there');
+  check(document.querySelector('.graph-page'), 'gone there');
   // A word of a file: found from anywhere, opened at its line.
   await window.brique.files.write(one.id, 'panier.js', 'const a = 1;\nconst panierPlein = 2;\n');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));

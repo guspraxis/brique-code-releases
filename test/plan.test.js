@@ -90,3 +90,19 @@ test('plan save: merged and written in one go; a conflict leaves PLAN.md as the 
   assert.strictEqual(fs.readFileSync(file, 'utf8'), mine);
   assert.throws(() => projects.savePlan('pas-un-jeu', 'x', '', null, root), /Projet introuvable/);
 });
+
+test('les étapes : ce qui les précise, l’ajout, l’ordre, et rien de lu dans un commentaire', () => {
+  const { parse, change, note, remove } = require('../src/main/plan-etapes');
+  const text = '# Plan\n\n<!-- Une étape :\n- [ ] Exemple\n-->\n\n## Étapes\n\n- [ ] Panier\n  - Fini quand : le total est bon\n  - Fichiers : src/panier, src/total.js\n  - Après : 2\n- [ ] Menu\n';
+  const [panier, menu] = parse(text);
+  assert.deepStrictEqual([panier.fini, panier.fichiers, panier.plus, menu.n, parse(text).length], ['le total est bon', 'src/panier, src/total.js', ['Après : 2'], 2, 2]);
+  const noted = note(text, panier, 'Codex #1', 'fait');
+  assert.strictEqual(parse(note(noted, parse(noted)[0], 'Codex #1', 'refait'))[0].note, 'refait');
+  assert.strictEqual(parse(noted)[0].fini, 'le total est bon');
+  assert.ok(!remove(text, panier).includes('total'));
+  const moved = change(text, { quoi: 'deplacer', was: 'Panier', vers: 1 });
+  assert.deepStrictEqual(parse(moved).map((s) => [s.text, s.fini]), [['Menu', ''], ['Panier', 'le total est bon']]);
+  assert.strictEqual(change(moved, { quoi: 'deplacer', was: 'Panier', vers: 1 }), moved);
+  assert.strictEqual(parse(change('# Plan\n', { quoi: 'ajouter', text: 'Un\n- [x] deux' }))[0].text, 'Un - [x] deux');
+  assert.throws(() => change(text, { quoi: 'cocher', was: 'Absente' }), /a changé/);
+});

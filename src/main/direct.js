@@ -33,7 +33,7 @@ class Direct {
       else return this.ask(id, this.fromClaude(id, body), done);
     } else if (body.hook_event_name === 'PostToolUse') done(afterCommand(body));
     else if (body.hook_event_name === 'PreToolUse') done(hookRule(this.droits(id), body, this.rules(id, 'agent', body), this.kept.get(id)));
-    else if (body.hook_event_name === 'UserPromptSubmit') { done(hookRule(this.droits(id), body, this.rules(id, 'prompt', body))); this.works(id, true); } else if (body.hook_event_name === 'Stop') { done(null); this.works(id, false); }
+    else if (body.hook_event_name === 'UserPromptSubmit') { done(hookRule(this.droits(id), body, this.rules(id, 'prompt', body))); this.works(id, true); } else if (/^Stop(Failure)?$/.test(body.hook_event_name)) { done(null); this.works(id, false); }
     else if (body.garde && this.droits(id) === 'bypass') done({ oui: true });
     else if (body.garde) return this.ask(id, guarded(body), done);
     else done(null);

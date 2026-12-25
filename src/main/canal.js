@@ -10,7 +10,11 @@ const HOLD_MS = 20000; // a line being typed there holds the output back, this l
 const KEYS = /\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[NO]./g;
 const dim = (t) => `\x1b[2m${t}\x1b[22m`;
 const bold = (t) => `\x1b[1m${t}\x1b[22m`;
-const failed = new Set(); // programs without that channel, until Brique starts again
+const AGAIN_MS = 10 * 60 * 1000; // a program without that channel is tried again after this (it may have been updated)
+const REVIVE_MS = 60000; // stopped twice within this, or REVIVE_MAX times: it stays stopped
+const REVIVE_MAX = 3;
+const CARRY_ON = 'Brique : tu t’es arrêté en plein travail et tu viens de redémarrer. Regarde ce qui est déjà fait, puis termine la dernière demande.';
+const failed = new Map(); // program -> when its channel did not open
 const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
 class Canal {
@@ -29,6 +33,8 @@ class Canal {
     this.ready = false;
     this.busy = false;
     this.inner = null; // the real terminal, when it took over
+    this.tries = 0;
+    this.revived = 0;
     // After the caller has put its listeners.
     setImmediate(() => this.open());
   }
@@ -39,43 +45,80 @@ class Canal {
   // 'pas' (files it changed): an action is over, the moment to tell it something (glisse). 'terminal': the real one took over.
   // 'demande' (question, done): a question for the person; gives back what to call if it no longer waits.
   ecoute(what, cb) { this.on[what].push(cb); }
-  say(what, ...args) { return this.on[what].map((cb) => cb(...args)); }
+  say(what, ...args) {
+    if (what === 'conversation') [this.talk] = args;
+    return this.on[what].map((cb) => cb(...args));
+  }
 
   get pid() { return this.inner ? this.inner.pid : this.child?.pid; }
-  etat() { return this.inner ? null : { pret: this.ready, occupe: this.busy }; }
+  etat() { return this.inner ? null : { pret: this.ready, occupe: this.busy, vu: this.readAt || 0 }; }
 
   async open() {
     if (this.killed) return;
     const known = `${this.command.file} ${this.options.args[0]}`;
-    if (failed.has(known)) { this.giveUp('déjà essayé'); return; }
-    const late = setTimeout(() => { failed.add(known); this.giveUp('pas de réponse'); }, OPEN_MS);
+    if (Date.now() - failed.get(known) < AGAIN_MS) { this.giveUp('déjà essayé'); return; }
+    let child = null;
+    // A slow start (an update, the antivirus) is not a refusal: tried twice.
+    const lost = (why) => {
+      if (child !== this.child || this.ready || this.killed || this.inner) return;
+      clearTimeout(late);
+      this.end();
+      this.child = null;
+      this.drop(why);
+      if (++this.tries < 2) { log.warn('canal', { ia: this.name, message: `nouvel essai : ${cut(String(why), 300)}` }); this.open(); return; }
+      failed.set(known, Date.now());
+      this.giveUp(why);
+    };
+    const late = setTimeout(() => lost('pas de réponse'), OPEN_MS);
     try {
-      this.child = this.start(this.command.file, this.options.args, { cwd: this.cwd, env: { ...this.env, ...this.options.env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = this.child = this.start(this.command.file, this.options.args, { cwd: this.cwd, env: { ...this.env, ...this.options.env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       let rest = '';
       this.child.stdout.setEncoding('utf8');
       this.child.stdout.on('data', (d) => {
         const lines = (rest + d).split('\n');
         rest = lines.pop();
-        for (const l of lines) this.read(l);
+        if (child === this.child) for (const l of lines) this.read(l);
       });
       this.child.stderr.setEncoding('utf8');
       this.child.stderr.on('data', (d) => { this.errors = `${this.errors || ''}${d}`.slice(-2000); });
       this.child.stdin.on('error', () => {});
-      this.child.on('error', (err) => this.giveUp(err.message));
-      this.child.on('close', (code) => this.closed(code));
+      this.child.on('error', (err) => lost(err.message));
+      this.child.on('close', (code) => { if (child !== this.child) return; if (this.ready) this.closed(code); else lost(`arrêté (${code}) ${this.errors || ''}`); });
       await this.hello();
-      if (this.killed || this.inner) return;
+      if (this.killed || this.inner || child !== this.child) return;
       this.ready = true;
+      this.tries = 0;
       this.changed();
       this.prompt();
       for (const text of this.waiting.splice(0)) this.demande(text);
-    } catch (err) { this.giveUp(err.message); } finally { clearTimeout(late); }
+    } catch (err) { lost(err.message); } finally { clearTimeout(late); }
   }
 
+  // What was asked to a program that is gone.
+  drop(why) {
+    const calls = [...this.calls.values()];
+    this.calls.clear();
+    for (const c of calls) c.reject(new Error(String(why)));
+  }
+
+  // It stopped by itself: started again in its conversation, and it finishes what it was doing.
   closed(code) {
     if (this.killed || this.inner || this.leaving) return;
-    if (!this.ready) { this.giveUp(`arrêté (${code}) ${this.errors || ''}`); return; }
-    this.stop(code ?? 1);
+    if (!this.talk || this.revived >= REVIVE_MAX || Date.now() - this.revivedAt < REVIVE_MS) { this.stop(code ?? 1); return; }
+    log.warn('canal', { ia: this.name, message: `arrêté (${code}), relancé. ${cut(this.errors || '', 300)}` });
+    const working = this.busy;
+    this.revivedAt = Date.now();
+    this.revived += 1;
+    this.ready = false;
+    this.busy = false;
+    this.options = { ...this.options, resume: true, id: this.talk };
+    this.release();
+    this.fail(`${this.name} s’est arrêté. Brique le relance.`);
+    this.lost?.();
+    this.drop('programme arrêté');
+    this.changed();
+    if (working) this.waiting.unshift(CARRY_ON);
+    this.open();
   }
 
   stop(exitCode) {
@@ -91,6 +134,8 @@ class Canal {
     log.warn('canal', { ia: this.name, message: cut(String(why), 300) });
     this.leaving = true;
     this.end();
+    // The usual terminal would open another conversation: « Relancer » opens this one.
+    if (this.revivedAt) { this.stop(1); return; }
     try { this.inner = this.terminal(); } catch (err) { this.print(`${err.message}\n`); this.stop(1); return; }
     this.inner.onData((d) => this.say('data', d));
     this.inner.onExit((e) => this.say('exit', e));
@@ -139,6 +184,7 @@ class Canal {
     if (!line.trim() || this.killed || this.inner) return;
     let m;
     try { m = JSON.parse(line); } catch { return; }
+    this.readAt = Date.now();
     if (m.method && m.id !== undefined) {
       Promise.resolve().then(() => this.asked(m.method, m.params || {}, m.id)).then((result) => {
         if (result !== undefined) this.send({ id: m.id, result });
@@ -262,7 +308,8 @@ class Canal {
     if (this.inner) return null;
     if (!this.ready) { this.waiting.push(text); return true; }
     if (!typed) this.print(`${this.prompted ? '' : `${this.fresh ? '' : '\n'}${bold('› ')}`}${bold(text)}\n`);
-    this.request(text).catch((err) => { this.fail(err.message); this.working(false); });
+    const { child } = this;
+    this.request(text).catch((err) => { if (child !== this.child || !this.ready) return; this.fail(err.message); this.working(false); });
     return true;
   }
 

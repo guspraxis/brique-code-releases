@@ -336,3 +336,16 @@ test('a Windows sharing violation retries without truncating the plan', (t) => {
   assert.strictEqual(fs.readFileSync(file, 'utf8'), 'original suite');
   assert.deepStrictEqual(fs.readdirSync(path.dirname(file)), ['plan.md']);
 });
+
+test('une étape qui dit quand elle est finie n’est cochée qu’avec ce qui a été essayé', () => {
+  const p = projects.create({ name: 'Preuve' }, tmpDir());
+  const file = path.join(p.dir, 'memoire-ia', 'plan.md');
+  fs.writeFileSync(file, '# Plan\n\n- [ ] Panier\n  - Fini quand : le total est bon\n  - Fichiers : src/panier\n');
+  const equipe = new Equipe({ projects: { get: () => p }, team: () => [{ tag: 'claude-1', agent: 'Claude Code #1' }] });
+  const got = equipe.prendre('x', 'claude-1', 'Claude Code #1', { quoi: '1' });
+  assert.deepStrictEqual([got.fini, got.part.cibles], ['le total est bon', ['src/panier']]);
+  assert.strictEqual(equipe.finir('x', 'claude-1', {}).preuve, 'le total est bon');
+  assert.match(fs.readFileSync(file, 'utf8'), /- \[ \] Panier/);
+  equipe.finir('x', 'claude-1', { note: 'deux vélos ajoutés : 300 €, juste' });
+  assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] Panier[\s\S]*Note \(Claude Code #1\) : deux vélos/);
+});

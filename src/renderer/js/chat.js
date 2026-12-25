@@ -4,7 +4,7 @@ import { state, agentInfo } from './store.js';
 import { markdown, codeBlock } from './md.js';
 import { diffView } from './diff.js';
 import { hasTrustPrompt, answerTrust } from './xterms.js';
-import { pendingCount, goBack, resumeAgents } from './agents.js';
+import { pendingCount, goBack, resumeAgents, restartAgent } from './agents.js';
 import { undoLast, CHANGE } from './pane-menu.js';
 import { photo, enlarge } from './regard.js';
 
@@ -239,6 +239,8 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
     t.cut = got.cut;
     t.openedIn = got.openedIn;
     t.asking = got.asking;
+    const lost = t.perdue !== got.perdue || t.quiet !== got.quiet;
+    Object.assign(t, { perdue: got.perdue, quiet: got.quiet });
     const question = JSON.stringify(got.question);
     const asked = question !== JSON.stringify(t.question);
     t.question = got.question;
@@ -246,7 +248,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
       t.items.set(x.i, x);
       if (x.k === 'toi') t.waiting = t.waiting.filter((w) => x.at < w.at - 60000 || flat(w.text) !== flat(x.text));
     }
-    if (got.items.length) draw(); else drawLive(asked);
+    if (got.items.length) draw(); else drawLive(asked || lost);
     drawWriting(got.writing || '');
   }
 
@@ -414,7 +416,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
     const now = [...items].reverse().find((x) => x.k === 'action' && x.ok === null);
     const lastMe = [...items].reverse().find((x) => x.k === 'toi');
     const since = Math.max(lastMe?.at || 0, waiting[0]?.at || 0);
-    const key = JSON.stringify([s.status, asks, t.question, queued, waiting, now?.i, s.meta.limite?.until, s.meta.droits]);
+    const key = JSON.stringify([s.status, asks, t.question, queued, waiting, now?.i, s.meta.limite?.until, s.meta.droits, t.perdue, t.quiet]);
     if (key === liveKey && !force) { const c = live.querySelector('.chat-clock'); if (c && since) c.textContent = clock(Date.now() - since); return; }
     const wasBusy = liveKey && /^\["(busy|starting)"/.test(liveKey);
     liveKey = key;
@@ -427,6 +429,14 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
       const said = s.status === 'starting' ? `${info.name} démarre…` : now ? `${does} ${now.what || ''}` : 'Réfléchit…';
       live.append(h('div', { class: 'chat-now' }, h('span', { class: 'spinner' }), h('span', { class: 'chat-doing' }, said), since && s.status === 'busy' ? h('span', { class: 'faint chat-clock' }, clock(Date.now() - since)) : null, h('span', { class: 'spacer' }),
         s.status === 'busy' ? h('button', { class: 'btn subtle small chat-stop', title: 'Arrête ce qu’il fait (Échap dans son terminal)', onclick: () => window.brique.term.write(id, '\x1b') }, icon('stop'), 'Arrêter') : h('button', { class: 'btn subtle small', onclick: onTerminal }, 'Voir son terminal')));
+      if (t.quiet && s.status === 'busy') {
+        live.append(h('div', { class: 'chat-ask chat-quiet' }, h('span', {}, `Rien de nouveau depuis ${t.quiet} min. Une commande longue peut en être la cause. Si ça dure, relance-la : elle garde la conversation.`),
+          h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => restartAgent(id) }, icon('restart'), 'Relancer'), h('button', { class: 'btn small subtle', onclick: onTerminal }, 'Voir son terminal'))));
+      }
+    } else if (t.perdue) {
+      const again = (e) => { e.currentTarget.disabled = true; window.brique.fil.again(id).catch((err) => toast(err.message, 'error')); };
+      live.append(h('div', { class: 'chat-ask chat-lost' }, h('b', {}, `${info.name} n’a pas reçu ta demande`),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary small', onclick: again }, icon('restart'), 'Renvoyer'), h('button', { class: 'btn small', onclick: onTerminal }, 'Voir son terminal'))));
     }
     // « Plan »: read, then done with one click.
     else if (s.meta.droits === 'plan' && s.status === 'ready' && !waiting.length && items.at(-1)?.k === 'texte') {

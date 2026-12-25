@@ -19,6 +19,7 @@ async function permission(toolCall, options = YESNO) {
 async function work(text) {
   const command = /COMMANDE (.+)/.exec(text)?.[1];
   const file = /FICHIER (.+)/.exec(text)?.[1];
+  if (/TOMBE/.test(text)) process.exit(3);
   if (/ERREUR/.test(text)) throw new Error('quota exceeded');
   if (/LONG/.test(text)) { await new Promise((r) => { stop = r; }); return 'cancelled'; }
   const c = `c${++n}`;

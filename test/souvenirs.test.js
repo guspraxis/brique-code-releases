@@ -67,7 +67,11 @@ test('retenir : la bonne fiche, sans doublon, sans clé, jamais hors de la mémo
   assert.strictEqual(memoire.retenir(p, { quoi: 'sharp plante sans libvips', genre: 'piege' }).fiche, 'pieges');
   assert.strictEqual(memoire.retenir(p, { quoi: 'Le port est 3000' }).fiche, 'a-savoir');
   assert.strictEqual(memoire.retenir(p, { quoi: 'Colis suivis par La Poste', fiche: 'Livraison à domicile', fichiers: ['src/colis.js'] }).fiche, 'livraison-a-domicile');
-  assert.match(read(p.dir, 'memoire-ia/livraison-a-domicile.md'), /^# Livraison à domicile\n\nFichiers : src\/colis\.js\n\n- Colis suivis par La Poste\n$/);
+  assert.match(read(p.dir, 'memoire-ia/livraison-a-domicile.md'), /^# Livraison à domicile\n\nFichiers : src\/colis\.js\n\n## À savoir\n\n- Colis suivis par La Poste\n$/);
+  memoire.retenir(p, { quoi: 'Le code postal manque parfois', genre: 'piege', fiche: 'livraison-a-domicile' });
+  memoire.retenir(p, { quoi: 'Pas de livraison le dimanche', genre: 'decision', fiche: 'livraison-a-domicile' });
+  memoire.retenir(p, { quoi: 'Le relais ferme à 19 h', fiche: 'livraison-a-domicile' });
+  assert.match(read(p.dir, 'memoire-ia/livraison-a-domicile.md'), /## Choix\n\n- Pas de livraison le dimanche\n\n## Pièges\n\n- Le code postal manque parfois\n\n## À savoir\n\n- Colis suivis par La Poste\n- Le relais ferme à 19 h\n$/);
   assert.strictEqual(memoire.retenir(p, { quoi: 'Test du chemin', fiche: '../../secret' }).fiche, 'secret');
   assert.notStrictEqual(memoire.retenir(p, { quoi: 'Ceci irait dans le sommaire', fiche: 'index' }).fiche, 'index');
   memoire.retenir(p, { quoi: 'La clé est sk-abcdefghijklmnop1234567890', fiche: 'paiement' });

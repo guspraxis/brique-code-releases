@@ -28,8 +28,10 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   cherche les erreurs du dernier travail, sans rien changer.
 - **Demandes enregistrées** (l'éclair sous ta demande) : tes demandes habituelles, dans tous tes projets. Un clic en envoie
   une. « Enregistrer ce que j'ai écrit » ajoute la tienne.
-- **Plan** : la description que chaque IA lit en premier, et les étapes. « Faire le plan par l'IA » l'écrit, « Faire
-  l'étape suivante » lance la prochaine. Dessous, les **tâches** : une par ligne, « Tout lancer » les donne aux IA, 3 en
+- **Plan** : la description que chaque IA lit en premier, et les étapes. Chaque étape dit quand elle est finie : une IA ne la
+  coche qu'après l'avoir essayé. Tu vois qui s'occupe de quoi. « Faire » donne une étape à une IA, « … » la modifie, la monte
+  ou l'enlève. « Faire le plan par l'IA » l'écrit, « Faire l'étape suivante » lance la prochaine. « Modifier le texte »
+  montre le fichier. Dessous, les **tâches en parallèle** : une par ligne, « Tout lancer » les donne aux IA, 3 en
   même temps, chacune dans sa copie. Brique prend l'IA à qui il reste le plus d'abonnement, ou celle que tu choisis. À la
   fin, la tâche passe dans Fini, ou dans À relire si c'est à toi de décider.
 - **Fichiers** : lire, chercher et modifier (Ctrl+S enregistre). « Demander à une IA » envoie ta question avec les lignes
@@ -49,8 +51,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   - **À valider** : ce que chaque IA a fait dans sa copie, à voir, ajouter ou refuser, et le bouton des tests.
   - **GitHub** : mettre ton projet en ligne.
 - **« … » à droite des onglets** : la mémoire, la carte, la pause, les équipes, « La main partout », le partage.
-  - **Carte** : les fiches de la mémoire, les fichiers et leurs liens, avec chaque IA en couleur sur ce qu'elle touche. Un
-    fichier touché par deux IA devient rouge. Molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
+  - **Carte** : les parties du projet et qui a besoin de qui, avec les IA qui y travaillent. Clique sur une partie pour voir
+    ses fichiers et sa fiche. En rouge : deux IA sur le même fichier. « Fichiers » montre tout le détail : molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
 - **Tokens** : ce qu'une commande affiche pour rien (tests réussis, barres de progression) est raccourci avant d'aller à Claude. Les
   erreurs et les fichiers restent entiers.
@@ -116,7 +118,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Mémoire commune** (« … » › Mémoire) : la même pour toutes les IA, en direct.
   - **Tes règles** : ce que tes IA doivent toujours faire, ou jamais. Écris-les là, ou dis-le à une IA : elle la note.
     Si tu dis « toujours », « jamais » ou « arrête de… », Brique te propose d'en faire une règle. Rien n'est gardé sans toi.
-  - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger.
+  - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger. Brique signale
+    celles à revoir (fichier disparu, fiche dépassée ou en double), et une IA les corrige si tu le demandes.
   - **Déjà fait** : Brique note tout seul chaque demande finie, son résultat et les fichiers changés.
   - À chaque demande, Brique rappelle à l'IA les 2 ou 3 notes qui parlent du sujet, une seule fois : ça use peu de
     tokens. Une demande tapée directement dans le terminal de Codex, Antigravity, Gemini ou OpenCode n'a pas ce rappel.
@@ -124,6 +127,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **Limite d'abonnement** : quand une IA l'atteint, elle se met en pause et reprend toute seule à la remise à zéro
   (laisse Brique ouvert). « Passer à… » donne la suite tout de suite à une autre IA, avec un court résumé. Pour que ce
   soit automatique : Réglages, « Passer la suite à une autre IA ». Les jauges de Claude et Codex sont au même endroit.
+- **Si une IA s'arrête** : Codex, Antigravity et OpenCode sont relancés tout seuls, dans leur conversation. Si Claude n'a
+  pas reçu ta demande, Brique te le dit et propose de la renvoyer.
 - **Reprendre** : après une fermeture, « Reprendre » rouvre les IA dans leur conversation.
 - **Arrêter une IA** : « Arrêter » pendant qu'elle travaille, la croix en haut pour fermer la conversation.
 

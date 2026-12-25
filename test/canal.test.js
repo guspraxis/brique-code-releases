@@ -129,6 +129,22 @@ test('a conversation goes on; one that is lost makes a new one', async (t) => {
   assert.strictEqual(lost.events.conversation.length, 1);
 });
 
+test('a program that stops comes back in its conversation and goes on, once', async (t) => {
+  for (const kind of ['codex', 'acp']) {
+    const w = world(t, { kind });
+    const seen = (re) => until(() => re.test(w.screen().replace(/\s+/g, '')));
+    await w.ready();
+    await w.terminals.typeLine(w.id, 'TOMBE');
+    await seen(/arrêté\.Briquelerelance/);
+    await seen(/Reçu:Brique:tut’esarrêté/);
+    await w.ready();
+    assert.strictEqual(w.spawned.length, 0, kind);
+    assert.strictEqual(new Set(w.events.conversation).size, 1, `${kind}: the same conversation`);
+    await w.terminals.typeLine(w.id, 'TOMBE');
+    await until(() => w.now().status === 'exited');
+  }
+});
+
 test('an older Codex: the real terminal takes its place', async (t) => {
   const w = world(t, { mode: 'vieux' });
   await until(() => w.spawned.length === 1);

@@ -17,6 +17,7 @@ const GATHER_MAX_MS = 10000;
 // there does not hold it, and a file path dropped on the terminal then goes with it as one request).
 const DRAFT_MS = 15000;
 const RETRY_MS = 3000;
+const CHECK_MS = 4000; // Claude Code did not say it took the request: Enter once more, then the person is told
 
 // Several notes of Brique, as one message.
 function joinNotes(texts) {
@@ -159,7 +160,16 @@ class Delivery extends EventEmitter {
         this.changed(id);
         q.inFlight = true;
         clearTimeout(q.watchdog);
-        q.watchdog = setTimeout(() => { this.settled(q); this.deliver(id); }, this.watchdogMs);
+        const text = joinNotes(batch.map((b) => b.text));
+        const at = this.now();
+        const sure = !this.terminals.heard || snap.meta?.agentId !== 'claude' || text.startsWith('/');
+        const taken = () => sure || this.terminals.heard(id, at - 1000);
+        const last = () => { const missed = !taken(); this.settled(q); if (missed) this.emit('perdue', { id, text }); this.deliver(id); };
+        const check = Math.min(CHECK_MS, this.watchdogMs / 2);
+        q.watchdog = sure ? setTimeout(last, this.watchdogMs) : setTimeout(() => {
+          if (!taken()) this.terminals.enterAgain(id, text);
+          q.watchdog = setTimeout(last, this.watchdogMs - check);
+        }, check);
       }, (err) => {
         q.sending = 0;
         const home = back();

@@ -107,7 +107,15 @@ class CanalAcp extends Canal {
     } catch (err) { this.over(session, err.message, 'erreur'); }
   }
 
+  // Its program is gone: what it had not heard yet goes to the next one.
+  lost() {
+    this.endText();
+    this.waiting.unshift(...this.later.splice(0));
+    this.running = 0;
+  }
+
   over(session, why, k = 'note') {
+    if (!this.ready) return;
     this.running -= 1;
     this.endText();
     if (why && session === this.session) { this.fil.add({ k, text: why, at: Date.now() }); this.fail(why); }

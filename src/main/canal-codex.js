@@ -82,6 +82,8 @@ class CanalCodex extends Canal {
     await this.call('turn/interrupt', { threadId: this.thread, turnId: this.turn }).catch(() => {});
   }
 
+  lost() { this.turn = null; }
+
   told(method, p) {
     if (p.threadId && this.thread && p.threadId !== this.thread) return; // one of its own helpers
     if (method === 'turn/started') { this.turn = p.turn.id; this.failed = null; this.working(true); } else if (method === 'turn/completed') {

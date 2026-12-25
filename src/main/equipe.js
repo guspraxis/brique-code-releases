@@ -188,7 +188,7 @@ class Equipe {
     if (!dir || !tag) throw new Error('Brique ne sait pas quel agent tu es : lance-toi depuis Brique.');
     const asked = oneLine(quoi, 200);
     if (!asked) throw new Error('Dis dans "quoi" l’étape du plan, ou ce que tu fais.');
-    const list = (Array.isArray(cibles) ? cibles : [cibles]).map((c) => String(c || '').trim()).filter(Boolean).slice(0, 20);
+    let list = (Array.isArray(cibles) ? cibles : [cibles]).map((c) => String(c || '').trim()).filter(Boolean).slice(0, 20);
     const now = this.now();
     this.tidy(projectId);
     const all = liveParts(dir, now);
@@ -206,6 +206,7 @@ class Equipe {
       const files = parts.find((p) => p.agent === step.by)?.cibles || [];
       return { ok: false, pourquoi: `« ${step.text} » est ${step.state === 'prete' ? 'déjà faite par' : 'prise par'} ${step.by}${files.length ? ` [${listed(files)}]` : ''}.`, libres };
     }
+    if (!list.length && step?.fichiers) list = step.fichiers.split(',').map((f) => f.replace(/`/g, '').trim()).filter(Boolean).slice(0, 20);
     const cles = list.map((c) => keyOf(c, dir)).filter(Boolean);
     const hits = parts.map((p) => ({ p, files: list.filter((c) => (p.cles || []).some((k) => covers(k, keyOf(c, dir)))) })).filter((h) => h.files.length);
     if (hits.length && !againOk(dir, tag, `prendre|${[...cles].sort().join('|')}`, now)) {
@@ -222,7 +223,7 @@ class Equipe {
     }
     this.saveParts(dir, [...parts, part]);
     this.changed(projectId);
-    return { ok: true, part, liens: this.linked(dir, list, tag, parts, now) };
+    return { ok: true, part, fini: taken?.fini || '', liens: this.linked(dir, list, tag, parts, now) };
   }
 
   // Files of others tied to mine (liens.js): said in one line, never a refusal.
@@ -275,6 +276,8 @@ class Equipe {
     const all = liveParts(dir, this.now());
     const part = all.find((p) => p.tag === tag);
     if (!part) return null;
+    const fini = part.etape && etapes().again(this.steps(dir), { text: part.etape, by: part.agent })?.fini;
+    if (fini && !oneLine(note, 160)) return { part, preuve: fini };
     if (part.etape) {
       this.markStep(dir, part, part.espace ? 'prete' : 'faite', oneLine(note, 160));
       if (part.espace) writeJson(path.join(dir, ...READY), [...this.ready(dir).filter((r) => r.etape !== part.etape), { etape: part.etape, agent: part.agent, espace: part.espace }]);

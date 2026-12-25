@@ -6,6 +6,7 @@ const path = require('path');
 const projects = require('../src/main/projects');
 const memoire = require('../src/main/memoire');
 const liens = require('../src/main/liens');
+const etapes = require('../src/main/plan-etapes');
 const hook = require('../src/main/agent-hook');
 
 const tmpDir = require('./tmp').tmpDir;
@@ -47,10 +48,13 @@ test('la mémoire commune : sommaire court, carte des fichiers et graphe', () =>
   for (const [name, text] of Object.entries(CODE)) put(p.dir, name, text);
   put(p.dir, 'memoire-ia/connexion.md', '# Connexion\n\nLa personne entre avec son email.\nFichiers : `src/auth/` (entrée), src/db.js\n\n- Mot de passe : 8 lettres. Voir [[panier]] et [[absente]].\n');
   put(p.dir, 'memoire-ia/panier.md', '# Panier\nCe que la personne achète.\n**Fichiers :** src/cart\n');
+  const plan = path.join(p.dir, 'memoire-ia', 'plan.md');
+  assert.doesNotMatch(read(p.dir, 'memoire-ia/index.md'), /Plan/);
+  fs.writeFileSync(plan, etapes.change(etapes.change(fs.readFileSync(plan, 'utf8'), { quoi: 'ajouter', text: 'Décrire' }), { quoi: 'ajouter', text: 'Payer', fini: 'le total est bon' }));
   memoire.refresh(p, [{ agent: 'Claude Code #1', statut: 'busy', demande: 'Ajoute\nle paiement', part: { quoi: 'Paiement par carte', cibles: ['src/cart'] } }]);
   const index = read(p.dir, 'memoire-ia/index.md');
   assert.match(index, /- Claude Code #1 : Paiement par carte \(src\/cart\)/);
-  assert.match(index, /0 étape sur 3 faite\. Libres : 1\. Décrire/);
+  assert.match(index, /0 étape sur 2 faite\. Libres : 1\. Décrire/);
   assert.match(index, /- connexion\.md : La personne entre avec son email\. → src\/auth, src\/db\.js/);
   assert.match(index, /- panier\.md : Ce que la personne achète\. → src\/cart/);
   const carte = read(p.dir, 'memoire-ia/carte.md');
@@ -92,4 +96,35 @@ test('deux IA qui écrivent dans la mémoire ne se bloquent pas', () => {
   const other = (f) => hook.sharedEditNote(f, { env: { BRIQUE_TAG: 'claude-2' }, dir: p.dir, now: now + 1000 });
   assert.strictEqual(other(file), null);
   assert.match(other(code), /claude-1 a aussi modifié/);
+});
+
+test('les fiches à revoir sont trouvées sans IA', () => {
+  const p = projects.create({ name: 'Fiches' }, tmpDir());
+  put(p.dir, 'src/a.js', '');
+  put(p.dir, 'src/b.js', '');
+  put(p.dir, 'memoire-ia/bonne.md', '# Bonne\n\nElle va bien.\n\nFichiers : src/b.js\n');
+  put(p.dir, 'memoire-ia/perdue.md', '# Perdue\n\nUne partie.\n\nFichiers : src/a.js, src/vieux.js\n');
+  put(p.dir, 'memoire-ia/double.md', '# Double\n\nLa même.\n\nFichiers : src/a.js\n');
+  const old = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  fs.utimesSync(path.join(p.dir, 'memoire-ia/perdue.md'), old, old);
+  const wrong = Object.fromEntries(memoire.page(p).fiches.map((n) => [n.name, n.soucis.join(', ')]));
+  assert.strictEqual(wrong.bonne, '');
+  assert.match(wrong.perdue, /src\/vieux\.js n’existe pas, ses fichiers ont changé depuis, mêmes fichiers que « Double »/);
+  memoire.refresh(p);
+  assert.match(read(p.dir, 'memoire-ia/index.md'), /perdue\.md.*\(à corriger : src\/vieux\.js n’existe pas/);
+});
+
+test('les parties : une fiche et ses fichiers, sinon un dossier, et qui utilise quoi', () => {
+  const p = projects.create({ name: 'Parties' }, tmpDir());
+  for (const [name, text] of Object.entries(CODE)) put(p.dir, name, text);
+  put(p.dir, 'memoire-ia/panier.md', '# Panier\nCe que la personne achète.\nFichiers : src/cart\n');
+  put(p.dir, 'memoire-ia/plan.md', '# Plan\n\n- [ ] Payer\n  - Fichiers : src/db.js\n');
+  const { parties } = memoire.graph(p);
+  const by = (nom) => parties.find((x) => x.nom === nom);
+  assert.deepStrictEqual(by('Panier').fichiers, ['src/cart/index.ts', 'src/cart/total.ts']);
+  assert.deepStrictEqual(by('Panier').utilise, [by('src').id]);
+  assert.ok(by('À la racine').rang < by('Panier').rang);
+  assert.strictEqual(new Set(parties.flatMap((x) => x.fichiers)).size, Object.keys(CODE).length);
+  memoire.refresh(p);
+  assert.match(read(p.dir, 'memoire-ia/carte.md'), /## Parties[\s\S]*- Panier \(panier\.md : src\/cart\), 2 fichiers\. Utilise : src\n/);
 });

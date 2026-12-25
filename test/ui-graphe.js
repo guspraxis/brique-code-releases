@@ -27,6 +27,12 @@
   await write('memoire-ia/achat.md', '# Achat\nLe panier et les prix.\nFichiers : panier.js, prix.js\n');
 
   press('.pane-menu [role=menuitem]', 'Carte');
+  const part = (name) => [...document.querySelectorAll('.part')].find((x) => x.querySelector('b').textContent === name);
+  check(await until(() => part('Achat') && part('À la racine')), `parts: ${document.querySelector('.parts')?.textContent}`);
+  check(document.querySelectorAll('.parts-map path[marker-end]').length === 1, 'one arrow');
+  part('Achat').click();
+  check(/Le panier et les prix\..*Utilisé parÀ la racine.*panier\.jsprix\.js/.test(panel()), `the part: ${panel()}`);
+  document.querySelector('[data-view=fichiers]').click();
   check(await until(() => legend().includes('Fichier')), 'legend');
   check(await until(() => { find('panier.js'); return /Utiliseprix\.jsUtilisé parapp\.jsFiches liéesachat/.test(panel()); }), `the file and its links: ${panel()}`);
   find('achat');
@@ -45,5 +51,7 @@
   check(await until(() => legend().includes('1 fichier pour deux IA')), `two AIs on one file: ${legend()}`);
   find('prix.js');
   check(/IA dessus.*#2.*#3/.test(panel()), `who: ${panel()}`);
+  document.querySelector('[data-view=parties]').click();
+  check(await until(() => part('Achat')?.classList.contains('clash') && /Deux IA sur prix\.js/.test(part('Achat').textContent)), `two AIs on one part: ${part('Achat')?.textContent}`);
   return { ok: errors.length === 0, errors };
 })()

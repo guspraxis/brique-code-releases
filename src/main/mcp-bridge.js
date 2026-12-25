@@ -228,6 +228,7 @@ class McpBridge {
         const r = equipe.prendre(project.id, tag, agent || tag, { quoi: args.quoi, cibles: args.cibles });
         if (!r.ok) return { ok: true, text: `PAS PRIS. ${r.pourquoi}${r.libres.length ? ` Étapes libres : ${r.libres.join(' ; ')}.` : ''}` };
         const lines = [`Pris : ${r.part.quoi}${r.part.cibles.length ? ` [${r.part.cibles.join(', ')}]` : ''}. C’est noté dans le plan. À la fin : action "finir".`];
+        if (r.fini) lines.push(`Fini quand : ${r.fini}. Vérifie-le vraiment avant "finir".`);
         if (r.liens) lines.push(`À savoir : ${r.liens}. Garde les noms et les formats que l’autre utilise.`);
         const others = equipe.board(project.id).agents.filter((a) => a.tag !== tag && a.part);
         if (others.length) lines.push('Les autres :', ...others.map(lineOf));
@@ -237,6 +238,7 @@ class McpBridge {
         const done = equipe.finir(project.id, tag, { note: args.quoi });
         this.said?.(project, tag, args.quoi);
         if (!done) return { ok: true, text: 'Tu n’avais rien pris : rien à finir.' };
+        if (done.preuve) return { ok: false, text: `Pas encore coché. Cette étape est finie quand : ${done.preuve}. Vérifie-le, puis redis "finir" avec dans "quoi" ce que tu as essayé et ce que ça a donné.` };
         return { ok: true, text: done.attend ? `« ${done.part.quoi} » : noté prêt. Brique le cochera quand ton travail sera dans le projet.` : `« ${done.part.quoi} » : coché dans le plan.` };
       }
       if (args.action === 'rendre') return { ok: true, text: equipe.rendre(project.id, tag) ? 'Rendu : une autre IA peut le prendre.' : 'Tu n’avais rien pris.' };

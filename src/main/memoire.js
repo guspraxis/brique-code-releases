@@ -9,6 +9,7 @@ const { rotateMemory } = require('./agent-hook');
 const liens = require('./liens');
 const etapes = require('./plan-etapes');
 const souvenirs = require('./souvenirs');
+const { parties, lignes } = require('./parties');
 
 const DIR = 'memoire-ia';
 const PLAN = `${DIR}/plan.md`;
@@ -51,6 +52,28 @@ function notes(dir) {
   });
 }
 
+// What is wrong in the notes, seen without any AI: name -> [text]. files: the project's (liens.js).
+const OLD_MS = 7 * 24 * 3600 * 1000;
+function soucis(dir, list) {
+  const out = new Map();
+  const say = (n, text) => out.set(n.name, [...(out.get(n.name) || []), text]);
+  const own = list.filter((n) => n.name !== souvenirs.RULES && n.name !== 'decisions');
+  const first = new Map();
+  for (const n of own) {
+    const paths = n.files.filter((f) => !/[*\s]|\.\.|^\/|:/.test(f));
+    const times = paths.map((f) => { try { const s = fs.statSync(path.join(dir, f)); return s.isFile() ? s.mtimeMs : 0; } catch { return null; } });
+    const gone = paths.filter((_, i) => times[i] === null);
+    if (gone.length) say(n, `${gone.slice(0, 3).join(', ')} n’existe${gone.length > 1 ? 'nt' : ''} pas`);
+    if (times.some((t) => t && n.at && t > n.at + OLD_MS)) say(n, 'ses fichiers ont changé depuis');
+    if (n.long) say(n, 'trop longue');
+    if (!n.said) say(n, 'ne dit pas à quoi sert cette partie');
+    const twin = paths.map((f) => first.get(f)).find(Boolean);
+    if (twin) say(n, `mêmes fichiers que « ${twin.title} »`);
+    for (const f of paths) if (!first.has(f)) first.set(f, n);
+  }
+  return out;
+}
+
 // The files a note names: a folder stands for what it holds.
 const filesOf = (note, all) => [...new Set(note.files.flatMap((f) => (all.includes(f) ? [f] : all.filter((x) => x.startsWith(`${f}/`)).slice(0, 20))))];
 
@@ -62,7 +85,7 @@ function planLine(text) {
   return `${done} étape${done > 1 ? 's' : ''} sur ${steps.length} faite${done > 1 ? 's' : ''}.${free.length ? ` Libres : ${free.join(' ; ')}.` : ''}`;
 }
 
-function indexText(project, agents, list) {
+function indexText(project, agents, list, wrong = new Map()) {
   const now = agents.filter((a) => a.statut === 'busy' || a.part).slice(0, 5)
     .map((a) => `- ${a.agent} : ${flat(a.part?.quoi || a.demande, 80)}${a.part?.cibles?.length ? ` (${flat(a.part.cibles.join(', '), 70)})` : ''}`);
   const plan = planLine(readText(path.join(project.dir, PLAN)));
@@ -79,14 +102,16 @@ function indexText(project, agents, list) {
   const lines = [];
   const rest = [];
   for (const n of list.filter((x) => x.name !== souvenirs.RULES).sort((a, b) => b.at - a.at)) {
-    const line = `- ${n.name}.md : ${n.said || n.title}${n.files.length ? ` → ${flat(n.files.join(', '), 80)}` : ''}${n.long ? ' (trop longue : raccourcis-la)' : ''}`;
+    const line = `- ${n.name}.md : ${n.said || n.title}${n.files.length ? ` → ${flat(n.files.join(', '), 80)}` : ''}${wrong.has(n.name) ? ` (à corriger : ${flat(wrong.get(n.name).join(', '), 90)})` : ''}`;
     if (size + line.length < INDEX_MAX) { lines.push(line); size += line.length + 1; } else rest.push(n.name);
   }
   if (rest.length) lines.push(`- Aussi : ${flat(rest.join(', '), 400)}`);
   return `${[...head, ...(lines.length ? ['', '## Fiches', '', ...lines] : []), ...(before.length ? ['', '## Dernières demandes', '', ...before] : [])].join('\n')}\n`;
 }
 
-function carteText(list, { files, uses }) {
+function carteText(list, all) {
+  const { files, uses } = all;
+  const parts = parties(list, all);
   const by = new Map();
   for (const [from, to] of uses) for (const f of to) by.set(f, [...(by.get(f) || []), from]);
   const inNotes = new Map();
@@ -94,7 +119,8 @@ function carteText(list, { files, uses }) {
   const some = (names) => `${names.slice(0, 12).join(', ')}${names.length > 12 ? ` et ${names.length - 12} autres` : ''}`;
   const lines = files.filter((f) => uses.has(f) || by.has(f) || inNotes.has(f)).map((f) => [f,
     uses.has(f) && `utilise ${some(uses.get(f))}`, by.has(f) && `utilisé par ${some(by.get(f))}`, inNotes.has(f) && `fiche ${inNotes.get(f).join(', ')}`].filter(Boolean).join(' | '));
-  return `Écrit par Brique. Une ligne par fichier : cherche dedans, ne lis pas tout.\n${lines.join('\n')}\n`;
+  const head = parts.length ? `## Parties\n\n${lignes(parts).join('\n')}\n\n## Fichiers\n\n` : '';
+  return `Écrit par Brique. Les parties du projet, puis une ligne par fichier : cherche dedans, ne lis pas tout.\n${head ? '\n' : ''}${head}${lines.join('\n')}\n`;
 }
 
 // At each request that starts or ends. agents: the team board (equipe.js).
@@ -102,7 +128,7 @@ function refresh(project, agents = []) {
   if (!fs.existsSync(path.join(project.dir, DIR))) return;
   try { rotateMemory(project.dir); } catch { /* next time */ }
   const list = notes(project.dir);
-  writeIfChanged(path.join(project.dir, DIR, 'index.md'), indexText(project, agents, list));
+  writeIfChanged(path.join(project.dir, DIR, 'index.md'), indexText(project, agents, list, soucis(project.dir, list)));
   writeIfChanged(path.join(project.dir, DIR, 'carte.md'), carteText(list, liens.read(project.dir)));
 }
 
@@ -111,7 +137,7 @@ function graph(project) {
   const { files, uses } = liens.read(project.dir);
   const list = notes(project.dir);
   const plan = readText(path.join(project.dir, PLAN));
-  if (plan) list.unshift({ ...parse('plan', plan), said: planLine(plan) });
+  if (plan) list.unshift({ ...parse('plan', plan), files: [], said: planLine(plan) });
   const names = new Map(list.map((n) => [n.name.toLowerCase(), n]));
   const nodes = [...list.map((n) => ({ id: `${DIR}/${n.name}.md`, type: 'fiche', name: n.name, said: n.said })), ...files.map((f) => ({ id: f, type: 'fichier', name: f.split('/').pop() }))];
   const links = [];
@@ -123,7 +149,7 @@ function graph(project) {
     for (const f of filesOf(n, files)) add(from, f, 'zone');
   }
   for (const [from, to] of uses) for (const f of to) add(from, f, 'code');
-  return { nodes, links };
+  return { nodes, links, parties: parties(list, { files, uses }) };
 }
 
 // The old PLAN.md and MEMOIRE.md take their new place. made: the files Brique made in a folder of the person's.
@@ -136,6 +162,8 @@ function moveOld(dir, made = null) {
   }
 }
 
+const SECTIONS = { decision: '## Choix', piege: '## Pièges', info: '## À savoir' };
+const WHOLE = new Set(['decisions', souvenirs.RULES, 'pieges', 'a-savoir']);
 const TITLES = { [souvenirs.RULES]: '# Règles de la personne\n\nÀ suivre dans tout le projet.\n', pieges: '# Pièges\n\nCe qui a fait perdre du temps, et la solution.\n', 'a-savoir': '# À savoir\n' };
 const slug = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\.md$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
@@ -147,6 +175,23 @@ function placeFor(dir, { genre, fiche, fichiers }) {
   const near = fichiers.length && notes(dir).find((n) => n.files.some((f) => fichiers.some((x) => x === f || x.startsWith(`${f}/`))));
   if (near) return near.name;
   return genre === 'decision' ? 'decisions' : genre === 'piege' ? 'pieges' : 'a-savoir';
+}
+
+// In a note, each line under its title: Choix, Pièges, À savoir, in that order.
+function inSection(text, title, line) {
+  const lines = text.trimEnd().split('\n');
+  const order = Object.values(SECTIONS);
+  let at = lines.findIndex((l) => l.trim() === title);
+  if (at >= 0) {
+    let end = lines.findIndex((l, i) => i > at && /^#/.test(l));
+    if (end < 0) end = lines.length;
+    while (end > at + 1 && !lines[end - 1].trim()) end -= 1;
+    lines.splice(end, 0, ...(end === at + 1 ? [''] : []), `- ${line}`);
+  } else {
+    at = lines.findIndex((l) => order.indexOf(l.trim()) > order.indexOf(title));
+    if (at < 0) lines.push('', title, '', `- ${line}`); else lines.splice(at, 0, title, '', `- ${line}`, '');
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 // One line kept for every AI. { fiche, deja }.
@@ -167,10 +212,9 @@ function retenir(project, { quoi, genre = 'info', fiche = '', fichiers = [] } = 
   });
   if (twin) return { fiche: name, deja: true };
   const start = old || TITLES[name] || `# ${String(fiche || name).replace(/\s+/g, ' ').trim().slice(0, 60)}\n${files.length ? `\nFichiers : ${files.join(', ')}\n` : ''}`;
-  const mark = genre === 'piege' && name !== 'pieges' ? 'Piège : ' : '';
-  const gap = /\n- [^\n]*\n*$/.test(start) ? '\n' : '\n\n';
+  const next = WHOLE.has(name) ? `${start.trimEnd()}${/\n- [^\n]*\n*$/.test(start) ? '\n' : '\n\n'}- ${text}\n` : inSection(start, SECTIONS[genre] || SECTIONS.info, text);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${start.trimEnd()}${gap}- ${mark}${text}\n`);
+  fs.writeFileSync(file, next);
   return { fiche: name, deja: false };
 }
 
@@ -217,10 +261,12 @@ function ignorer(project, text) {
 
 // The « Mémoire » page.
 function page(project) {
+  const all = notes(project.dir);
+  const wrong = soucis(project.dir, all);
   return {
     regles: souvenirs.rules(project.dir),
     idees: ideas(project),
-    fiches: notes(project.dir).filter((n) => n.name !== souvenirs.RULES).sort((a, b) => b.at - a.at).map(({ name, title, said, long }) => ({ name, title, said, long })),
+    fiches: all.filter((n) => n.name !== souvenirs.RULES).sort((a, b) => b.at - a.at).map(({ name, title, said, files }) => ({ name, title, said, fichiers: files, soucis: wrong.get(name) || [] })),
     faites: souvenirs.tasks(project.dir).slice(0, 30).map((e) => ({ at: e.at, agent: e.agent, request: e.request, fait: e.fait || '', fichiers: e.fichiers || [] })),
   };
 }

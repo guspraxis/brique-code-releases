@@ -22,6 +22,7 @@ async function work(text) {
   const file = /FICHIER (.+)/.exec(text)?.[1];
   if (/LIMITE/.test(text)) { end('failed', { message: 'You’ve hit your usage limit. Try again in 2 hours.' }); return; }
   if (/LONG/.test(text)) return; // until it is steered or stopped
+  if (/TOMBE/.test(text)) process.exit(3);
   if (command) {
     tell('item/started', { item: { type: 'commandExecution', id: 'c1', command: `/bin/bash -lc '${command}'` } });
     const { decision } = await ask('item/commandExecution/requestApproval', { itemId: 'c1', command: `/bin/bash -lc '${command}'`, cwd: process.cwd(), proposedExecpolicyAmendment: command.split(' ') });

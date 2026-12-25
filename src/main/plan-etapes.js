@@ -3,6 +3,7 @@
 //   - [ ] Panier (en cours : Codex #2)     taken
 //   - [ ] Panier (prête : Codex #2)        done in its copy, not in the project yet
 //   - [x] Panier (Codex #2)                done and in the project
+// Under it, what makes it precise: « - Fini quand : … » and « - Fichiers : … ».
 // Only these ends, the box, a note under the step and the section EXTRA are Brique's: the rest is never touched.
 const fs = require('fs');
 
@@ -16,16 +17,36 @@ const NOTE = new RegExp(`^\\s+Note \\(${NAME}\\) : `);
 const flat = (v, n) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const key = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-// [{ line, n, text, by, state: 'libre' | 'en-cours' | 'prete' | 'faite' }]; n: its number in the plan, from 1.
+const DETAIL = /^\s+(?:[-*+]\s+)?(Fini quand|Fichiers?)\s*:\s*(.*?)\s*$/i;
+
+// [{ line, end, n, text, by, state: 'libre' | 'en-cours' | 'prete' | 'faite', fini, fichiers, note, plus, titre }]; n: its number in
+// the plan, from 1; end: the line after what is under it; titre: the section it is in.
 function parse(text) {
   const out = [];
+  let titre = '';
+  let step = null;
+  let comment = false;
   String(text || '').split('\n').forEach((raw, line) => {
+    if (comment || /^\s*<!--/.test(raw)) { comment = !raw.includes('-->'); return; }
     const m = STEP.exec(raw);
-    if (!m || !m[4]) return;
+    if (!m || !m[4]) {
+      const head = /^#{2,}\s+(.*?)\s*$/.exec(raw);
+      if (head) titre = head[1];
+      if (/^\S/.test(raw)) step = null;
+      if (!step || !raw.trim()) return;
+      step.end = line + 1;
+      const d = DETAIL.exec(raw);
+      if (d && /^fini/i.test(d[1])) step.fini = d[2];
+      else if (d) step.fichiers = d[2];
+      else if (NOTE.test(raw)) step.note = raw.replace(NOTE, '').trim();
+      else step.plus.push(raw.trim().replace(/^[-*+]\s+/, '').slice(0, 300));
+      return;
+    }
     const mark = MARK.exec(m[4]);
     const state = m[2] !== ' ' ? 'faite' : mark?.[1] === 'en cours' ? 'en-cours' : mark?.[1] ? 'prete' : 'libre';
     const known = mark && (mark[1] || state === 'faite');
-    out.push({ line, n: out.length + 1, text: known ? m[4].slice(0, mark.index) : m[4], by: known ? mark[2] : null, state });
+    step = { line, end: line + 1, n: out.length + 1, text: known ? m[4].slice(0, mark.index) : m[4], by: known ? mark[2] : null, state, fini: '', fichiers: '', note: '', plus: [], titre };
+    out.push(step);
   });
   return out;
 }
@@ -63,13 +84,14 @@ function note(text, step, by, said) {
   const lines = text.split('\n');
   const indent = `${/^\s*/.exec(lines[step.line])[0]}  `;
   const line = `${indent}Note (${by}) : ${flat(said, 160)}`;
-  lines.splice(step.line + 1, NOTE.test(lines[step.line + 1] || '') ? 1 : 0, line);
+  const had = lines.findIndex((l, i) => i > step.line && i < step.end && NOTE.test(l));
+  if (had > 0) lines[had] = line; else lines.splice(step.end, 0, line);
   return lines.join('\n');
 }
 
 function remove(text, step) {
   const lines = text.split('\n');
-  lines.splice(step.line, NOTE.test(lines[step.line + 1] || '') ? 2 : 1);
+  lines.splice(step.line, step.end - step.line);
   return lines.join('\n');
 }
 
@@ -96,6 +118,49 @@ function add(text, said, by) {
   if (at === lines.length - 1 || lines[lines.length - 1].trim()) lines.push('');
   return lines.join('\n');
 }
+
+// What the person does with one step in « Plan ». was: its text when the page showed it.
+function change(text, { quoi, was = '', text: said = '', fini = '', fichiers = '', faite = false, vers = 0 } = {}) {
+  const steps = parse(text);
+  if (quoi === 'ajouter') {
+    const clean = flat(said, 200);
+    if (!clean) throw new Error('Écris l’étape.');
+    const block = [`- [ ] ${clean}`, ...details(fini, fichiers)];
+    const last = steps.filter((s) => s.titre !== EXTRA.slice(3)).pop();
+    const lines = String(text || '').trimEnd().split('\n');
+    if (last) lines.splice(last.end, 0, ...block);
+    else {
+      const extra = lines.findIndex((l) => l.trim() === EXTRA);
+      const head = lines.some((l) => /^##\s+Étapes\s*$/.test(l)) ? [] : ['', '## Étapes'];
+      const at = head.length ? (extra < 0 ? lines.length : extra) : lines.findIndex((l) => /^##\s+Étapes\s*$/.test(l)) + 1;
+      lines.splice(at, 0, ...head, '', ...block, ...(extra >= 0 ? [''] : []));
+    }
+    return `${lines.join('\n').trimEnd()}\n`;
+  }
+  const step = steps.find((s) => s.text === was) || steps.find((s) => key(s.text) === key(was));
+  if (!step) throw new Error('Cette étape a changé entre-temps : regarde de nouveau.');
+  const lines = text.split('\n');
+  if (quoi === 'cocher') return mark(text, step, faite ? 'faite' : 'libre', faite ? step.by : null);
+  if (quoi === 'enlever') { lines.splice(step.line, step.end - step.line); return lines.join('\n'); }
+  if (quoi === 'deplacer') {
+    const near = steps.filter((s) => s.titre === step.titre);
+    const other = near[near.indexOf(step) + (vers < 0 ? -1 : 1)];
+    if (!other) return text;
+    const [a, b] = step.line < other.line ? [step, other] : [other, step];
+    return [...lines.slice(0, a.line), ...lines.slice(b.line, b.end), ...lines.slice(a.end, b.line), ...lines.slice(a.line, a.end), ...lines.slice(b.end)].join('\n');
+  }
+  if (quoi === 'modifier') {
+    const clean = flat(said, 200);
+    if (!clean) throw new Error('Écris l’étape.');
+    const indent = `${/^\s*/.exec(lines[step.line])[0]}  `;
+    const rest = lines.slice(step.line + 1, step.end).filter((l) => !DETAIL.test(l));
+    const head = mark(text, { ...step, text: clean }, step.state, step.by).split('\n')[step.line];
+    lines.splice(step.line, step.end - step.line, head, ...details(fini, fichiers, indent), ...rest);
+    return lines.join('\n');
+  }
+  throw new Error('Action inconnue.');
+}
+const details = (fini, fichiers, indent = '  ') => [fini && `${indent}- Fini quand : ${flat(fini, 300)}`, fichiers && `${indent}- Fichiers : ${flat(fichiers, 300)}`].filter(Boolean);
 
 // Serialize Brique writers across processes. A crashed writer can leave a temporary file.
 // Readers only see the old or the new plan, even when Windows temporarily blocks rename.
@@ -148,4 +213,4 @@ function split(line) {
 }
 const ours = (line) => !line.trim() || line.trim() === EXTRA || NOTE.test(line) || Boolean(split(line)?.end);
 
-module.exports = { parse, find, again, mark, note, add, remove, edit, free, split, ours, key, flat, EXTRA };
+module.exports = { parse, find, again, mark, note, add, remove, change, edit, free, split, ours, key, flat, EXTRA };
