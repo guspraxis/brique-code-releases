@@ -1,11 +1,11 @@
 // A Git patch as a list of files that open on their lines, added in green and removed in red. A click on a line writes a
 // remark; all the remarks go to the AI in one request.
-import { h, icon } from './ui.js';
+import { h, icon, toast } from './ui.js';
 import { state, agentInfo } from './store.js';
 
 const OPEN_LINES = 400; // a longer file starts closed
 
-const written = new Map(); // patch -> its remarks not sent yet, kept when it is closed and opened again
+const written = new Map(); // Only non-empty drafts, scoped to project and recipient.
 
 // Each line with its number in the file: the new one, or the old one for a removed line.
 export function numbered(body) {
@@ -27,26 +27,49 @@ export function remarksText(notes) {
 
 // to: the agent the remarks go to (its id, or null for the one in front). Without it, the lines are only read.
 export function diffView(patch, { cut = false, closed = false, to = null } = {}) {
-  if (to && !written.has(patch)) written.set(patch, new Map());
-  const notes = to ? written.get(patch) : null; // « file:index » -> { file, line, text, said, open }
+  const recipient = to?.();
+  const projectId = state.project?.id;
+  const draftKey = JSON.stringify([projectId, recipient, patch]);
+  const notes = to ? written.get(draftKey) || new Map() : null;
+  let sending = false;
+  const elements = new WeakMap();
+  function remember() {
+    written.delete(draftKey);
+    if (!ready().length) return;
+    written.set(draftKey, notes);
+    if (written.size > 24) written.delete(written.keys().next().value);
+  }
   const bar = h('div', { class: 'diff-bar', hidden: true });
   const ready = () => [...notes.values()].filter((n) => n.said.trim());
   const drawBar = () => {
     const n = ready().length;
     bar.hidden = !n;
     if (!n) return;
-    const s = state.sessions.get(to());
-    const go = h('button', { class: 'btn small primary diff-send', onclick: send }, icon('send'), `Envoyer à ${s ? agentInfo(s.meta.agentId).name : 'l’IA'}`);
+    const s = state.sessions.get(recipient);
+    const go = h('button', { class: 'btn small primary diff-send', disabled: sending, onclick: send }, icon('send'), `Envoyer à ${s ? agentInfo(s.meta.agentId).name : 'l’IA'}`);
     bar.replaceChildren(h('b', {}, `${n} remarque${n > 1 ? 's' : ''}`), h('span', { class: 'spacer' }), go);
   };
-  async function send(e) {
-    e.currentTarget.disabled = true;
-    const { askAgent } = await import('./agents.js');
-    if (await askAgent(remarksText(ready()), { sessionId: to(), stay: true })) {
-      notes.clear();
-      box.querySelectorAll('.diff-note').forEach((x) => x.remove());
-    }
+  async function send() {
+    if (sending) return;
+    sending = true;
     drawBar();
+    const sent = new Map(ready().map((n) => [n, n.said]));
+    const text = remarksText([...sent.keys()]);
+    try {
+      const { askAgent } = await import('./agents.js');
+      const s = state.sessions.get(recipient);
+      if (!s || s.status === 'exited' || s.meta.projectId !== projectId || state.project?.id !== projectId) {
+        toast('Cette IA est indisponible. Tes remarques sont conservées.', 'error');
+        return;
+      }
+      if (!await askAgent(text, { sessionId: recipient, stay: true })) return;
+      for (const [key, n] of notes) {
+        if (sent.get(n) !== n.said) continue;
+        notes.delete(key);
+        elements.get(n)?.remove();
+      }
+      remember();
+    } finally { sending = false; drawBar(); }
   }
   // The remark under its line: being written, or done (a click opens it again).
   function note(row, key) {
@@ -54,9 +77,10 @@ export function diffView(patch, { cut = false, closed = false, to = null } = {})
     if (row.nextSibling?.className === 'diff-note') row.nextSibling.remove();
     if (!n) return;
     const el = h('div', { class: 'diff-note' });
+    elements.set(n, el);
     if (n.open) {
-      const close = (keep) => { if (keep && n.said.trim()) n.open = false; else notes.delete(key); note(row, key); drawBar(); };
-      const input = h('textarea', { rows: 2, placeholder: 'Ce qui ne va pas sur cette ligne', value: n.said, oninput: () => { n.said = input.value; drawBar(); }, onkeydown: (e) => {
+      const close = (keep) => { if (keep && n.said.trim()) n.open = false; else notes.delete(key); remember(); note(row, key); drawBar(); };
+      const input = h('textarea', { rows: 2, placeholder: 'Ce qui ne va pas sur cette ligne', value: n.said, oninput: () => { n.said = input.value; remember(); drawBar(); }, onkeydown: (e) => {
         if (e.key === 'Escape') { e.preventDefault(); close(true); }
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); close(true); }
       } });

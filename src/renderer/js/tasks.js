@@ -1,5 +1,5 @@
 // « Tâches »: what is to do, being done, to look at, done (main: taches.js).
-import { h, icon, clear, toast } from './ui.js';
+import { h, icon, clear, toast, modal } from './ui.js';
 import { state, update, agentInfo } from './store.js';
 
 const COLUMNS = [['a-faire', 'À faire'], ['en-cours', 'En cours'], ['a-relire', 'À relire'], ['fini', 'Fini']];
@@ -35,16 +35,42 @@ export function renderTasks(root, opened = false) {
     box.focus();
   }
 
+  const progress = h('span', { class: 'muted', role: 'status' });
+  const priorities = ['Basse', 'Normale', 'Haute'];
+  function configure(t) {
+    const priority = h('select', { class: 'input' }, priorities.map((name, i) => h('option', { value: String(i) }, name)));
+    priority.value = String(t.priority ?? 1);
+    const agent = who.cloneNode(true);
+    agent.value = t.agentId || '';
+    const choices = board.list.filter((x) => x.id !== t.id).map((x) => {
+      const check = h('input', { type: 'checkbox', checked: !!t.after?.includes(x.id) });
+      return { id: x.id, check, row: h('label', { class: 'row' }, check, h('span', {}, x.text.slice(0, 120))) };
+    });
+    const m = modal({ title: 'Organiser la tâche', body: [
+      h('p', {}, t.text), h('label', {}, 'Priorité', priority), h('label', { class: 'task-choice' }, 'IA', agent),
+      h('h4', {}, 'Attendre la fin de…'), ...choices.map((x) => x.row),
+    ], footer: h('button', { class: 'btn primary', onclick: async () => {
+      try {
+        await api.change(pid, t.id, { priority: Number(priority.value), agentId: agent.value || null,
+          after: choices.filter((x) => x.check.checked).map((x) => x.id) });
+        m.close();
+      } catch (err) { toast(err.message, 'error'); }
+    } }, 'Enregistrer') });
+  }
+
   function card(t) {
+    const waiting = (t.after || []).filter((id) => !board.list.some((x) => x.id === id && x.state === 'fini'));
     const by = t.state !== 'a-faire' && t.by ? agentInfo(t.by) : t.agentId ? agentInfo(t.agentId) : null;
     const button = (name, label, fn) => h('button', { class: 'btn subtle small', title: label, 'aria-label': label, onclick: fn }, icon(name));
     return h('div', { class: 'task', 'data-id': t.id },
       h('div', { class: 'task-said', title: t.state === 'a-faire' ? 'Double-clic pour modifier' : '', ondblclick: (e) => t.state === 'a-faire' && edit(e.currentTarget, t) }, t.text),
+      t.state === 'a-faire' ? h('button', { class: 'task-order', onclick: () => configure(t) },
+        'Priorité ' + priorities[t.priority ?? 1].toLowerCase() + (waiting.length ? ' · ' + waiting.length + ' en attente' : ' · Régler')) : null,
       t.note ? h('div', { class: 'faint' }, t.note) : null,
       h('div', { class: 'row' },
         by ? h('span', { class: 'task-by', style: { '--agent': by.color } }, h('span', { class: 'mark' }), t.state === 'a-faire' ? by.name : t.agent || by.name) : null,
         h('span', { class: 'spacer' }),
-        t.state === 'a-faire' ? button('play', 'Lancer', () => ok(api.launch(pid, t.id))) : null,
+        t.state === 'a-faire' && !waiting.length ? button('play', 'Lancer', () => ok(api.launch(pid, t.id))) : null,
         t.state !== 'fini' && t.term ? button('swarm', 'Voir l’IA', () => update({ tab: 'swarm', focusedId: t.term })) : null,
         t.state === 'a-relire' && !t.pending ? button('check', 'C’est bon', () => ok(api.change(pid, t.id, { state: 'fini' }))) : null,
         t.state === 'a-relire' ? button('search', 'Voir les changements', () => update({ tab: 'changes' })) : null,
@@ -53,9 +79,13 @@ export function renderTasks(root, opened = false) {
   }
 
   function draw() {
+    const total = board.list.length;
+    const finished = board.list.filter((x) => x.state === 'fini').length;
+    progress.textContent = total ? finished + ' / ' + total + ' terminées · ' + Math.round(100 * finished / total) + ' %' : '';
     auto.replaceChildren(icon(board.auto ? 'pause' : 'play'), board.auto ? 'Ne plus enchaîner' : 'Tout lancer');
     columns.replaceChildren(...COLUMNS.map(([id, label]) => {
       const list = board.list.filter((t) => t.state === id);
+      if (id === 'a-faire') list.sort((a, b) => (b.priority ?? 1) - (a.priority ?? 1));
       if (id === 'fini') list.reverse();
       return h('section', { class: 'task-column', 'data-state': id }, h('h3', {}, label, h('small', {}, String(list.length))), ...list.map(card));
     }));
@@ -63,7 +93,7 @@ export function renderTasks(root, opened = false) {
 
   const fold = h('details', { class: 'tasks-fold', open: opened },
     h('summary', {}, h('h2', {}, 'Tâches en parallèle'), h('p', {}, 'Pour plusieurs petites demandes à la fois : chaque ligne part à une IA, trois en même temps au plus.')),
-    h('div', { class: 'row tasks-auto' }, h('span', { class: 'spacer' }), auto),
+    h('div', { class: 'row tasks-auto' }, progress, h('span', { class: 'spacer' }), auto),
     h('div', { class: 'task-new' }, input, who, h('button', { class: 'btn task-add', onclick: add }, icon('plus'), 'Ajouter')),
     columns);
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '980px' } }, fold)));

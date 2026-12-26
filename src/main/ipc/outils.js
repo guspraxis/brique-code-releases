@@ -95,14 +95,24 @@ function register(ctx) {
     const { versions = [] } = (await ctx.versions?.list(p).catch(() => null)) || {};
     return log.mask(await depot.suggest(p.dir, versions));
   };
-  const send = async (p, message, who) => { await ctx.cles.guard(p.dir); return github.send(p.dir, p.name, message, who); };
+  const send = async (p, message, who, files) => { await ctx.cles.guard(p.dir); return github.send(p.dir, p.name, message, who, files); };
   git('depot:info', (dir) => depot.info(dir));
   git('depot:connect', async (dir, url) => { await depot.start(dir); await depot.connect(dir, url); });
   git('depot:pull', (dir) => github.pull(dir));
   git('depot:online', (dir) => github.online(dir));
   git('depot:setPublic', (dir, isPublic) => github.setPublic(dir, isPublic === true));
   handle('depot:suggest', (id) => queue(id, suggest));
-  handle('depot:send', (id, message, who) => queue(id, (p) => send(p, message, who)));
+  handle('depot:send', (id, message, who, files) => queue(id, (p) => send(p, message, who, files)));
+  git('depot:init', (dir) => depot.start(dir));
+  git('depot:overview', (dir) => depot.overview(dir));
+  git('depot:switch', (dir, branch, create) => depot.switchBranch(dir, branch, create === true));
+  git('depot:collab', (dir, action, options) => github.collaboration(dir, action, options));
+  git('depot:commit', async (dir, message, files, who) => {
+    await ctx.cles.guard(dir);
+    const account = await github.account();
+    if (account) await depot.identity(dir, account);
+    return depot.commit(dir, message, who || {}, files || null);
+  });
 
   // « Mettre en ligne » (../site.js): { projectId: { repo, url, at } }.
   const sites = () => ctx.prefs.get('sites') || {};

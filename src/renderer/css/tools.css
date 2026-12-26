@@ -151,6 +151,9 @@
 .task-column { display: grid; gap: 7px; }
 .task-column h3 { display: flex; gap: 7px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .task-column h3 small { color: var(--faint); font-size: 13px; font-weight: 400; }
+.task-order { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--faint); font: inherit; font-size: 12px; text-align: left; }
+.task-order:hover { color: var(--text); }
+.task-choice .task-who { display: block; width: 100%; }
 .task { display: grid; gap: 6px; padding: 10px; border-radius: var(--radius-sm); background: var(--panel); }
 .task-said { overflow-wrap: anywhere; white-space: pre-wrap; }
 .task .row { gap: 0; }

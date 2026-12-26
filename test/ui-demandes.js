@@ -47,11 +47,38 @@
   await until(() => agent()?.status === 'busy', 3000);
   await ready();
 
+  check(!/null|undefined/.test($('.side-new').parentElement.textContent), `left: ${$('.side-new').parentElement.textContent}`);
+
+  // GitHub: a file unticked stays on the PC, also once the box is drawn again.
+  await window.brique.depot.init(project.id);
+  b.update({ tab: 'github' });
+  check(await until(() => all('.git-files input').length > 1), 'the files to choose');
+  const count = all('.git-files input').length;
+  const box = () => all('.git-files label').find((x) => x.textContent.includes('calendrier.js'));
+  box().querySelector('input').click();
+  check($('.git-files').parentElement.querySelector('summary').textContent === `Choisir les fichiers (${count - 1} sur ${count})`, 'counted');
+  $('.git-text').value = 'le reste';
+  $('.git-text').dispatchEvent(new Event('input'));
+  const mine = () => all('.git-box button').find((x) => x.textContent === 'Commit local');
+  const who = all('.git-box .input').filter((x) => /^Ton /.test(x.placeholder));
+  if (who.length) { who[0].value = 'Test'; who[1].value = 'test@example.org'; }
+  mine().click();
+  check(await until(() => all('.git-files input').length === 1), `left out: ${$('.git-files')?.textContent} ${all('.toast').map((x) => x.textContent)}`);
+  check(box() && !box().querySelector('input').checked, 'still unticked');
+  box().querySelector('input').click();
+  check(await until(() => $('.git-text').value), 'a message proposed');
+  mine().click();
+  check(await until(() => !$('.git-files')), `then everything: ${$('.git-files')?.textContent} ${all('.toast').map((x) => x.textContent)}`);
+  b.update({ tab: 'swarm' });
+  await until(() => input());
+
   // « @ » and ↑.
   type('regarde @calen');
   check(await until(() => $('.file-pick button.on b')?.textContent === 'calendrier.js'), `files: ${$('.file-pick')?.textContent}`);
   key(input(), 'Enter');
-  check(/^regarde \S*calendrier\.js $/.test(input().value) && $('.file-pick').hidden, `picked: ${input().value}`);
+  check(input().value === 'regarde calendrier.js ' && $('.file-pick').hidden && $('.attach-chip')?.title === 'calendrier.js', 'reference attached');
+  $('.attach-chip button').click();
+  check(!$('.attach-chip'), 'reference removed');
   check(all('.me').length === 2, 'not sent by that Enter');
   type('');
   key(input(), 'ArrowUp');

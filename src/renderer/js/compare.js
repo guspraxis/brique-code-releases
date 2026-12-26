@@ -77,8 +77,8 @@ export function renderCompare(root) {
     const leave = onGameLeft(pid, () => m.close());
   }
 
-  async function keep(s) {
-    const done = await api.keep(pid, s.copy);
+  async function keep(s, anyway = false) {
+    const done = await api.keep(pid, s.copy, anyway);
     if (!done || done.state === 'conflit') return;
     toast(`Le travail de ${s.name} est dans ton projet.`, 'ok', 6000);
     update({ tab: 'swarm', ...(s.term && state.sessions.has(s.term) ? { focusedId: s.term } : {}) });
@@ -117,7 +117,7 @@ export function renderCompare(root) {
     const busy = WORKING.includes(s.state);
     const site = sites.get(s.copy);
     const files = s.files || [];
-    const said = s.tests === 'ok' ? h('span', { class: 'badge ok' }, 'Tests réussis') : s.tests === 'non' ? h('span', { class: 'badge bad' }, 'Des tests échouent') : null;
+    const said = s.tests === 'ok' ? h('span', { class: 'badge ok' }, 'Tests réussis') : s.tests === 'non' ? h('span', { class: 'badge bad' }, 'Des tests échouent') : s.state === 'fini' ? h('span', { class: 'badge' }, 'Tests non exécutés') : null;
     const body = site ? site.url ? site.frame : h('pre', { class: 'test-output' }, site.output || 'Démarrage…')
       : h('div', { class: 'compare-said' }, s.why ? h('p', { class: 'muted' }, s.why) : null,
         s.answer ? h('div', { class: 'md' }, markdown(s.answer)) : busy ? h('p', { class: 'faint' }, 'Son résultat arrive ici.') : null,
@@ -130,7 +130,8 @@ export function renderCompare(root) {
       body,
       files.length ? h('footer', {}, act('Changements', 'search', () => see(s), 'subtle compare-see'), pc ? act(site ? 'Fermer le site' : 'Voir le site', 'monitor', () => show(s), 'subtle compare-site') : null, h('span', { class: 'spacer' }),
         s.state === 'conflit' && s.term ? act('Régler par l’IA', 'chat', () => api.repair(pid, s.copy)) : null,
-        s.state === 'fini' ? act('Garder celui-ci', 'check', () => keep(s), 'primary compare-keep') : null) : null);
+        s.state === 'fini' && s.tests === 'non' ? act('Garder quand même', '', () => keep(s, true), 'subtle compare-anyway') : null,
+        s.state === 'fini' ? act(s.tests === 'non' ? 'Retester avant de garder' : 'Garder celui-ci', 'check', () => keep(s), 'primary compare-keep') : null) : null);
   }
 
   function draw() {

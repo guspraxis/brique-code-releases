@@ -112,3 +112,30 @@ test('reject oversized batches and edits without partial saves', (t) => {
   assert.throws(() => b.change('p', list[0].id, { text: 'x'.repeat(4001) }), /4 000/);
   assert.strictEqual(list[0].text, 'une');
 });
+
+test('dependencies persist, reject cycles and block manual and automatic starts', async (t) => {
+  const s = setup(t);
+  const b = s.make();
+  const [a, x, y] = b.add('p', 'first\nsecond\nthird').list;
+  b.change('p', x.id, { after: [a.id] });
+  b.change('p', y.id, { after: [x.id], priority: 2 });
+  assert.throws(() => b.change('p', a.id, { after: [y.id] }), /circulaire/);
+  assert.throws(() => b.remove('p', x.id), /dépendance/);
+  const next = s.make();
+  await assert.rejects(next.launch('p', x.id), /prérequis/);
+  next.auto('p', true);
+  await settle();
+  assert.equal(s.asked.length, 1);
+  assert.match(s.asked[0], /^first/);
+});
+
+test('automatic starts prefer high priority and keep explicit agent', async (t) => {
+  const s = setup(t);
+  const b = s.make();
+  const [, urgent] = b.add('p', 'low\nhigh').list;
+  b.change('p', urgent.id, { priority: 2, agentId: 'codex' });
+  b.auto('p', true);
+  await settle();
+  assert.match(s.asked[0], /^high/);
+  assert.equal(urgent.by, 'codex');
+});

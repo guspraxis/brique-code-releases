@@ -64,7 +64,7 @@
   // Deleted: its AI stops, the project stays.
   await until(() => agent()?.status === 'ready', 20000);
   check(await until(() => all('.side-talks .side-line').length === 1 && $('.side-project, .side-line .game-menu-btn')), 'on the left, with its project');
-  await click('.side-talks .side-act');
+  await click('.side-talks .side-act:not(.side-edit)');
   await click('.forget-yes');
   check(await until(() => !$('.modal') && !all('.side-talks .side-row').length), `gone: ${all('.side-talks .side-row').map((x) => x.textContent)} ${all('.toast').map((x) => x.textContent)}`);
   check((await window.brique.fil.list(project.id)).length === 0 && ![...b.state.sessions.values()].some((s) => s.status !== 'exited'), 'its AI is stopped');

@@ -83,7 +83,10 @@ export function renderSwarm(root) {
       if (id) await window.brique.agents.changeDroits(id, value); else { nextDroits = await window.brique.agents.nextDroits(value); droits.show(value); }
     } catch (err) { toast(err.message, 'error'); }
   }
-  const files = filePicker(input, projectId);
+  const files = filePicker(input, projectId, (file) => {
+    // Its name stays in the text: past ten files, that is enough.
+    if (attached.length < 10 && !attached.some((f) => f.file === file)) add([{ kind: 'reference', name: file, file }]);
+  });
   const before = recall(input, () => requestsOf(state.nouvelle ? null : state.focusedId), () => { autosize(); saveDraft(); });
   const sendBar = h('div', { class: 'send-bar' }, files.el, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
@@ -125,7 +128,7 @@ export function renderSwarm(root) {
     chips.replaceChildren(...attached.map((f, i) => h('span', { class: 'attach-chip', title: f.file },
       icon(f.kind === 'image' ? 'image' : 'plan'), h('span', {}, f.name),
       f.kind === 'image' ? h('button', { class: 'icon-btn chip-draw', title: 'Entourer quelque chose dessus', onclick: () => drawChip(f) }, icon('pencil')) : null,
-      h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { attached.splice(i, 1); drawChips(); saveDraft(); } }, icon('x')))));
+      h('button', { class: 'icon-btn', title: 'Retirer', onclick: () => { attached = attached.filter((_, n) => n !== i); drawChips(); saveDraft(); } }, icon('x')))));
   }
   async function drawChip(f) {
     try {

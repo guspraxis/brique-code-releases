@@ -238,19 +238,45 @@ class GitHub extends EventEmitter {
   }
 
   // The main button: saves, makes the repository the first time, sends.
-  async send(dir, name, message, who) {
+  async send(dir, name, message, who, files = null) {
     let g = await depot.info(dir);
     const user = await this.account();
     if (!g.remote && !user) throw new Error('Connecte-toi d’abord à GitHub.');
     if (!g.git) { await depot.start(dir); g = await depot.info(dir); }
     if (!g.remote) await depot.ownRepository(dir);
     if (user) await depot.identity(dir, user);
-    const { secrets } = g.total ? await depot.commit(dir, message, who || {}) : { secrets: [] };
+    // Nothing ticked: only the commits already made leave.
+    const nothing = files && !files.length && g.ahead > 0;
+    const { secrets } = g.total && !nothing ? await depot.commit(dir, message, who || {}, files) : { secrets: [] };
     g = await depot.info(dir);
     if (!g.commits) throw new Error('Rien à envoyer : le projet est encore vide.');
     const created = g.remote ? null : await this.create(dir, name);
     await this.push(dir);
     return { secrets, created };
+  }
+
+  async collaboration(dir, action, options = {}) {
+    const { page, branch } = await depot.info(dir);
+    const slug = slugOf(page);
+    if (!slug) throw new Error('Relie ce projet à GitHub.');
+    const repo = 'repos/' + slug;
+    if (action === 'issues') {
+      const items = await this.api(repo + '/issues?state=open&per_page=100');
+      return items.filter((x) => !x.pull_request).map(({ number, title }) => ({ number, title }));
+    }
+    if (action === 'runs') {
+      const data = await this.api(repo + '/actions/runs?per_page=15&branch=' + encodeURIComponent(branch));
+      return data.workflow_runs.map(({ name, status, conclusion, html_url }) => ({ name, status, conclusion, url: html_url }));
+    }
+    if (action !== 'pr') throw new Error('Action GitHub inconnue.');
+    const base = String(options.base || '').trim();
+    const title = String(options.title || '').trim();
+    if (!title || !base || base === branch || options.head !== branch) throw new Error('Vérifie le titre et les deux branches.');
+    const local = (await depot.must(dir, ['rev-parse', 'HEAD'])).trim();
+    const remote = await this.api(repo + '/git/ref/heads/' + encodeURIComponent(branch));
+    if (local !== remote.object.sha) throw new Error('Envoie la branche avant de créer la pull request.');
+    const pr = JSON.parse(await this.call('POST', repo + '/pulls', { head: branch, base, title }));
+    return pr.html_url;
   }
 
   async repos() {

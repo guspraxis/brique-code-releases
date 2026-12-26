@@ -116,6 +116,7 @@ function signInHere() {
 export function gitBox(pid) {
   const box = h('div', { class: 'form-card git-box' }, h('b', {}, 'GitHub'));
   let typed = null; // the message being written, kept when the box is drawn again
+  const choice = new Map(); // file -> ticked or not, kept too
   let drawn = 0;
 
   const act = button(draw);
@@ -181,7 +182,9 @@ export function gitBox(pid) {
     else {
       if (!a.installed) body.push(row(install('gh', 'l’outil de GitHub', 'https://cli.github.com', a.winget), h('span', { class: 'faint' }, 'Le programme officiel : il te connecte et crée le dépôt pour toi.')));
       else if (!a.login) body.push(...signIn(a, act, g.remote ? 'subtle' : 'primary'));
-      if (g.remote ? waiting : a.login) body.push(...sending(g, a));
+      if (!g.git) body.push(row(act('Initialiser Git pour choisir les fichiers', 'plus', () => api.init(pid))));
+      if (g.git && g.commits) body.push(advanced(g, a));
+      if (g.remote ? waiting : a.login || g.total) body.push(...sending(g, a));
       if (!g.remote) body.push(link(a));
       if (g.page) {
         const on = h('input', { type: 'checkbox', class: 'git-lieu', checked: Boolean(state.project?.id === pid && state.project.surGithub) });
@@ -195,14 +198,83 @@ export function gitBox(pid) {
     if (g.remote && a.login) drawOnline({ badge, more });
   }
 
+  function advanced(g, a) {
+    const body = h('div', { class: 'form-card' });
+    const details = h('details', {}, h('summary', {}, 'Branche ' + g.branch + ' · Historique et collaboration'), body);
+    const action = (label, job) => h('button', { class: 'btn small subtle', onclick: async (event) => {
+      const b = event.currentTarget;
+      b.disabled = true;
+      try { await job(b); } catch (err) { toast(err.message, 'error', 9000); }
+      finally { b.disabled = false; }
+    } }, label);
+    details.ontoggle = async () => {
+      if (!details.open) return;
+      body.textContent = 'Lecture du dépôt…';
+      try {
+        const { branches, history } = await api.overview(pid);
+        const select = h('select', { class: 'input', title: 'Branche locale' }, branches.map((b) => h('option', { value: b }, b)));
+        select.value = g.branch;
+        const name = h('input', { class: 'input', placeholder: 'Nouvelle branche' });
+        const change = async (value, create) => { await api.switchBranch(pid, value, create); await draw(); };
+        body.replaceChildren(row(select, action('Changer', () => change(select.value, false))),
+          row(name, action('Créer et ouvrir', () => change(name.value.trim(), true))),
+          h('details', {}, h('summary', {}, 'Derniers commits'), history.map((line) => h('p', {}, line))));
+        if (!g.page || !a.login) return;
+        const base = h('input', { class: 'input', placeholder: 'Branche cible (ex. main)' });
+        const title = h('input', { class: 'input', placeholder: 'Titre de la pull request' });
+        const result = h('div');
+        const showRuns = async () => {
+          const runs = await api.collab(pid, 'runs');
+          result.replaceChildren(...(runs.length ? runs.map((r) => action(r.name + ' · ' + (r.conclusion || r.status), () => open(r.url))) : ['Aucune exécution sur cette branche.']));
+        };
+        const issues = async () => {
+          const items = await api.collab(pid, 'issues');
+          result.replaceChildren(...(items.length ? items.map((x) => row(h('span', {}, '#' + x.number + ' ' + x.title),
+            action('Préparer une tâche', () => {
+              const input = h('textarea', { class: 'input', rows: 4, value: '#' + x.number + ' ' + x.title.replace(/[\r\n]+/g, ' ') });
+              const m = modal({ title: 'Vérifier la demande GitHub', body: [input, h('p', {}, 'Relis le texte avant de l’ajouter. Si Tout lancer est actif, une IA pourra commencer immédiatement.')],
+                footer: action('Ajouter aux tâches', async () => {
+                  await window.brique.taches.add(pid, input.value.replace(/[\r\n]+/g, ' '));
+                  m.close();
+                  toast('Tâche ajoutée au plan.', 'ok');
+                }) });
+            }))) : ['Aucune issue ouverte.']));
+        };
+        body.append(h('details', {}, h('summary', {}, 'Pull request depuis ' + g.branch), base, title,
+          action('Créer la pull request', async () => {
+            const url = await api.collab(pid, 'pr', { title: title.value, base: base.value, head: g.branch });
+            result.replaceChildren(action('Ouvrir la pull request', () => open(url)));
+            toast('Pull request créée.', 'ok');
+          })), row(action('GitHub Actions', showRuns), action('Issues ouvertes', issues)), result);
+      } catch (err) { body.textContent = err.message; }
+    };
+    return details;
+  }
+
   function sending(g, a) {
+    const picks = (g.files || []).map((f) => {
+      const never = Boolean(f.sensitive && f.state === 'nouveau');
+      const check = h('input', { type: 'checkbox', checked: !never && (choice.get(f.file) ?? !f.sensitive), disabled: never, onchange: () => { choice.set(f.file, check.checked); count(); } });
+      return { ...f, never, check };
+    });
+    const all = () => picks.every((f) => f.never || f.check.checked);
+    // null: everything, also what the list does not show.
+    const selected = () => (all() ? null : picks.filter((f) => f.check.checked).map((f) => f.file));
+    const title = h('summary', { class: 'faint' });
+    const hidden = h('p', { class: 'faint' });
+    function count() {
+      const more = g.total - picks.length;
+      title.textContent = `Choisir les fichiers (${picks.filter((f) => f.check.checked).length + (all() ? more : 0)} sur ${g.total})`;
+      hidden.textContent = !more ? '' : all() ? `${more} autre${s(more)} fichier${s(more)}, non affiché${s(more)}, part${more > 1 ? 'ent' : ''} aussi.` : `${more} autre${s(more)} fichier${s(more)}, non affiché${s(more)}, reste${more > 1 ? 'nt' : ''} sur ce PC : coche tout pour les envoyer.`;
+    }
+    count();
     const text = h('input', { class: 'input git-text', placeholder: 'Ce qui a changé, en quelques mots', value: typed ?? '', oninput: () => { typed = text.value; } });
     if (typed === null) api.suggest(pid).then((t) => { if (typed === null) text.value = t; }).catch(() => {});
     const name = h('input', { class: 'input', placeholder: 'Ton nom sur GitHub' });
     const email = h('input', { class: 'input', placeholder: 'Ton adresse (visible dans le dépôt)' });
     const who = !a.login && (!g.name || !g.email);
     const send = async () => {
-      const r = await api.send(pid, text.value, who ? { name: name.value.trim(), email: email.value.trim() } : null);
+      const r = await api.send(pid, text.value, who ? { name: name.value.trim(), email: email.value.trim() } : null, selected());
       typed = null;
       return r;
     };
@@ -210,7 +282,9 @@ export function gitBox(pid) {
     return [
       who && g.total ? row(name, email) : null,
       row(g.total || !g.git ? text : null, act('Envoyer sur GitHub', 'send', send, said, 'primary git-send'), g.remote ? null : h('span', { class: 'faint' }, 'Un dépôt privé est créé tout seul.')),
-      g.total ? h('details', {}, h('summary', { class: 'faint' }, 'Voir les fichiers'), h('div', { class: 'git-files' }, ...g.files.map((f) => h('div', {}, h('span', { class: 'faint' }, f.state), ' ', f.file)))) : null,
+      g.total ? h('details', {}, title,
+        h('div', { class: 'git-files' }, picks.map((f) => h('label', { class: 'row' }, f.check, h('span', { class: 'faint' }, f.never ? 'Exclu · sensible' : f.sensitive ? `${f.state} · sensible` : f.state), f.file))), hidden,
+        act('Commit local', 'check', async () => { const r = await api.commit(pid, text.value, selected(), who ? { name: name.value.trim(), email: email.value.trim() } : null); typed = null; return r; }, (r) => (r.done ? 'Commit créé sur ce PC.' : 'Rien à enregistrer.'))) : null,
     ];
   }
 

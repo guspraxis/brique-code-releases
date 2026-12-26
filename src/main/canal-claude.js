@@ -28,7 +28,13 @@ class CanalClaude extends Canal {
   call(subtype, more = {}) {
     const id = `b${this.next++}`;
     return new Promise((resolve, reject) => {
-      this.calls.set(id, { resolve, reject });
+      const timeout = setTimeout(() => {
+        if (this.calls.delete(id)) reject(new Error('Claude ne répond pas à ' + subtype));
+      }, subtype === 'initialize' ? 30000 : 15000);
+      this.calls.set(id, {
+        resolve(value) { clearTimeout(timeout); resolve(value); },
+        reject(err) { clearTimeout(timeout); reject(err); },
+      });
       this.send({ type: 'control_request', request_id: id, request: { subtype, ...more } });
     });
   }

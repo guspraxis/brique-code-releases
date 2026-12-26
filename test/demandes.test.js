@@ -70,3 +70,32 @@ test('a waiting request can be taken back until it goes, Brique’s notes cannot
   assert.deepStrictEqual(sent, ['note']);
   d.stop();
 });
+
+test('a stale file menu does not insert a file after a cursor move', async (t) => {
+  const { filePicker, bestFiles } = await import('../src/renderer/js/input-help.js');
+  const files = Array.from({ length: 20000 }, (_, i) => 'src/' + i + '.js');
+  assert.deepStrictEqual(bestFiles(files, '19', 3), ['src/19.js', 'src/190.js', 'src/191.js']);
+  class Element {
+    hidden = true;
+    setAttribute() {} append() {} addEventListener() {} replaceChildren() {}
+  }
+  const globals = { Node: Element, document: { createElement: () => new Element(), createTextNode: String },
+    window: { brique: { files: { names: async () => ['test.js'] } } } };
+  for (const [k, value] of Object.entries(globals)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, k);
+    t.after(() => { if (before) Object.defineProperty(globalThis, k, before); else delete globalThis[k]; });
+    globalThis[k] = value;
+  }
+  const input = { value: '@t', selectionStart: 2, addEventListener(k, fn) { this[k] = fn; } };
+  const picker = filePicker(input, 'p');
+  await input.input();
+  assert.strictEqual(picker.el.hidden, false);
+  input.selectionStart = 0;
+  assert.strictEqual(picker.key({ key: 'Enter' }), false);
+  assert.strictEqual(picker.el.hidden, true);
+  input.selectionStart = 2;
+  const pending = input.input();
+  input.blur();
+  await pending;
+  assert.strictEqual(picker.el.hidden, true);
+});

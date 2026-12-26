@@ -1,10 +1,16 @@
 // « Versions du code » in Historique (main: versions.js): every version of the project's files, the published ones
 // numbered, see what one changed, go back to one, and « Corriger la version en ligne ».
 import { h, icon, toast, modal, timeAgo } from './ui.js';
-import { state, onGameLeft } from './store.js';
+import { state, onGameLeft, projectSessions } from './store.js';
 import { diffView } from './diff.js';
 
 const SHOWN = 12;
+
+// The AI in front, else the first one of the project.
+function reader() {
+  const open = projectSessions().filter((s) => s.status !== 'exited');
+  return (open.find((s) => s.id === state.focusedId) || open[0])?.id;
+}
 
 function when(at) {
   const d = new Date(at);
@@ -98,7 +104,7 @@ export function versionsBox() {
       const { patch } = await api.changes(projectId(), v.hash);
       modal({
         title: `Ce que « ${v.message} » a changé`, wide: true,
-        body: h('div', { class: 'version-patch' }, diffView(patch, { to: () => state.focusedId })),
+        body: h('div', { class: 'version-patch' }, diffView(patch, { to: reader })),
       });
     } catch (err) { toast(err.message, 'error'); }
   }

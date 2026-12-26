@@ -8,11 +8,14 @@ const { findOnPath } = require('./paths');
 
 const SECRET = /(^|\/)(\.env(\.(?!example$|sample$|template$)[^/]*)?|(secrets?|credentials)\.json|id_(rsa|ed25519)[^/]*|[^/]*\.(pem|key|p12|pfx))$/i;
 
-function git(dir, args, { timeout = 30000, auth = null } = {}) {
+function git(dir, args, { timeout = 30000, auth = null, input = null } = {}) {
   return new Promise((resolve) => {
-    execFile(findOnPath('git') || 'git', ['-c', 'core.quotepath=off', ...(auth?.args || []), ...args], {
+    const child = execFile(findOnPath('git') || 'git', ['-c', 'core.quotepath=off', ...(auth?.args || []), ...args], {
       cwd: dir, windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024, env: { ...(auth?.env || process.env), GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
     }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || ''), err: String(stderr || err?.message || ''), late: Boolean(err?.killed) }));
+    if (input === null) return;
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input);
   });
 }
 
@@ -44,18 +47,27 @@ function webPage(remote) {
   return m ? `https://${m[1]}/${m[2]}` : null;
 }
 
-async function info(dir) {
-  const inside = await git(dir, ['rev-parse', '--show-toplevel']);
-  if (!inside.ok) return { git: false };
-  const status = (await must(dir, ['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all', '--', '.'])).split('\0');
+// What changed in the project: { head, files }. Their paths start from the top of the repository.
+async function changed(dir) {
+  const status = (await must(dir, ['status', '--porcelain=v1', '--no-renames', '-z', '--branch', '--untracked-files=all', '--', '.'])).split('\0');
   const head = status[0].replace(/^## /, '');
   const files = [];
   for (let i = 1; i < status.length; i += 1) {
     if (!status[i]) continue;
     const code = status[i].slice(0, 2);
-    files.push({ file: status[i].slice(3), state: /[?A]/.test(code) ? 'nouveau' : /D/.test(code) ? 'supprimé' : 'modifié' });
-    if (/[RC]/.test(code)) i += 1; // the old name follows
+    const file = status[i].slice(3);
+    const f = { file, state: /[?A]/.test(code) ? 'nouveau' : /D/.test(code) ? 'supprimé' : 'modifié' };
+    if (SECRET.test(file) && f.state !== 'supprimé') f.sensitive = true;
+    if (code === 'D ') f.gone = true; // already removed from Git's list
+    files.push(f);
   }
+  return { head, files };
+}
+
+async function info(dir) {
+  const inside = await git(dir, ['rev-parse', '--show-toplevel']);
+  if (!inside.ok) return { git: false };
+  const { head, files } = await changed(dir);
   const remote = (await git(dir, ['config', '--get', 'remote.origin.url'])).out.trim();
   const count = (name) => Number(new RegExp(`${name} (\\d+)`).exec(head)?.[1] || 0);
   const commits = Number((await git(dir, ['rev-list', '--count', 'HEAD'])).out.trim() || 0);
@@ -72,7 +84,14 @@ async function start(dir) {
   hideFromGit(dir, HIDDEN);
 }
 
-async function commit(dir, message, { name, email } = {}) {
+function saved(r) {
+  if (r.ok) return;
+  const said = `${r.err}\n${r.out}`.trim().split('\n').filter(Boolean).slice(-6).join('\n').slice(0, 600);
+  throw new Error(r.late || /spawn .*ENOENT/.test(r.err) ? explain(r) : `Git n’a pas voulu enregistrer (souvent une vérification du projet qui échoue) :\n${said}`);
+}
+
+// files: only these ones, null for everything.
+async function commit(dir, message, { name, email } = {}, files = null) {
   if (name && email) {
     if (!/^[^\n<>]{1,100}$/.test(name) || !/^[^\s<>]+@[^\s<>]+$/.test(email)) throw new Error('Nom ou adresse invalide.');
     await must(dir, ['config', 'user.name', name]);
@@ -80,6 +99,24 @@ async function commit(dir, message, { name, email } = {}) {
   }
   const text = String(message || '').trim();
   if (!text) throw new Error('Écris en quelques mots ce qui a changé.');
+  if (files !== null) {
+    if (!Array.isArray(files) || !files.length) throw new Error('Choisis au moins un fichier.');
+    const now = new Map((await changed(dir)).files.map((f) => [f.file, f]));
+    if (files.some((f) => !now.has(f))) throw new Error('Les fichiers ont changé entre-temps : regarde la liste, puis recommence.');
+    if (files.some((f) => now.get(f).sensitive && now.get(f).state === 'nouveau')) throw new Error('Ce fichier ressemble à une clé : Brique ne l’envoie pas.');
+    for (const ref of ['MERGE_HEAD', 'CHERRY_PICK_HEAD']) {
+      if ((await git(dir, ['rev-parse', '-q', '--verify', ref])).ok) throw new Error('Une fusion est en cours : coche tous les fichiers pour la terminer.');
+    }
+    const top = (await must(dir, ['rev-parse', '--show-toplevel'])).trim();
+    // Given on the input: hundreds of names do not fit in a Windows command.
+    const only = (list) => ({ timeout: 180000, input: list.join('\0') });
+    const from = ['--pathspec-from-file=-', '--pathspec-file-nul'];
+    const add = files.filter((f) => !now.get(f).gone);
+    if (add.length) await must(top, ['--literal-pathspecs', 'add', '-A', ...from], only(add));
+    // --only leaves out what was already staged beside them.
+    saved(await git(top, ['--literal-pathspecs', 'commit', '-q', '--only', '-m', text, ...from], only(files)));
+    return { done: true, secrets: [] };
+  }
   await must(dir, ['add', '-A', '--', '.']);
   // A key never leaves by accident: a new file that looks like one stays out.
   const secrets = (await must(dir, ['diff', '--cached', '--name-only', '--diff-filter=ACR', '-z'])).split('\0').filter((f) => SECRET.test(f));
@@ -89,11 +126,7 @@ async function commit(dir, message, { name, email } = {}) {
     await must(top, known ? ['reset', '-q', '--', ...secrets] : ['rm', '-q', '--cached', '--', ...secrets]);
   }
   if ((await git(dir, ['diff', '--cached', '--quiet'])).ok) return { done: false, secrets };
-  const r = await git(dir, ['commit', '-q', '-m', text], { timeout: 180000 });
-  if (!r.ok) {
-    const said = `${r.err}\n${r.out}`.trim().split('\n').filter(Boolean).slice(-6).join('\n').slice(0, 600);
-    throw new Error(r.late || /spawn .*ENOENT/.test(r.err) ? explain(r) : `Git n’a pas voulu enregistrer (souvent une vérification du projet qui échoue) :\n${said}`);
-  }
+  saved(await git(dir, ['commit', '-q', '-m', text], { timeout: 180000 }));
   return { done: true, secrets };
 }
 
@@ -106,7 +139,7 @@ async function push(dir, auth, { noreply = null } = {}) {
     const unsent = Number((await git(dir, ['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])).out.trim());
     if (unsent === 1) {
       await must(dir, ['config', 'user.email', noreply]);
-      await must(dir, ['commit', '-q', '--amend', '--no-edit', '--reset-author', '--no-verify']);
+      await must(dir, ['commit', '-q', '--amend', '--only', '--no-edit', '--reset-author', '--no-verify']);
       r = await sending(dir, auth);
     }
   }
@@ -175,4 +208,20 @@ async function suggest(dir, versions = []) {
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
 
-module.exports = { git, must, info, start, commit, push, clone, pull, connect, identity, ownRepository, keysOnline, suggest, webPage, explain, SECRET };
+async function overview(dir) {
+  const g = await info(dir);
+  const branches = (await must(dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'])).trim().split('\n').filter(Boolean);
+  const history = g.commits ? (await must(dir, ['log', '-25', '--format=%h  %as  %s'])).trim().split('\n') : [];
+  return { branches, history };
+}
+
+async function switchBranch(dir, branch, create) {
+  await ownRepository(dir);
+  if (typeof branch !== 'string' || !branch || branch.startsWith('-') || branch.includes('@{') ||
+      !(await git(dir, ['check-ref-format', 'refs/heads/' + branch])).ok) throw new Error('Nom de branche invalide.');
+  if ((await must(dir, ['status', '--porcelain', '--untracked-files=all'])).trim()) throw new Error('Enregistre tes changements avant de changer de branche.');
+  if (!create && !(await git(dir, ['show-ref', '--verify', '--quiet', 'refs/heads/' + branch])).ok) throw new Error('Branche locale inconnue.');
+  await must(dir, ['switch', '--no-overwrite-ignore', '--no-guess', ...(create ? ['-c'] : []), branch]);
+}
+
+module.exports = { overview, switchBranch, git, must, info, start, commit, push, clone, pull, connect, identity, ownRepository, keysOnline, suggest, webPage, explain, SECRET };

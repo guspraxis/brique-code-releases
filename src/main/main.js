@@ -235,6 +235,7 @@ function tellAgent(projectId, tag, text) {
 }
 
 function notifyDesktop(body, channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send('activity:item', { body, channel, payload, at: Date.now() });
   if (win && !win.isFocused() && Notification.isSupported()) {
     const n = new Notification({ title: 'Brique Code', body });
     // The click opens the thing on the PC only: the tablet stays where the person is on it.
@@ -346,7 +347,7 @@ app.whenReady().then(() => {
   ctx.limites.start();
   ctx.taches = new Taches(ctx);
   ctx.taches.start();
-  ctx.comparer = new Comparer(ctx);
+  ctx.comparer = new Comparer(ctx, { archive: path.join(app.getPath('userData'), 'comparaisons.json') });
   ctx.apercu = new Apercu({
     send, hide: (text) => ctx.cles?.hide(text) ?? text,
     // An AI's copy (« projet/claude-2 ») gets the keys of its project.
@@ -435,6 +436,7 @@ app.whenReady().then(() => {
     // (ipc/terminals.js helperGone; its screen is still readable now).
     const snap = terminals.snapshot(payload.id, { buffer: false });
     if (snap?.meta.kind === 'agent') {
+      if (payload.exitCode) notifyDesktop(snap.meta.name + ' s’est arrêté (code ' + payload.exitCode + ').', 'agent:open', { id: payload.id, projectId: snap.meta.projectId });
       log.warn('agent-arrete', { agent: `${snap.meta.name} #${snap.meta.number}`, jeu: snap.meta.projectId, code: payload.exitCode, ecran: terminals.screen(payload.id).split('\n').filter((l) => l.trim()).slice(-20).join('\n') });
     }
     agentRecords.ended(projects, snap?.meta);

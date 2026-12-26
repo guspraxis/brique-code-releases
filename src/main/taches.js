@@ -52,6 +52,7 @@ class Taches {
       for (const t of list) if (t.state === 'en-cours') Object.assign(t, { state: 'a-faire', term: null, note: 'Interrompue : Brique a été fermé.' });
       for (const t of list) {
         t.term = null;
+        if (t.after !== undefined && !Array.isArray(t.after)) { t.after = []; t.hold = true; t.note = 'Vérifie les prérequis.'; }
         // Boards saved before pending was introduced.
         t.pending ??= Boolean(t.copy && t.state === 'a-relire' && t.note !== REASONS.rien);
       }
@@ -65,7 +66,11 @@ class Taches {
     const board = this.boards.get(projectId);
     const done = board.list.filter((t) => t.state === 'fini');
     const old = new Set(done.slice(0, -MAX_DONE));
-    board.list = board.list.filter((t) => !old.has(t));
+    if (old.size) {
+      const removed = new Set([...old].map((x) => x.id));
+      for (const x of board.list) if (x.after) x.after = x.after.filter((key) => !removed.has(key));
+      board.list = board.list.filter((t) => !old.has(t));
+    }
     try { writeJsonAtomic(path.join(this.project(projectId).dir, '.brique', 'taches.json'), { list: board.list }); } catch (err) { log.warn('taches', { message: err.message }); }
     this.ctx.send('taches:changed', { projectId, ...board });
   }
@@ -89,12 +94,31 @@ class Taches {
     return task;
   }
 
-  change(projectId, id, { text, agentId, state } = {}) {
+  blocked(projectId, task) {
+    return (task.after || []).some((id) => !this.board(projectId).list.some((x) => x.id === id && x.state === 'fini'));
+  }
+
+  change(projectId, id, { text, agentId, state, priority, after } = {}) {
     const task = this.find(projectId, id);
     if (task.state === 'en-cours') throw new Error('Une IA travaille dessus : attends la fin ou arrête-la.');
     if (task.pending) throw new Error('Accepte ou refuse le travail dans Historique › À valider.');
+    if (priority !== undefined && ![0, 1, 2].includes(priority)) throw new Error('Priorité inconnue.');
+    if (after !== undefined) {
+      if (task.state !== 'a-faire' || !Array.isArray(after)) throw new Error('Modifie les dépendances avant le lancement.');
+      const seen = new Set();
+      const visit = (key) => {
+        if (key === id) throw new Error('Dépendance circulaire entre les tâches.');
+        if (seen.has(key)) return;
+        seen.add(key);
+        for (const dep of this.find(projectId, key).after || []) visit(dep);
+      };
+      after.forEach(visit);
+    }
+    if (state === 'fini' && this.blocked(projectId, { after: after ?? task.after })) throw new Error('Termine les prérequis.');
     if (typeof text === 'string' && text.trim().length > 4000) throw new Error('Limite de 4 000 caractères par tâche.');
     if (typeof text === 'string' && text.trim()) task.text = text.trim();
+    if (after !== undefined) task.after = [...new Set(after)];
+    if (priority !== undefined) task.priority = priority;
     if (agentId !== undefined) task.agentId = agentId || null;
     if (state === 'a-faire' || state === 'fini') {
       this.leave(task);
@@ -108,6 +132,7 @@ class Taches {
     if (task.pending) throw new Error('Accepte ou refuse le travail dans Historique › À valider.');
     if (task.state === 'en-cours') throw new Error('Une IA travaille dessus : arrête-la d’abord.');
     const board = this.board(projectId);
+    if (board.list.some((x) => x.after?.includes(id))) throw new Error('Retire d’abord cette dépendance des autres tâches.');
     board.list = board.list.filter((t) => t.id !== id);
     this.save(projectId);
   }
@@ -139,6 +164,8 @@ class Taches {
     if (agentId && !process.env.BRIQUE_FAKE_AGENT && (await loginInfo(agentId)).ok === false) agentId = this.pick(projectId, task);
     // Recheck after login. Reserve the slot synchronously before starting the terminal.
     if (this.find(projectId, id) !== task || task.state !== 'a-faire') return;
+    if (this.blocked(projectId, task)) throw new Error('Termine les prérequis avant de lancer cette tâche.');
+    if (agentId && task.agentId && task.agentId !== agentId) throw new Error('Vérifie l’IA sélectionnée.');
     if (this.running(projectId).length >= MAX_RUNNING) throw new Error('Trois tâches sont déjà en cours. Attends qu’une se termine.');
     if (!agentId) throw new Error(task.agentId ? 'Cette IA n’est pas prête (pas connectée, ou à sa limite).' : 'Aucune IA prête : connecte-en une dans « Connexions », ou attends la fin de sa limite.');
     Object.assign(task, { state: 'en-cours', by: agentId, hold: false, note: null, term: null, copy: null });
@@ -162,7 +189,9 @@ class Taches {
     try {
       for (;;) {
         const board = this.board(projectId);
-        const task = board.auto && this.running(projectId).length < MAX_RUNNING && board.list.find((t) => t.state === 'a-faire' && !t.hold && this.pick(projectId, t));
+        if (!board.auto || this.running(projectId).length >= MAX_RUNNING) break;
+        const task = board.list.filter((t) => t.state === 'a-faire' && !t.hold && !this.blocked(projectId, t))
+          .sort((a, b) => (b.priority ?? 1) - (a.priority ?? 1)).find((t) => this.pick(projectId, t));
         if (!task) break;
         await this.launch(projectId, task.id);
       }

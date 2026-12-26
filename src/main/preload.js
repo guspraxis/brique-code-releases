@@ -129,6 +129,7 @@ contextBridge.exposeInMainWorld('brique', {
     // The AIs of every project. onOpen: a notification was clicked ({ projectId, id }).
     everywhere: () => call('term:partout'),
     onOpen: (fn) => on('agent:open', fn),
+    onActivity: (fn) => on('activity:item', fn),
     // A request that still waits, taken back: its text, or null when it already went.
     takeBack: (id, n) => call('agent:retirer', id, n),
     onData: (fn) => on('term:data', fn),
@@ -257,7 +258,12 @@ contextBridge.exposeInMainWorld('brique', {
     connect: (projectId, url) => call('depot:connect', projectId, url),
     pull: (projectId) => call('depot:pull', projectId),
     suggest: (projectId) => call('depot:suggest', projectId),
-    send: (projectId, message, who) => call('depot:send', projectId, message, who),
+    send: (projectId, message, who, files) => call('depot:send', projectId, message, who, files),
+    init: (id) => call('depot:init', id),
+    overview: (id) => call('depot:overview', id),
+    switchBranch: (id, branch, create) => call('depot:switch', id, branch, create),
+    commit: (id, message, files, who) => call('depot:commit', id, message, files, who),
+    collab: (id, action, options) => call('depot:collab', id, action, options),
     online: (projectId) => call('depot:online', projectId),
     setPublic: (projectId, isPublic) => call('depot:setPublic', projectId, isPublic),
     // The GitHub account (main: github.js).
@@ -337,10 +343,11 @@ contextBridge.exposeInMainWorld('brique', {
   },
   // « Comparer » (ipc/comparer.js).
   comparer: {
+    history: (projectId) => call('comparer:historique', projectId),
     state: (projectId) => call('comparer:etat', projectId),
     ready: (projectId) => call('comparer:pretes', projectId),
     launch: (projectId, text, agentIds) => call('comparer:lancer', projectId, text, agentIds),
-    keep: (projectId, n) => call('comparer:garder', projectId, n),
+    keep: (projectId, n, anyway) => call('comparer:garder', projectId, n, anyway),
     repair: (projectId, n) => call('comparer:reparer', projectId, n),
     drop: (projectId) => call('comparer:laisser', projectId),
     show: (projectId, n) => call('comparer:essayer', projectId, n),

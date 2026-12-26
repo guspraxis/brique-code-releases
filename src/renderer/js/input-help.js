@@ -11,16 +11,29 @@ export function bestFiles(files, typed, max = SHOWN) {
     const name = p.slice(p.lastIndexOf('/') + 1);
     return name.startsWith(wanted) ? 0 : name.includes(wanted) ? 1 : p.includes(wanted) ? 2 : 3;
   };
-  return files.map((f) => [rank(f), f]).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, max).map(([, f]) => f);
+  const best = [];
+  if (max <= 0) return best;
+  for (const file of files) {
+    const score = rank(file);
+    if (score === 3) continue;
+    let at = best.length;
+    while (at && (best[at - 1].score > score ||
+      (best[at - 1].score === score && best[at - 1].file.length > file.length))) at--;
+    if (at >= max) continue;
+    best.splice(at, 0, { score, file });
+    if (best.length > max) best.pop();
+  }
+  return best.map((x) => x.file);
 }
 
-export function filePicker(input, projectId) {
+export function filePicker(input, projectId, attach) {
   const el = h('div', { class: 'file-pick', role: 'listbox', hidden: true });
-  let files = null; // read again each time the list opens
+  let files = null;
+  let revision = 0;
   let found = [];
   let on = 0;
   const typed = () => /(?:^|\s)@([^\s@]*)$/.exec(input.value.slice(0, input.selectionStart))?.[1];
-  const close = () => { el.hidden = true; files = null; };
+  const close = () => { revision++; el.hidden = true; files = null; };
 
   function draw() {
     el.replaceChildren(...found.map((f, i) => {
@@ -32,7 +45,9 @@ export function filePicker(input, projectId) {
   async function look() {
     if (window.brique.web || typed() === undefined) { close(); return; }
     files ||= window.brique.files.names(projectId).catch(() => []);
+    const ticket = ++revision;
     const all = await files;
+    if (ticket !== revision) return;
     const now = typed();
     if (now === undefined) { close(); return; }
     found = bestFiles(all, now);
@@ -41,7 +56,10 @@ export function filePicker(input, projectId) {
   }
   function pick(file) {
     const at = input.selectionStart;
-    const start = at - typed().length - 1;
+    const token = typed();
+    if (token === undefined || !file) { close(); return; }
+    const start = at - token.length - 1;
+    attach?.(file);
     input.setRangeText(`${/\s/.test(file) ? `"${file}"` : file} `, start, at, 'end');
     close();
     input.dispatchEvent(new Event('input'));
@@ -49,6 +67,7 @@ export function filePicker(input, projectId) {
   // True: this key was for the list.
   function key(e) {
     if (el.hidden) return false;
+    if (typed() === undefined) { close(); return false; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { on = (on + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length; draw(); }
     else if (e.key === 'Enter' || e.key === 'Tab') pick(found[on]);
     else if (e.key === 'Escape') close();
@@ -59,6 +78,9 @@ export function filePicker(input, projectId) {
   input.addEventListener('input', look);
   input.addEventListener('click', look);
   input.addEventListener('blur', close);
+  input.addEventListener('keyup', (e) => {
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) look();
+  });
   return { el, key };
 }
 

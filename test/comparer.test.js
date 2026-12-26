@@ -17,7 +17,7 @@ function setup(t, { fails = null, done = async () => ({ state: 'pret', tests: 'o
     conversation: async (id) => ({ items: [{ k: 'texte', text: `réponse de ${id}` }] }),
     assemblage: {
       busy: new Set(), changed() {}, meta: (id) => ({ id, teamName: 'comparaison' }), leave: async () => {},
-      add: async (_p, copy) => { log.added.push(copy); return add(); },
+      add: async (_p, copy, message, opts) => { log.added.push(copy); return add(opts); },
       espaces: {
         finish: async (_p, copy, _n, opts) => { log.finished.push([copy, opts.manual]); return done(copy); },
         changes: async () => ({ files: [{ file: 'a.js', plus: 1, minus: 0 }] }),
@@ -87,4 +87,32 @@ test('what cannot be compared, and what a compared AI may not do', async (t) => 
   assert.ok(!comparer.refuses('t1', 'memoire', { action: 'chercher' }));
   assert.ok(!comparer.refuses('t1', 'apercu', {}));
   assert.ok(!comparer.refuses('autre', 'equipe', {}));
+});
+
+test('a result whose tests fail is kept only once the person has seen it', async (t) => {
+  const forced = [];
+  const { comparer, compare } = setup(t, { add: async (opts) => { forced.push(opts.force); return { state: opts.force ? 'ajoute' : 'tests', output: 'failed' }; } });
+  await compare();
+  await comparer.finish('t1', over);
+  await assert.rejects(comparer.keep('p', 1, true), /tests échouent/);
+  await assert.rejects(comparer.keep('p', 1), /tests échouent/);
+  await comparer.keep('p', 1, true);
+  assert.deepStrictEqual(forced, [false, false, true]);
+  assert.strictEqual(comparer.state('p'), null);
+});
+
+test('failed integration keeps both copies and records the failure across restarts', async (t) => {
+  const { comparer, compare, log } = setup(t, { add: async () => ({ state: 'tests', output: 'failed' }) });
+  const archive = require('path').join(require('./tmp').tmpDir(), 'comparaisons.json');
+  comparer.archive = archive;
+  await compare();
+  await comparer.finish('t1', over);
+  await assert.rejects(comparer.keep('p', 1), /tests échouent/);
+  assert.deepStrictEqual(log.refused, []);
+  assert.strictEqual(comparer.state('p').keeping, false);
+  const reopened = new Comparer({}, { archive });
+  assert.strictEqual(reopened.history.length, 1);
+  assert.strictEqual(reopened.history[0].sides[0].tests, 'non');
+  assert.strictEqual(reopened.history[0].sides[0].answer, 'réponse de t1');
+  assert.strictEqual(reopened.state('p'), null);
 });

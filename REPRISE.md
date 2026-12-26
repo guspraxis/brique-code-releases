@@ -1,4 +1,16 @@
-# Brique Code 0.29.0
+# Brique Code 0.31.0
+
+Le panneau GitHub passe par git-ui.js, ipc/outils.js, depot.js et github.js. Les sélections explicites utilisent git commit --only. Les appels existants des IA sans sélection conservent leur comportement. Le tableau utilise priority (0 à 2) et after (identifiants des prérequis) dans taches.json. Les anciennes tâches ont la priorité normale.
+
+Tests complémentaires à la 0.30.0 : `node --test test/version31.test.js test/taches.test.js`. Les échanges GitHub du test sont simulés. Pour la validation Windows, exécuter npm test, npm run pack et npm run test:packaged. Tester les notifications en arrière-plan et l’ouverture de la conversation au clic.
+
+## 0.30.0
+
+Le suivi part de `src/renderer/js/overview.js`. Les comparaisons sont enregistrées par `src/main/comparer.js`. Le choix d’une solution repasse par les vérifications normales du projet.
+
+Tests ciblés : `node --test test/canal-claude.test.js test/demandes.test.js test/comparer.test.js`. Vérifier également l’interface avec `npm run test:ui -- demandes` et le parcours de publication Windows avant diffusion.
+
+## Mémoire (0.28.0)
 
 La page Mémoire classe les fiches par module, type et étiquette. Elle propose une corbeille, trois profils de rappel et une synthèse de reprise. Les nouvelles versions enregistrent aussi le plan et les fiches. Historique peut restaurer le code, la mémoire ou les deux. Les projets 0.27 restent en Markdown.
 

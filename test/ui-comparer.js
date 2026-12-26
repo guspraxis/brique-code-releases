@@ -52,12 +52,23 @@
   await window.brique.term.send(agents()[0].id, 'FICHIER suite.txt encore');
   check(await until(async () => JSON.stringify(await files()).includes('suite.txt')), 'and goes on with the project');
 
+  // Tests that fail: kept only by a second button.
+  await compare('FICHIER gradlew rien');
+  check(await until(() => states().every((s) => s === 'Fini')), `failing ones done: ${states()}`);
+  const bad = () => columns()[0].querySelector('.badge.bad');
+  if (!bad()) columns()[0].querySelector('.compare-keep').click();
+  check(await until(() => bad() && columns()[0].querySelector('.compare-anyway')), 'said, with the other button');
+  check(!JSON.stringify(await files()).includes('gradlew'), 'not in the project yet');
+  columns()[0].querySelector('.compare-anyway')?.click();
+  check(await until(async () => JSON.stringify(await files()).includes('gradlew')), `kept anyway: ${[...document.querySelectorAll('.toast')].map((x) => x.textContent)}`);
+  check(await until(() => !columns().length), 'over');
+
   await compare('FICHIER non.txt non');
   check(await until(() => states().every((s) => s === 'Fini')), `second one done: ${states()}`);
   [...document.querySelectorAll('.compare-top button')].pop().click();
   document.querySelector('.compare-drop').click();
   check(await until(() => !columns().length), 'given up');
-  check(await until(() => agents().length === 1), 'both AIs gone');
+  check(await until(() => agents().length === 2), 'both AIs gone');
   await wait(1000);
   check(!JSON.stringify(await files()).includes('non.txt'), 'nothing of it in the project');
   check(!(await window.brique.espaces.list(b.state.project.id)).some((c) => c.touched), 'no copy left');

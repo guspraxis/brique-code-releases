@@ -120,3 +120,12 @@ html.grand-ecran .big-exit { display: inline-flex; }
 .home-missing:empty { display: none; }
 .page.drop .composer { border-color: var(--accent); }
 .side-item > .dot { margin-left: auto; }
+
+.side-tools { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 4px 24px; }
+.side-search { width: 100%; min-width: 0; height: 30px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; }
+.side-search::placeholder { color: var(--faint); }
+.side-search:focus { outline: none; border-color: var(--muted); }
+.side-line > .side-act:has(+ .side-act) { right: 32px; }
+.side-line > .side-act:has(+ .side-act):hover { color: var(--text); }
+.side-talks .side-line:focus-within > .side-act { opacity: 1; }
+@media (hover: none) { .side-talks .side-line > .side-act { opacity: 1; } }

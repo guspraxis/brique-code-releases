@@ -1,5 +1,5 @@
 // « Comparer »: the same request to two or three AIs, each alone in its own copy. The person keeps one result, the
-// others go. Kept in memory only: if Brique closes, the works wait in « À valider » like any other.
+// others go. Only the summary is persisted: if Brique closes, the works wait in « À valider » like any other.
 const projects = require('./projects');
 const log = require('./log');
 const { byId, loginInfo } = require('./agents');
@@ -15,8 +15,11 @@ const ALONE = {
 };
 
 class Comparer {
-  constructor(ctx, { start = null, close = null } = {}) {
+  constructor(ctx, { start = null, close = null, archive = null } = {}) {
     this.ctx = ctx;
+    this.archive = archive;
+    const saved = archive && require('./json-file').readJson(archive, []).data;
+    this.history = Array.isArray(saved) ? saved : [];
     this.all = new Map(); // project id -> { text, at, sides }
     this.startAgent = start || (async (opts) => {
       const t = require('./ipc/terminals');
@@ -33,7 +36,19 @@ class Comparer {
   }
 
   state(projectId) { return this.all.get(projectId) || null; }
+  record(projectId, outcome) {
+    const now = this.state(projectId);
+    if (!this.archive || !now) return;
+    const sides = now.sides.map(({ name, tests, state, ms, files, answer }) =>
+      ({ name, tests, state, ms, files: files?.length, answer: answer?.slice(0, 1500) }));
+    const item = { projectId, at: now.at, text: now.text.slice(0, 1000), sides, outcome };
+    this.history = [item, ...this.history.filter((x) => x.projectId !== projectId || x.at !== now.at)].slice(0, 30);
+    try { require('./json-file').writeJsonAtomic(this.archive, this.history); }
+    catch (err) { log.warn('comparer', { message: err.message }); }
+  }
+
   changed(projectId) {
+    this.record(projectId, null);
     this.ctx.send('comparer:changed', { projectId, now: this.state(projectId) });
     this.ctx.assemblage?.changed(projectId);
   }
@@ -139,7 +154,8 @@ class Comparer {
   }
 
   // « Garder »: this work goes into the project, the others go. Its AI goes on like any other.
-  async keep(projectId, n) {
+  // anyway: even if its tests fail, once the person has seen that they do.
+  async keep(projectId, n, anyway = false) {
     const project = this.project(projectId);
     const { now, side } = this.side(projectId, n);
     const { assemblage } = this.ctx;
@@ -150,12 +166,17 @@ class Comparer {
     if (side.term) assemblage.busy.add(side.term);
     try {
       const meta = assemblage.meta(side.term);
-      const done = await assemblage.add(project, side.copy, this.name(projectId, side), { force: true, meta });
+      const done = await assemblage.add(project, side.copy, this.name(projectId, side), { force: anyway && side.tests === 'non', meta });
+      if (done.state === 'tests') {
+        Object.assign(side, { state: 'fini', tests: 'non', output: done.output, why: 'Les tests échouent. Corrige-les, ou garde ce résultat quand même.' });
+        throw new Error(side.why);
+      }
       if (done.state === 'conflit') {
         Object.assign(side, { state: 'conflit', why: null });
         return done;
       }
       if (done.state !== 'ajoute' && done.state !== 'rien') throw new Error(done.why || 'Pas ajouté : réessaie.');
+      this.record(projectId, 'Gardé : ' + side.name);
       this.all.delete(projectId);
       if (meta) {
         delete meta.teamName;
@@ -186,6 +207,7 @@ class Comparer {
     const now = this.state(projectId);
     if (!now) return;
     if (now.keeping) throw new Error('Un résultat est en train d’être ajouté.');
+    this.record(projectId, 'Abandonnée');
     this.all.delete(projectId);
     this.changed(projectId);
     for (const side of now.sides) await this.remove(project, side);
