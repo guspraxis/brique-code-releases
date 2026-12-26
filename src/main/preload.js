@@ -227,6 +227,7 @@ contextBridge.exposeInMainWorld('brique', {
     stop: (projectId) => call('apercu:stop', projectId),
     browser: (projectId) => call('apercu:browser', projectId),
     pick: (projectId) => call('apercu:viser', projectId),
+    studio: (pid, key, values) => call('apercu:studio', pid, key, values),
     stopPick: (projectId) => call('apercu:viserFin', projectId),
     show: (projectId, zone) => call('apercu:montrer', projectId, zone),
     onChanged: (fn) => on('apercu:changed', fn),
@@ -333,6 +334,9 @@ contextBridge.exposeInMainWorld('brique', {
   },
   // « Tâches » (ipc/taches.js).
   taches: {
+    onOpen: (fn) => on('taches:open', fn),
+    mission: (pid, action, options) => call('taches:mission', pid, action, options),
+    propose: (pid, options) => call('taches:propose', pid, options),
     list: (projectId) => call('taches:list', projectId),
     add: (projectId, text, agentId) => call('taches:add', projectId, text, agentId),
     change: (projectId, id, changes) => call('taches:change', projectId, id, changes),
@@ -371,6 +375,7 @@ contextBridge.exposeInMainWorld('brique', {
     // limit: only the newest tasks (the page shows 200 at first).
     list: (projectId, limit) => call('history:list', projectId, limit),
     totals: (projectId) => call('history:totals', projectId),
+    resultats: (projectId) => call('history:resultats', projectId),
     onUpdate: (fn) => on('history:update', fn),
   },
   // « Supprimer ce projet » and « Vider l’historique »: moved to the Windows Recycle Bin, PC only.

@@ -41,12 +41,19 @@
   await wait(600);
   const r = document.querySelector('.preview iframe').getBoundingClientRect();
   check(await until(async () => {
-    if (document.querySelector('.preview-target:not([hidden]) b')?.textContent === 'Titre « Salut »') return true;
+    if (document.querySelector('.preview-target:not([hidden]) b')?.textContent.startsWith('Titre « Salut »')) return true;
     console.log(`brique-clic ${Math.round(r.left + 30)} ${Math.round(r.top + 40)}`);
     await wait(900);
     return false;
   }), `the title: ${document.querySelector('.preview-target')?.textContent}`);
   if (errors.length) return { ok: false, errors };
+  const studioSays = (text) => until(() => document.querySelector('.studio-fields') && document.querySelector('.preview-target').textContent.includes(text));
+  const fontSize = document.querySelector('.studio-fields [aria-label="Taille (px)"]');
+  fontSize.value = '60';
+  fontSize.dispatchEvent(new Event('input'));
+  check(await studioSays('Essai temporaire'), 'tried on the page');
+  [...document.querySelectorAll('.preview-target button')].find((x) => x.textContent === 'Avant').click();
+  check(await studioSays('Version initiale'), 'as it was before');
   document.querySelector('.preview-target input').value = 'plus gros, en bleu';
   document.querySelector('.preview-target .btn').click();
   const agent = () => [...b.state.sessions.values()].find((s) => s.meta.kind === 'agent');
@@ -55,7 +62,7 @@
   pick().click();
   await until(() => pick().textContent.includes('Clique dans la page'));
   pick().click();
-  check(await until(() => pick().textContent === 'Modifier en cliquant'), 'given up');
+  check(await until(() => pick().textContent === 'Studio · Modifier en cliquant'), 'given up');
   // « Montrer »: a circle drawn on a picture of the page.
   document.querySelector('.preview-show').click();
   const canvas = () => document.querySelector('.draw-canvas');

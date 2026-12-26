@@ -4,7 +4,7 @@ const projects = require('../projects');
 const fichiers = require('../fichiers');
 const depot = require('../depot');
 const prereqs = require('../prereqs');
-const { PICK, frameOf } = require('../viser');
+const { PICK, frameOf, studioScript } = require('../viser');
 const { projectsRoot } = require('../paths');
 const { GitHub, Accords, PAGE } = require('../github');
 const { depotDe, surGithub, setAccepted } = require('../lieu');
@@ -49,6 +49,12 @@ function register(ctx) {
     const frame = url && frameOf(ctx.win, url);
     if (!frame) throw new Error('La page n’est pas encore affichée.');
     return frame.executeJavaScript(PICK).catch(() => null);
+  });
+  handle('apercu:studio', async (id, key, values) => {
+    const { url } = ctx.apercu.state(id);
+    const frame = url && frameOf(ctx.win, url);
+    if (!frame) return false;
+    return frame.executeJavaScript(studioScript(key, values)).catch(() => false);
   });
   handle('apercu:viserFin', (id) => {
     const { url } = ctx.apercu.state(id);

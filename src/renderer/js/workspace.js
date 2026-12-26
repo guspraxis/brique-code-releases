@@ -1,3 +1,4 @@
+import { openIntelligence } from './intelligence.js';
 // A project's workspace: its tabs and what is done with it in the top bar, then the open page.
 import { everywhere } from './regard.js';
 import { h, icon, clear, moreMenu } from './ui.js';
@@ -64,6 +65,7 @@ export function renderWorkspace(root, { top, share }) {
   const look = h('button', { class: 'top-btn look-btn', onclick: () => { setVue(vue() === 'terminal' ? 'conversation' : 'terminal'); update({ tab: 'swarm' }); } });
   const pc = !window.brique.web;
   const more = moreMenu([
+    pc && ['Cerveau', 'graph', 'Explorer la mémoire, les demandes et les versions', '', openIntelligence],
     pc && ['Mémoire', 'book', 'Ce que tes IA savent du projet, et tes règles', '', () => update({ tab: 'memory' })],
     pc && ['Carte', 'graph', 'Les fichiers et leurs liens, avec ce que chaque IA touche', '', () => update({ tab: 'graph' })],
     ['Pause', 'pause', 'Garde la conversation de chaque IA et les arrête : « Reprendre » les ramène, même demain', 'pause-item', pauseAgents],

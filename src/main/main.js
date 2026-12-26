@@ -2,7 +2,7 @@
 // The window.brique handlers are in ipc/ (one file per domain); they reach the services through context.js.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, shell, Notification, nativeTheme, safeStorage, session } = require('electron');
+const { app, BrowserWindow, shell, Notification, nativeTheme, safeStorage, session, powerSaveBlocker } = require('electron');
 const projects = require('./projects');
 const { Asks } = require('./asks');
 const agents = require('./agents');
@@ -234,6 +234,13 @@ function tellAgent(projectId, tag, text) {
   if (s) delivery.push(s.id, text, { quiet: true, evenStopped: true });
 }
 
+let blocker = null;
+function awake(on) {
+  if (on === (blocker !== null)) return;
+  if (on) blocker = powerSaveBlocker.start('prevent-app-suspension');
+  else { powerSaveBlocker.stop(blocker); blocker = null; }
+}
+
 function notifyDesktop(body, channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send('activity:item', { body, channel, payload, at: Date.now() });
   if (win && !win.isFocused() && Notification.isSupported()) {
@@ -319,6 +326,8 @@ const ctx = createContext({
   send,
   tellAgent,
   requesterTag,
+  notifyDesktop,
+  awake,
   agentSessions,
   sessionFor,
   watchProject,
@@ -473,6 +482,7 @@ app.whenReady().then(() => {
     ctx.relay(id).catch((err) => { log.warn('relais', { message: err.message }); wait(); });
   }
   taskLog.on('tokens', ({ id, tokens }) => {
+    ctx.taches.tokens(id, tokens);
     const meta = terminals.snapshot(id, { buffer: false })?.meta;
     if (!meta) return;
     meta.tokens = tokens;
@@ -644,7 +654,11 @@ app.whenReady().then(() => {
     terminalOf: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id,
     droits: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.meta.droits,
     confier: (project, tag, args) => ctx.chef.confier(project, tag, args),
-    refuses: (projectId, tag, tool, args) => ctx.comparer.refuses(agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id, tool, args),
+    refuses: (projectId, tag, tool, args) => {
+      const id = agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id;
+      if (ctx.taches.missionFor(id) && ['github', 'equipe'].includes(tool)) return 'Autopilot : garde le travail dans ta copie. La personne décide de la publication.';
+      return ctx.comparer.refuses(id, tool, args);
+    },
     said: (project, tag, text) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); if (s) taskLog.said(s.id, text); },
     onMemory: (project) => boardLater(project.id),
     notifyGithub: (texte) => notifyDesktop(texte),

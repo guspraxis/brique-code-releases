@@ -29,7 +29,7 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // this remote access.
 const PC_ONLY = [
   // The PC's clipboard: never read from a device, nor written over (a device copies on itself, xterms.js copyHere).
-  /^remote:/, /^secrets:/, /^clipboard:/, /^attach:fromClipboard$/, /^app:openExternal$/,
+  /^taches:(mission|propose)$/, /^remote:/, /^secrets:/, /^clipboard:/, /^attach:fromClipboard$/, /^app:openExternal$/,
   /^projects:(reveal|export|exportAll|import|openFolder)$/, /^agents:(locate|canal)$/, /^whisper:install$/,
   // Deleting a game stops its agents and fills the PC's Recycle Bin, clearing its history too: decided in front of the
   // PC (only its Recycle Bin gives them back).

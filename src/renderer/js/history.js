@@ -52,6 +52,31 @@ function renderTotals(box, t) {
       '« Relus du cache » : à chaque réponse, l’IA relit la conversation. Une nouvelle conversation fait baisser ça.')) : '');
 }
 
+// What each AI and model gave: read when opened.
+function resultsBox() {
+  const scope = h('select', { class: 'input', 'aria-label': 'Projets comptés', style: { width: 'auto' }, onchange: () => load() },
+    h('option', { value: '' }, 'Ce projet'), h('option', { value: 'tous' }, 'Tous mes projets'));
+  const box = h('div', {});
+  async function load() {
+    try {
+      const rows = await window.brique.history.resultats(scope.value ? null : state.project.id);
+      const none = (why) => h('span', { class: 'faint', title: why }, '—');
+      box.replaceChildren(rows.length ? h('table', { class: 'totals-table' },
+        h('thead', {}, h('tr', {}, ...['IA', 'Demandes', 'Finies', 'Ajoutées du premier coup', 'Tokens par demande', 'Durée'].map((x) => h('th', {}, x)))),
+        h('tbody', {}, ...rows.map((r) => h('tr', {},
+          h('td', {}, h('b', {}, agentInfo(r.agentId).name), h('span', { class: 'faint' }, ` · ${r.modele || 'modèle non noté'}`)),
+          h('td', {}, String(r.demandes)),
+          h('td', {}, String(r.finies)),
+          h('td', {}, r.essais ? h('b', {}, `${r.reussis} sur ${r.essais}`) : none('Aucun travail fait dans une copie')),
+          h('td', {}, r.tokens == null ? none('Cette IA ne donne pas sa consommation.') : fmt(r.tokens)),
+          h('td', {}, r.secondes == null ? '—' : duration(r.secondes)))))) : h('p', { class: 'faint' }, 'Aucune demande finie.'));
+    } catch (err) { box.replaceChildren(h('span', { class: 'faint' }, `Résultats indisponibles : ${err.message}`)); }
+  }
+  return h('details', { class: 'totals-more results-more', ontoggle: (e) => { if (e.currentTarget.open) load(); } }, h('summary', {}, 'Résultats par IA'),
+    h('div', { style: { margin: '10px 0' } }, scope), box,
+    h('p', { class: 'hint' }, 'Tokens et durée : la demande du milieu, sans les tokens relus du cache. « Du premier coup » : le travail fait dans une copie, entré dans le projet sans correction. Avec peu de demandes, les écarts ne prouvent rien.'));
+}
+
 // The rows drawn at first, then « Voir plus » (a game keeps up to 5000 tasks).
 const PAGE = 200;
 export function renderHistory(root) {
@@ -107,6 +132,7 @@ export function renderHistory(root) {
   clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '1000px' } },
     summary,
     totalsBox,
+    resultsBox(),
     versions,
     copiesBox(),
     h('h3', { style: { margin: '20px 0 10px' } }, 'Tâches faites'),

@@ -6,6 +6,7 @@ const { byId } = require('./agents');
 const { askAgent, dirOf, placeOf } = require('./espaces');
 const relecture = require('./relecture');
 
+const pilot = require('./pilot');
 const MAX_ASKS = 2;
 const AVIS_MS = 150 * 1000; // Claude Code gives a tool 3 minutes
 const AVIS_COUNT = 3; // opinions an AI may ask for in an hour
@@ -91,6 +92,7 @@ class Assemblage {
     if (this.ctx.comparer?.of(id)) return this.ctx.comparer.finish(id, { project, entry });
     if (entry.status !== 'done') {
       this.asks.delete(id);
+      if (this.ctx.taches?.missionFor?.(id)) this.ctx.taches.gone(id);
       this.tell(id, 'Il s’est arrêté : son travail est resté dans sa copie.');
       this.changed(project.id);
       return 'arrete';
@@ -98,15 +100,29 @@ class Assemblage {
     let state = 'attente';
     this.busy.add(id);
     this.ctx.send('espaces:state', { projectId: project.id, id, state: 'assemble' });
-    const before = this.asks.get(id);
+    let before = this.asks.get(id);
     try {
-      const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual(), meta, review: this.reads() && !before?.read && !meta.taille });
+      // A step of Autopilot with a criterion: nothing goes in the project before its AI says that it is met.
+      const step = this.ctx.taches?.missionFor?.(id);
+      const met = !step?.task.critere || meta.droits === 'plan' || before?.met || await this.ctx.taches.confirmed(id);
+      const unmet = !met;
+      if (step?.task.critere) before = { count: 0, message: label(entry, meta), ...before, met: !unmet };
+      if (met === false && !before.reminded && this.ctx.taches.check(project.id) && this.ctx.delivery.push(id, pilot.remind(step.task), { quiet: true }) !== false) {
+        this.asks.set(id, { ...before, reminded: true });
+        state = 'encore';
+        return state;
+      }
+      const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual() || meta.droits === 'plan' || unmet, meta, review: meta.droits !== 'plan' && this.reads() && !before?.read && !meta.taille });
       state = done.state;
+      this.ctx.taskLog?.bilan?.(project.id, entry, done.state, { suite: Boolean(before?.count), copie: meta.espace });
       if (done.state === 'ajoute') this.ctx.taskLog?.files?.(project.id, entry.id, done.files);
       const ask = askAgent(done);
       const count = (before?.count || 0) + 1;
-      if (ask && count <= MAX_ASKS && this.ctx.delivery.push(id, ask, { quiet: true }) !== false) { this.asks.set(id, { count, message: done.message, read: before?.read || done.state === 'relecture' }); state = 'encore'; }
-      else { this.asks.delete(id); this.tell(id, outcome(done)); this.ctx.taches?.done(id, done, project.id, meta.espace); }
+      const mission = this.ctx.taches?.missionFor?.(id);
+      const retries = meta.droits === 'plan' ? 0 : mission ? (this.ctx.taches.check(project.id) ? mission.m.retries : 0) : MAX_ASKS;
+      if (mission) mission.task.repairs = Math.min(before?.count || 0, mission.m.retries);
+      if (ask && count <= retries && this.ctx.delivery.push(id, ask, { quiet: true }) !== false) { this.asks.set(id, { ...before, count, message: done.message, read: before?.read || done.state === 'relecture' }); state = 'encore'; }
+      else { this.asks.delete(id); this.tell(id, outcome(done)); this.ctx.taches?.done(id, { ...done, unmet }, project.id, meta.espace); }
     } catch (err) {
       this.asks.delete(id);
       log.warn('espaces', { jeu: project.id, message: err.message });

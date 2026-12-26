@@ -83,6 +83,11 @@ export async function openTalk(projectId, id) {
   if (state.project?.id === projectId) update({ view: 'workspace', tab: 'swarm', nouvelle: false, maximizedId: null, ...(state.sessions.has(id) ? { focusedId: id } : {}) });
 }
 
+async function openMission(projectId) {
+  await openTalk(projectId, null);
+  if (state.project?.id === projectId) update({ tab: 'tasks' });
+}
+
 // « Partager »: shows what goes in the .zip before making it.
 const megas = (n) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',')} Mo`;
 async function shareGame() {
@@ -151,6 +156,7 @@ function wireEvents() {
     const session = state.sessions.get(id);
     if (session) { session.status = 'exited'; update({ sessions: state.sessions }); }
   });
+  api.taches.onOpen?.(({ projectId }) => openMission(projectId));
   api.term.onOpen(({ projectId, id }) => openTalk(projectId, id));
   api.term.onFinished((meta) => {
     if (meta.projectId === state.project?.id) toast(`${meta.name} #${meta.number} a terminé.`, 'ok');
@@ -161,7 +167,7 @@ function wireEvents() {
 
 async function init() {
   wireEvents();
-  initSidebar(document.getElementById('sidebar'), { openProject, openTalk });
+  initSidebar(document.getElementById('sidebar'), { openProject, openTalk, openMission });
   initHud(document.getElementById('hud'));
   initUpdates();
   initAsks();

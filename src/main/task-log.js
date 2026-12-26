@@ -136,6 +136,7 @@ async function claudeUsage(dir, from, to, { home = os.homedir(), marks = new Map
   if (!files) return null;
   const seen = new Set();
   const total = { input: 0, output: 0, cached: 0, cost: 0 };
+  const wrote = {}; // model -> tokens written
   let found = false;
   for (const file of files) {
     let st;
@@ -159,8 +160,11 @@ async function claudeUsage(dir, from, to, { home = os.homedir(), marks = new Map
       total.cached += usage.cache_read_input_tokens || 0;
       total.output += usage.output_tokens || 0;
       total.cost += usageCost(j.message.model, usage);
+      if (j.message.model) wrote[j.message.model] = (wrote[j.message.model] || 0) + (usage.output_tokens || 0);
     }).catch(() => {});
   }
+  const [modele] = Object.keys(wrote).sort((a, b) => wrote[b] - wrote[a]);
+  if (modele) total.modele = modele;
   return found ? total : null;
 }
 
@@ -210,6 +214,10 @@ async function codexUsage(dir, from, to, { home = os.homedir(), marks = new Map(
     await readLines(file, start, (line) => {
       if (line.includes('"last_agent_message"')) {
         try { const end = JSON.parse(line); if (inWindow(end.timestamp, from, to) && end.payload?.last_agent_message) total.fait = short(end.payload.last_agent_message); } catch { /* cut line */ }
+        return;
+      }
+      if (line.includes('"turn_context"')) {
+        try { const turn = JSON.parse(line); if (inWindow(turn.timestamp, from, to) && turn.payload?.model) total.modele = turn.payload.model; } catch { /* cut line */ }
         return;
       }
       if (!line.includes('"token_count"')) return;
@@ -348,6 +356,8 @@ class TaskLog extends EventEmitter {
         request: this.pending.get(id) || 'Demande tapée dans le terminal',
         status: 'running',
       };
+      const modele = meta.modeleNom || meta.reglage?.modele;
+      if (modele) entry.modele = String(modele);
       if (task?.snapshot) entry.snapshot = task.snapshot;
       this.pending.delete(id);
       this.prepared.delete(id);
@@ -391,6 +401,7 @@ class TaskLog extends EventEmitter {
           ? await claudeUsage(placeOf(project, { espace }), entry.at, entry.end, { ...opts, note: sessionNote(project.dir, id) })
           : await codexUsage(placeOf(project, { espace }), entry.at, entry.end, opts);
         if (entry.usage?.fait) { if (!entry.fait) entry.fait = entry.usage.fait; delete entry.usage.fait; }
+        if (entry.usage?.modele) { entry.modele = entry.usage.modele; delete entry.usage.modele; }
         if (!entry.usage) return;
         this.trySave(projectId, entry);
         this.count(id, slot, entry.usage);
@@ -423,6 +434,18 @@ class TaskLog extends EventEmitter {
   files(projectId, id, fichiers) {
     const entry = fichiers.length && this.list(projectId).find((e) => e.id === id);
     if (entry) this.trySave(projectId, { ...entry, fichiers: fichiers.slice(0, 12) });
+  }
+
+  // What became of its work in a copy (espaces.js finish). suite: it corrected an earlier try.
+  bilan(projectId, entry, state, { suite = false, copie } = {}) {
+    Object.assign(entry, { bilan: state, copie, ...(suite ? { suite: true } : {}) });
+    this.trySave(projectId, entry);
+  }
+
+  // The person accepted or refused the work of a copy.
+  decide(projectId, copie, state) {
+    const entry = this.list(projectId).find((e) => e.copie === copie && e.bilan);
+    if (entry?.bilan === 'a-valider') this.bilan(projectId, entry, state, entry);
   }
 
   // What an AI says it finished, in its own words (equipe « finir »).

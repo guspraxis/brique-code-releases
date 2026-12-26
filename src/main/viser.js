@@ -2,6 +2,7 @@
 // element clicked: where it is, its text, the beginning of its code. The page itself never gets the click.
 function pick() {
   window.__briqueViser?.();
+  window.__briqueStudio?.(null, null);
   return new Promise((resolve) => {
     const doc = document;
     const box = doc.createElement('div');
@@ -26,10 +27,35 @@ function pick() {
       stop(e);
       const el = at(e);
       if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const key = crypto.randomUUID();
+      let layer = null;
+      // A paused animation overlays the page without replacing its own inline styles.
+      window.__briqueStudio = (id, values) => {
+        if (id !== null && id !== key) return false;
+        layer?.cancel();
+        layer = null;
+        if (values === null || !el.isConnected) {
+          delete window.__briqueStudio;
+          return values === null;
+        }
+        if (Object.keys(values).length) {
+          layer = el.animate([values, values], { duration: 1000, fill: 'both' });
+          layer.pause();
+        }
+        return true;
+      };
+      const styles = {};
+      for (const prop of ['color', 'backgroundColor', 'fontSize', 'borderTopLeftRadius', 'paddingTop', 'paddingLeft']) styles[prop] = style[prop];
+      const privateField = el.closest('input,textarea,select,[contenteditable]');
+      const sample = el.cloneNode(false);
+      for (const attr of Array.from(sample.attributes)) if (!['id', 'class', 'role'].includes(attr.name)) sample.removeAttribute(attr.name);
       end({
+        key, styles, width: Math.round(rect.width), height: Math.round(rect.height), viewport: innerWidth,
         page: location.pathname, tag: el.tagName.toLowerCase(), where: where(el),
-        text: (el.innerText || el.getAttribute('alt') || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 120),
-        html: el.outerHTML.slice(0, 500),
+        text: privateField ? '' : (el.innerText || el.getAttribute('alt') || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        html: sample.outerHTML.slice(0, 500),
       });
     };
     const key = (e) => { if (e.key === 'Escape') { stop(e); end(null); } };
@@ -52,4 +78,18 @@ function frameOf(win, url) {
   return win?.webContents.mainFrame.framesInSubtree.find((f) => f !== win.webContents.mainFrame && from(f.url) === origin) || null;
 }
 
-module.exports = { PICK: `(${pick})()`, frameOf };
+// Build an invocation from a fixed set of CSS values. No page text or selector is executed.
+function studioScript(key, values) {
+  if (typeof key !== 'string' || !/^[0-9a-f-]{36}$/i.test(key)) throw new Error('Sélection invalide.');
+  if (values !== null) {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Style invalide.');
+    for (const [name, value] of Object.entries(values)) {
+      const color = ['color', 'backgroundColor'].includes(name);
+      const size = ['fontSize', 'borderRadius', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].includes(name);
+      if (typeof value !== 'string' || !(color && /^#[0-9a-f]{6}$/i.test(value) || size && /^\d{1,3}px$/.test(value) && parseInt(value, 10) <= 256)) throw new Error('Style invalide.');
+    }
+  }
+  return 'window.__briqueStudio?.(' + JSON.stringify(key) + ',' + JSON.stringify(values) + ') === true';
+}
+
+module.exports = { studioScript, PICK: `(${pick})()`, frameOf };

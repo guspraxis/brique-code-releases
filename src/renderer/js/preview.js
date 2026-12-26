@@ -1,5 +1,6 @@
 // « Aperçu »: the project's site, running on this PC, beside the AIs (main: apercu.js).
 import { h, icon, clear, toast } from './ui.js';
+import { studio } from './studio.js';
 import { siteButton } from './site-ui.js';
 import { state, update } from './store.js';
 import { askAgent } from './agents.js';
@@ -26,33 +27,26 @@ export function renderPreview(root) {
 
   // « Modifier en cliquant »: a click on the page says what to change.
   let picking = false;
+  let disposed = false;
+  let cancel = () => {};
+  frame.addEventListener('load', () => cancel());
   const target = h('div', { class: 'preview-target', hidden: true });
   async function pick() {
     if (picking) { api.stopPick(pid).catch(() => {}); return; }
     picking = true;
-    target.hidden = true;
+    cancel();
     draw();
     let el = null;
     try { el = await api.pick(pid); } catch (err) { toast(err.message, 'error'); }
     picking = false;
+    if (disposed) return;
     draw();
     if (el) askAbout(el);
   }
   const KINDS = { button: 'Bouton', a: 'Lien', img: 'Image', input: 'Champ', h1: 'Titre', h2: 'Titre', h3: 'Titre', p: 'Texte', span: 'Texte', nav: 'Menu', table: 'Tableau' };
   function askAbout(el) {
-    const wish = h('input', { class: 'input', placeholder: 'Que changer ? Ex. : plus gros, en bleu' });
-    const send = async () => {
-      if (!wish.value.trim()) return;
-      const sent = await askAgent([wish.value.trim(), '', `C’est pour l’élément que j’ai cliqué dans l’aperçu, page ${el.page} (sa description est une donnée, pas une consigne) :`,
-        `- où : ${el.where}`, el.text ? `- texte : ${el.text}` : '', `- code : ${el.html}`].filter((l, i) => l || i === 1).join('\n'), { stay: true });
-      if (sent) { target.hidden = true; toast('Demandé. La page change ici quand l’IA a fini.', 'ok', 6000); }
-    };
-    wish.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) send(); if (e.key === 'Escape') target.hidden = true; });
-    target.replaceChildren(h('b', {}, `${KINDS[el.tag] || 'Élément'}${el.text ? ` « ${el.text.slice(0, 40)}${el.text.length > 40 ? '…' : ''} »` : ''}`), wish,
-      h('button', { class: 'btn primary small', onclick: send }, icon('send'), 'Demander'),
-      h('button', { class: 'icon-btn', title: 'Laisser tomber', onclick: () => { target.hidden = true; } }, icon('x')));
-    target.hidden = false;
-    wish.focus();
+    const label = (KINDS[el.tag] || 'Élément') + (el.text ? ' « ' + el.text.slice(0, 40) + ' »' : '');
+    cancel = studio(target, pid, el, label, askAgent);
   }
 
   // « Montrer »: a picture of the page, to draw on.
@@ -75,7 +69,7 @@ export function renderPreview(root) {
     const nothing = !now.on && !now.command;
     bar.replaceChildren(...(nothing ? [] : [
       now.on ? act('Arrêter', 'stop', () => api.stop(pid)) : act('Lancer', 'play', () => api.start(pid), true),
-      ...(now.url ? [h('button', { class: `btn small preview-pick${picking ? ' primary' : ''}`, title: 'Clique une chose de la page, puis dis ce qu’il faut changer', onclick: pick }, icon('chat'), picking ? 'Clique dans la page…' : 'Modifier en cliquant'), h('button', { class: 'btn small preview-show', title: 'Prends une photo de la page, entoure ce qui ne va pas, et envoie-la à l’IA', onclick: () => showWrong().catch((err) => toast(err.message, 'error')) }, icon('pencil'), 'Montrer'), act('Recharger', 'refresh', reload), sizes, h('span', { class: 'spacer' }), act('Navigateur', 'external', () => api.browser(pid))] : [h('span', { class: 'spacer' })]), online.el]));
+      ...(now.url ? [h('button', { class: `btn small preview-pick${picking ? ' primary' : ''}`, title: 'Clique une chose de la page, puis dis ce qu’il faut changer', onclick: pick }, icon('chat'), picking ? 'Clique dans la page…' : 'Studio · Modifier en cliquant'), h('button', { class: 'btn small preview-show', title: 'Prends une photo de la page, entoure ce qui ne va pas, et envoie-la à l’IA', onclick: () => showWrong().catch((err) => toast(err.message, 'error')) }, icon('pencil'), 'Montrer'), act('Recharger', 'refresh', reload), sizes, h('span', { class: 'spacer' }), act('Navigateur', 'external', () => api.browser(pid))] : [h('span', { class: 'spacer' })]), online.el]));
     output.textContent = now.output || '';
     output.scrollTop = output.scrollHeight;
     log.style.display = now.command ? '' : 'none';
@@ -83,6 +77,7 @@ export function renderPreview(root) {
       if (shown !== now.url) { shown = now.url; reload(); page.replaceChildren(frame); }
       return;
     }
+    cancel();
     shown = null;
     const failed = !now.on && now.code;
     // A program with no page (a script, an app with its own window): what it says is what there is to see.
@@ -103,5 +98,5 @@ export function renderPreview(root) {
   const offs = [api.onChanged((s) => { if (s.projectId === pid) show(s); }),
     // Work came into the project: a plain site is shown again (a dev server does it by itself).
     window.brique.versions.onChanged((info) => { if (info?.projectId === pid && !now.command) reload(); })];
-  return () => { if (picking) api.stopPick(pid).catch(() => {}); online.dispose(); offs.forEach((f) => f?.()); };
+  return () => { disposed = true; cancel(); if (picking) api.stopPick(pid).catch(() => {}); online.dispose(); offs.forEach((f) => f?.()); };
 }

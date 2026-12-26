@@ -12,6 +12,7 @@ import { paneMenu, showTokens } from './pane-menu.js';
 import { chatView, readable, requestsOf } from './chat.js';
 import { filePicker, recall } from './input-help.js';
 import { regardView } from './regard.js';
+import { editor, planConversation } from './pilot.js';
 import { askCompare, compareLine } from './compare.js';
 import { savedRequests } from './saved-requests.js';
 import { lieuIcon, lieuText } from './lieu-ui.js';
@@ -88,7 +89,9 @@ export function renderSwarm(root) {
     if (attached.length < 10 && !attached.some((f) => f.file === file)) add([{ kind: 'reference', name: file, file }]);
   });
   const before = recall(input, () => requestsOf(state.nouvelle ? null : state.focusedId), () => { autosize(); saveDraft(); });
-  const sendBar = h('div', { class: 'send-bar' }, files.el, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
+  const mode = h('select', { title: 'Mode de travail', 'aria-label': 'Mode de travail', style: { maxWidth: '130px' } },
+    ...[['dev', 'Développement'], ['chat', 'Discussion'], ['plan', 'Plan'], ['pilot', 'Autopilot']].map(([value, name]) => h('option', { value }, name)));
+  const sendBar = h('div', { class: 'send-bar' }, files.el, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, window.brique.web ? null : mode, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
     onPlan: async () => { const s = state.sessions.get(droitsOf); if (!s) return; await setDroits(s.id, 'auto'); await askAgent('Fais ce plan.', { sessionId: s.id }); },
     onTerminal: () => setVue('terminal'),
@@ -184,7 +187,13 @@ export function renderSwarm(root) {
       sent = attached;
       if (!text && !attached.length) return;
       const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
-      ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle, copie: copyBox.checked });
+      if (mode.value !== 'dev' && !window.brique.web) {
+        const agent = state.sessions.get(target.value)?.meta.agentId || state.catalog.find((a) => a.id === target.value)?.id || null;
+        try {
+          ok = mode.value === 'pilot' ? await editor(projectId, request, agent) : await planConversation(projectId, request, agent, mode.value === 'chat');
+          if (ok) mode.value = 'dev';
+        } catch (err) { toast(err.message, 'error'); }
+      } else ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle, copie: copyBox.checked });
     } finally {
       sending = false;
       sendBtn.disabled = false;

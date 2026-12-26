@@ -34,20 +34,28 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   montre le fichier. Dessous, les **tâches en parallèle** : une par ligne, « Tout lancer » les donne aux IA, 3 en
   même temps, chacune dans sa copie. Brique prend l'IA à qui il reste le plus d'abonnement, ou celle que tu choisis. À la
   fin, la tâche passe dans Fini, ou dans À relire si c'est à toi de décider.
+- **Autopilot** (sur le PC, dans Plan ou à côté de la demande) : tu donnes un objectif et des étapes, ou une IA propose le
+  plan. Tu valides, puis les étapes s'enchaînent, chaque IA dans sa copie, avec une limite de temps. « T'attend » : la
+  mission a besoin de toi, et son temps s'arrête. « fini quand : … » après une étape : le travail n'entre dans le projet que
+  si l'IA confirme ce critère. Après un arrêt, « Reprendre » continue l'étape là où elle en était.
+  Brique prévient quand la mission t'attend ou se termine, et garde le PC éveillé pendant qu'une IA y travaille.
+- **Cerveau** (sur le PC, menu du projet) : la carte des fichiers, des fiches de mémoire et des demandes, avec leurs liens.
 - **Fichiers** : lire, chercher et modifier (Ctrl+S enregistre). « Demander à une IA » envoie ta question avec les lignes
   choisies.
 - **IA prête d'avance** : quand tu ouvres un projet, ta dernière IA (Claude ou Codex) démarre toute seule. Ton premier
   message part tout de suite. Si tu ne lui dis rien, elle s'arrête quand tu changes de projet. Ça n'use pas l'abonnement.
   À éteindre dans « Réglages ».
-- **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. « Modifier en
-  cliquant » : clique une chose de la page, écris « plus gros, en bleu », et l'IA sait de laquelle tu parles.
+- **Aperçu** : lance ton site ou ton app et le montre, en taille ordinateur, tablette ou téléphone. « Studio ·
+  Modifier en cliquant » : clique une chose de la page, essaie une couleur ou une taille, ou écris « plus gros, en bleu »,
+  et l'IA sait de laquelle tu parles.
   « Montrer » : une photo de la page, tu entoures ce qui ne va pas, tu écris un mot, et l'IA reçoit la photo. Le crayon d'une
   image jointe à ta demande fait pareil. Si le site plante, un bouton donne l'erreur à une IA.
   Les IA s'en servent aussi : elles ouvrent ton site, cliquent, écrivent, changent la taille et lisent les erreurs, dans une
   fenêtre cachée à elles. Une app Electron se teste pareil. Un autre programme : elles voient sa fenêtre (sous Windows) et ce
   qu'il dit, sans cliquer.
 - **Historique** : trois pages. Le nombre sur l'onglet, c'est le travail qui attend ton avis.
-  - **Versions et tâches** : les versions du code, les tâches faites, les tokens et les copies du jour.
+  - **Versions et tâches** : les versions du code, les tâches faites, les tokens et les copies du jour. « Résultats par
+    IA » compare tes IA et leurs modèles.
   - **À valider** : ce que chaque IA a fait dans sa copie, à voir, ajouter ou refuser, et le bouton des tests.
   - **GitHub** : mettre ton projet en ligne.
 - **« … » à droite des onglets** : la mémoire, la carte, la pause, les équipes, « La main partout », le partage.

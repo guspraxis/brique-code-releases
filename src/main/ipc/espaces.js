@@ -36,13 +36,14 @@ function register(ctx) {
     const { espaces } = ctx.assemblage;
     const { message } = await espaces.pending(project, number);
     const done = await ctx.assemblage.add(project, number, espaces.state(project, number)?.message || message || 'Travail d’une IA', { force: true, meta: s?.meta });
-    if (done.state === 'ajoute') ctx.taches.decided(project.id, number, done);
+    if (done.state === 'ajoute') { ctx.taches.decided(project.id, number, done); ctx.taskLog?.decide(project.id, number, 'ajoute'); }
     return done;
   }));
   handle('espaces:refuse', (projectId, n) => decide(projectId, n, async (project, number) => {
     const done = await ctx.assemblage.espaces.refuse(project, number);
     ctx.assemblage.told(project, number, null, 'refuse');
     ctx.taches.decided(project.id, number, done);
+    ctx.taskLog?.decide(project.id, number, 'refuse');
     return done;
   }));
   // The agent (or a new one, when it is gone) goes on with the work of that copy.

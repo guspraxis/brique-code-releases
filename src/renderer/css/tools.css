@@ -274,3 +274,13 @@
 .memory-library .memory-item[draggable=true] { cursor: grab; }
 .memory-library .card-favorite { font-size: 16px; }
 .library-resume { width: 100%; line-height: 1.5; resize: vertical; }
+
+/* Studio */
+.preview-target[hidden] { display: none; }
+.preview-target { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 44%; overflow: auto; }
+.preview-target .row { flex-wrap: wrap; }
+.studio-head .input { min-width: 150px; }
+.studio-fields { display: flex; gap: 8px 18px; flex-wrap: wrap; }
+.studio-fields label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.studio-fields input { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); width: 62px; padding: 4px; height: 30px; }
+.studio-fields input[type=color] { width: 38px; padding: 2px; cursor: pointer; }

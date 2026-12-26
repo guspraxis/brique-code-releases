@@ -271,6 +271,7 @@ const tests = [
   { name: 'orchestre', script: 'ui-orchestre.js' },
   { name: 'undo', script: 'ui-annuler.js' },
   { name: 'tasks', script: 'ui-taches.js' },
+  { name: 'autopilot', script: 'ui-autopilot.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'compare', script: 'ui-comparer.js' },
   { name: 'services', script: 'ui-services.js', envFor: serviceFake, after: serviceUsed, data: { SERVICE: `http://127.0.0.1:${SERVICE_PORT}/mcp` } },
   { name: 'graph', script: 'ui-graphe.js' },

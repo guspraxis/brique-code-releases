@@ -313,3 +313,22 @@ test('an install in a copy never touches the node_modules of the project', async
   assert.strictEqual((await espaces.finish(project, 2, 'Neuf')).state, 'ajoute');
   assert.deepStrictEqual(links(other), [false, false]);
 });
+
+test('Autopilot respects the correction cap and stops retries while paused', async () => {
+  const w = world({ 'test.js': TEST, 'package.json': JSON.stringify({ scripts: { test: 'node test.js' } }) });
+  const dir = await w.espaces.open(w.project, 1);
+  w.put(dir, 'a.txt', 'bien\n');
+  await w.end('Bien');
+  w.put(dir, 'a.txt', 'casse\n');
+  const found = { m: { retries: 1 }, task: {} };
+  const results = [];
+  w.ctx.taches = { missionFor: () => found, check: () => true, done: (_, x) => results.push(x.state) };
+  await w.end('Casse');
+  await w.end('Casse');
+  assert.equal(found.task.repairs, 1);
+  assert.deepEqual(results, ['tests']);
+  w.ctx.taches.check = () => false;
+  await w.end('Casse');
+  assert.equal(w.typed.length, 1);
+  assert.deepEqual(results, ['tests', 'tests']);
+});

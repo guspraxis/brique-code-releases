@@ -1,4 +1,38 @@
-# Brique Code 0.31.0
+# Brique Code 0.36.0
+
+Critères d’Autopilot : `critere` dans taches.json, lu par pilot.prepare. Assemblage.finish le contrôle avant d’ajouter le travail (Taches.confirmed), avec un seul rappel. Une étape interrompue porte `cut` et reprend dans sa copie, avec son `slot` si la conversation existe encore.
+
+L’historique note `modele`, `bilan` (ce qu’est devenu le travail d’une copie) et `suite` (une correction). src/main/resultats.js en fait les résultats par IA.
+
+Tests : `node --test test/taches.test.js test/resultats.test.js`, puis `npm run test:ui -- autopilot`.
+
+## Brique Code 0.35.0
+
+Le cerveau s’ouvre par src/renderer/js/intelligence.js. brain-data.js calcule les groupes et les liens, brain.js les pages, cortex.js le dessin. Détails dans docs/0.35.md.
+
+Autopilot démarre ses IA en mode Auto. pilot.clock (src/main/pilot.js) arrête le temps quand la mission attend la personne et donne la raison dans mission.waiting. Une étape sans modification est finie seulement si la réponse de l’IA se termine par « ÉTAPE VALIDÉE » (Taches.verify).
+
+Tests : `node --test test/taches.test.js test/brain.test.js test/studio.test.js`, puis `npm run test:ui -- autopilot`, `tools` et `tasks`.
+
+## Brique Code 0.33.0
+
+Studio réutilise la sélection de viser.js. Les ajustements temporaires passent par apercu:studio, limité aux propriétés prises en charge. La page conserve la référence de l’élément et annule l’effet à la fermeture du panneau. Le contexte envoyé à l’agent est construit dans src/renderer/js/studio.js.
+
+Régression ciblée avec `node --test test/studio.test.js`. Vérifier aussi la sélection dans un aperçu local, le retour au style initial, la suppression d’une cible et le rechargement de la page.
+
+## Brique Code 0.32.0
+
+Le plan passe par src/renderer/js/pilot.js, ipc/taches.js et src/main/pilot.js. Taches conserve une mission par projet et réserve les places avant de démarrer les terminaux. Assemblage applique les limites de correction. Les notifications de tokens arrivent parfois après la fin des demandes.
+
+Vérification locale sans GitHub Actions, avec Node 24, Git et les dépendances installées :
+
+```sh
+node --test --test-concurrency=2 test/espaces.test.js test/limites.test.js test/remote.test.js test/delivery.test.js test/canal-claude.test.js test/demandes.test.js test/comparer.test.js test/taches.test.js test/version31.test.js
+```
+
+Les tests isolent les services externes. Le parcours de publication et le contrôle de l’application Windows restent séparés de cette commande.
+
+## Brique Code 0.31.0
 
 Le panneau GitHub passe par git-ui.js, ipc/outils.js, depot.js et github.js. Les sélections explicites utilisent git commit --only. Les appels existants des IA sans sélection conservent leur comportement. Le tableau utilise priority (0 à 2) et after (identifiants des prérequis) dans taches.json. Les anciennes tâches ont la priorité normale.
 

@@ -10,6 +10,44 @@ Tu écris ta demande, tu vois ce que l'IA fait, sa réponse et les fichiers chan
 Pour Windows : prends le fichier `.exe` de la [dernière version](https://github.com/guspraxis/brique-code-releases/releases/latest).
 Ensuite, l'appli se met à jour toute seule.
 
+## Cerveau · 0.35.0
+
+Sur le PC, ouvre **Cerveau** dans le menu du projet : la carte des fichiers, des fiches de mémoire et des demandes, avec leurs liens. **Comprendre le projet** liste les parties du projet et les fichiers les plus reliés. **Contexte**, **Diagnostic** et **Historique** montrent ce que les IA reçoivent, les fiches à relire et les versions. Le dessin du cerveau est un décor : seuls les points sélectionnables viennent de ton projet. [Détails](docs/0.35.md)
+
+## Studio · 0.33.0
+
+Sur le PC, dans **Aperçu**, lance ton site puis choisis **Studio · Modifier en cliquant**. Clique sur un élément de la page pour voir ses dimensions. Essaie une couleur de texte ou de fond, une taille de police, un arrondi et des marges internes horizontales ou verticales. Les réglages s’affichent temporairement sur la page, sans écrire dans tes fichiers.
+
+**Avant** et **Après** permettent de comparer le rendu. **Réinitialiser** retire les réglages et conserve ta demande. La croix annule l’essai. Pour faire modifier le code, clique sur **Demander**. L’IA reçoit tes consignes, les styles choisis, le sélecteur, un extrait de balise et les dimensions au moment du clic. Si la page remplace l’élément, sélectionne-le à nouveau.
+
+La prévisualisation peut être limitée par les styles prioritaires du site. Pour joindre une capture annotée, utilise **Montrer**.
+
+## Autopilot · 0.32.0
+
+Sur le PC, choisis **Autopilot** dans la barre de discussion ou **Plan › Tâches › Nouvelle mission Autopilot**. Décris ton objectif. Écris une étape par ligne ou demande une proposition à Claude, Codex ou Gemini. La planification consulte la synthèse de mémoire dans une conversation séparée. Clique sur **Récupérer la réponse** une fois le plan prêt.
+
+Exemple de plan à relire avant lancement :
+
+```text
+Créer la validation du formulaire | fini quand : un champ vide est refusé
+Écrire les tests du calcul des prix
+[1,2] Intégrer le formulaire et exécuter les tests du projet
+```
+
+Les deux premières étapes peuvent démarrer ensemble. La troisième attend les deux premières. **Préparer sans lancer** ajoute les étapes au tableau. Double-clique sur une étape pour modifier son texte. Clique sur sa priorité pour changer l’IA ou les prérequis. **Valider et démarrer** lance uniquement cette mission. Chaque IA travaille en mode **Auto** dans sa copie : elle te demande seulement ce qui est risqué. Une étape de vérification sans modification se termine seule si l’IA confirme que tout est bon. Sinon la mission affiche **T’attend** avec la raison, et son temps s’arrête jusqu’à ta réponse.
+
+**« fini quand : … »** donne le critère de réussite d’une étape. L’IA doit confirmer qu’il est rempli avant que son travail entre dans le projet. Sinon Brique le lui redemande une fois, puis te laisse décider dans **Historique › À valider**. Si une IA s’arrête ou si Brique est fermé, **Reprendre** continue l’étape dans la même copie, et dans la même conversation quand c’est possible.
+
+Le PC ne se met pas en veille pendant qu’une IA de la mission travaille. Brique te prévient quand la mission t’attend, se met en pause ou se termine.
+
+Par défaut, trois agents au maximum travaillent dans des copies distinctes, avec 20 étapes, 60 minutes et trois corrections automatiques par étape. Brique utilise les vérifications disponibles dans le projet. Un travail terminé ne garantit pas que le projet possède des tests. La publication GitHub reste une action séparée.
+
+**Pause** suspend les nouveaux départs et les nouvelles corrections. Les agents déjà lancés peuvent finir. Les limites sont indicatives car les compteurs dépendent des fournisseurs et arrivent parfois après une étape. La planification est hors budget. En pause, ajuste les plafonds totaux ou reprends la mission. **Arrêter** ferme les agents en cours sans annuler les modifications déjà intégrées.
+
+Après une interruption, rouvre le tableau, vérifie les copies dans Historique, puis reprends explicitement. Les étapes, compteurs et états sont enregistrés dans `.brique/taches.json`. Le bilan récapitule la dernière mission du projet.
+
+Les autres modes de la barre sont **Développement** pour les demandes habituelles, **Discussion** pour une question en mode plan et **Plan** pour obtenir une proposition sans lancer la mission.
+
 ## Nouveautés de la 0.31.0
 
 Dans **GitHub**, ouvre **Choisir les fichiers** pour décocher les changements à laisser sur le PC. Sans rien décocher, tout part. **Commit local** enregistre les fichiers sélectionnés sans publication. **Envoyer sur GitHub** envoie aussi les commits précédents de la branche. Pour un nouveau projet, initialise Git avant de sélectionner les fichiers. La liste présente les 500 premiers chemins modifiés : si tu en décoches un, les autres fichiers non affichés restent sur le PC. Une suppression et une création représentent un renommage, coche les deux.
@@ -52,6 +90,10 @@ anciennes fiches. Brique ajoute les métadonnées des fiches modifiées dans des
 Markdown à conserver. L’index SQLite FTS5 est local, en mémoire, et se reconstruit à la demande.
 Sans SQLite, la recherche utilise le même classement directement sur les notes.
 
+## Résultats par IA · 0.36.0
+
+Dans **Historique**, **Résultats par IA** compare tes IA et leurs modèles, pour ce projet ou pour tous : demandes finies, travail ajouté du premier coup, tokens et durée d’une demande. Le modèle est noté à partir de cette version.
+
 ## Sauvegardes et reprise
 
 Dans **Historique**, les versions portant le badge **Mémoire** incluent les fiches Markdown,
@@ -62,7 +104,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.31.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.36.0](REPRISE.md)
 
 ## Lancer
 

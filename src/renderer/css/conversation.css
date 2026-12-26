@@ -28,7 +28,7 @@
 .file-pick small { overflow: hidden; color: var(--faint); text-overflow: ellipsis; white-space: nowrap; }
 .send-bar { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); }
 .send-bar textarea { width: 100%; min-height: 26px; max-height: 200px; padding: 2px 5px; border: 0; outline: none; background: none; font-size: 14.5px; line-height: 1.5; resize: none; }
-.send-tools { display: flex; align-items: center; gap: 4px; }
+.send-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .send-tools select { width: auto; max-width: 210px; height: 28px; padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: 13px; }
 .send-tools select:hover { background: var(--panel-2); color: var(--text); }
 .send-tools option { background: var(--panel); color: var(--text); }

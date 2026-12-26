@@ -2,6 +2,7 @@
 const path = require('path');
 const fs = require('fs');
 const { app, shell, dialog } = require('electron');
+const { resultats } = require('../resultats');
 const projects = require('../projects');
 const { depotDe, surGithub } = require('../lieu');
 const etapes = require('../plan-etapes');
@@ -132,6 +133,8 @@ function register(ctx) {
     const n = Number(limit);
     return Number.isSafeInteger(n) && n > 0 ? list.slice(0, n) : list;
   });
+  // One project, or all of them.
+  handle('history:resultats', (projectId) => resultats((projectId ? [projectId] : projects.list().map((p) => p.id)).flatMap((id) => ctx.taskLog.list(id))));
   // Since the game began: tasks done, tokens and API-price cost per model (game-totals.js).
   handle('history:totals', async (projectId) => {
     const p = projects.get(projectId);

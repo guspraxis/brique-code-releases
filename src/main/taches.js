@@ -8,6 +8,7 @@ const { readJson, writeJsonAtomic } = require('./json-file');
 const { usage } = require('./limites');
 const { loginInfo } = require('./agents');
 
+const pilot = require('./pilot');
 const MAX_RUNNING = 3;
 const MAX_DONE = 30;
 const STATES = ['a-faire', 'en-cours', 'a-relire', 'fini'];
@@ -17,10 +18,14 @@ const REASONS = {
   'a-valider': 'À valider dans Historique.',
 };
 
+const CUT = 'Interrompue. « Reprendre » la mission la continue, ou décide dans Historique › À valider.';
+
 class Taches {
   constructor(ctx, { readUsage = usage, start = null, close = null } = {}) {
     this.ctx = ctx;
     this.readUsage = readUsage;
+    // Usage is reported after finish, sometimes after the terminal has closed.
+    this.meters = new Map();
     this.boards = new Map(); // project id -> { auto, list }
     this.starting = new Set(); // projects where agents are being started
     this.startAgent = start || (async (opts) => {
@@ -28,11 +33,25 @@ class Taches {
       await t.roomForAgent(ctx, opts.projectId);
       return t.startAgent(ctx, opts);
     });
+    this.asks = (t) => { const s = t.term && this.ctx.terminals.snapshot(t.term, { buffer: false }); return Boolean(s && (s.asking || s.trust)); };
     this.closeAgent = close || ((id) => require('./ipc/terminals').closeAgent(ctx, id));
   }
 
-  start() { this.timer = setInterval(() => { for (const id of this.boards.keys()) if (projects.get(id)) this.next(id); else this.boards.delete(id); }, 60000); this.timer.unref?.(); }
-  stop() { clearInterval(this.timer); }
+  start() { this.timer = setInterval(() => { for (const id of this.boards.keys()) if (projects.get(id)) this.next(id); else this.boards.delete(id); }, 60000); this.timer.unref?.();
+    this.watch = setInterval(() => {
+      this.stayAwake();
+      for (const [pid, b] of this.boards) {
+        if (!pilot.running(b) || !projects.get(pid)) continue;
+        if (this.check(pid) && (pilot.clock(b, this.asks) || (b.mission.since && Date.now() - b.mission.since >= 30000))) this.save(pid);
+      }
+    }, 1000);
+    this.watch.unref?.(); }
+  stop() { clearInterval(this.timer); clearInterval(this.watch); }
+
+  // The PC does not go to sleep while an AI of a mission works. The screen still can.
+  stayAwake() {
+    this.ctx.awake?.([...this.boards.values()].some((b) => pilot.running(b) && b.mission.since && b.list.some((t) => t.mission === b.mission.id && t.state === 'en-cours')));
+  }
 
   project(projectId) {
     const project = projects.get(projectId);
@@ -57,6 +76,18 @@ class Taches {
         t.pending ??= Boolean(t.copy && t.state === 'a-relire' && t.note !== REASONS.rien);
       }
       board = { auto: false, list };
+      if (data?.mission?.id) {
+        board.mission = data.mission;
+        if (pilot.running(board)) {
+          board.mission.since = null;
+          pilot.pause(board, 'Interruption. « Reprendre » continue chaque étape là où elle en était.');
+        }
+        for (const task of pilot.members(board)) {
+          if (task.state === 'a-faire' && task.copy && this.ctx.assemblage?.espaces.exists(project, task.copy)) {
+            Object.assign(task, { state: 'a-relire', pending: true, cut: true, note: CUT });
+          }
+        }
+      }
       this.boards.set(projectId, board);
     }
     return board;
@@ -64,15 +95,146 @@ class Taches {
 
   save(projectId) {
     const board = this.boards.get(projectId);
-    const done = board.list.filter((t) => t.state === 'fini');
+    if (pilot.running(board)) pilot.clock(board, this.asks);
+    if (pilot.running(board) && board.mission.since) {
+      const now = Date.now();
+      board.mission.elapsed += Math.max(0, now - board.mission.since);
+      board.mission.since = now;
+    }
+    const done = board.list.filter((t) => t.state === 'fini' && (!t.mission || t.mission !== board.mission?.id));
     const old = new Set(done.slice(0, -MAX_DONE));
     if (old.size) {
       const removed = new Set([...old].map((x) => x.id));
       for (const x of board.list) if (x.after) x.after = x.after.filter((key) => !removed.has(key));
       board.list = board.list.filter((t) => !old.has(t));
     }
-    try { writeJsonAtomic(path.join(this.project(projectId).dir, '.brique', 'taches.json'), { list: board.list }); } catch (err) { log.warn('taches', { message: err.message }); }
+    const group = pilot.members(board);
+    if (group.length && group.every((t) => t.state === 'fini') && board.mission.status !== 'stopped') pilot.pause(board, 'Toutes les tâches sont terminées.', 'done');
+    try {
+      writeJsonAtomic(path.join(this.project(projectId).dir, '.brique', 'taches.json'), { list: board.list, mission: board.mission });
+    } catch (err) {
+      log.warn('taches', { message: err.message });
+      if (board.mission) {
+        pilot.pause(board, 'Sauvegarde impossible. Vérifie le disque.');
+        board.auto = false;
+      }
+    }
     this.ctx.send('taches:changed', { projectId, ...board });
+    if (board.mission) this.tell(projectId, board);
+  }
+
+  // The mission needs the person, or is over. Not when they just did it themselves; a question of an AI is told by itself.
+  tell(projectId, board) {
+    const m = board.mission;
+    const review = m.waiting && pilot.members(board).some((t) => t.state === 'a-relire') ? m.waiting : '';
+    const now = m.status === 'running' ? review : m.status;
+    const changed = board.told !== undefined && board.told !== now;
+    Object.defineProperty(board, 'told', { value: now, writable: true, configurable: true }); // never sent nor saved
+    if (!changed || !now || this.byPerson) return;
+    const text = now === 'done' ? `Autopilot a terminé : ${m.goal.slice(0, 120)}` : now === 'paused' ? `Autopilot est en pause. ${m.reason || ''}` : review ? `Autopilot t’attend. ${review}` : null;
+    if (text) this.ctx.notifyDesktop?.(text.trim(), 'taches:open', { projectId });
+  }
+
+  async propose(projectId, { goal, agentId, limit = 20, discussion = false }) {
+    const project = this.project(projectId);
+    if (projects.untrustedImport(project)) throw new Error('Vérifie ce projet avant de lancer une mission.');
+    const { mission } = pilot.prepare({ goal, limit, plan: 'Plan' });
+    const who = this.pick(projectId, { agentId, planning: true });
+    if (!who) throw new Error('Sélectionne Claude, Codex ou Gemini en mode plan.');
+    const text = discussion ? 'Réponds sans modifier le projet. ' + mission.goal :
+      pilot.prompt(mission.goal, limit, require('./memoire').resume(project));
+    const s = await this.startAgent({ projectId, agentId: who, droits: 'plan', copie: true });
+    if (!s.meta.espace || s.meta.droits !== 'plan' || this.ctx.delivery.push(s.id, text) === false) {
+      await this.closeAgent(s.id);
+      throw new Error('Impossible de démarrer la planification isolée.');
+    }
+    return s.id;
+  }
+
+  control(projectId, action, options) {
+    this.byPerson = true;
+    try { return this.act(projectId, action, options); } finally { this.byPerson = false; }
+  }
+
+  act(projectId, action, options = {}) {
+    const b = this.board(projectId);
+    const m = b.mission;
+    if (action === 'prepare') {
+      if (m && !['stopped', 'done'].includes(m.status)) throw new Error('Arrête ou termine la mission actuelle.');
+      if (b.auto || this.running(projectId).length) throw new Error('Arrête l’enchaînement et attends la fin des tâches en cours.');
+      const prepared = pilot.prepare(options);
+      b.mission = prepared.mission;
+      b.list.push(...prepared.tasks);
+    } else {
+      if (!m || m.id !== options.id) throw new Error('Cette mission a changé.');
+      if (action === 'limits' && m.status === 'paused') {
+        const { mission: values } = pilot.prepare({ goal: m.goal, plan: 'Limites', minutes: options.minutes, budget: options.budget });
+        m.minutes = values.minutes;
+        m.budget = values.budget;
+        m.reason = pilot.exceeded(m) || 'Limites mises à jour. Reprends quand tu es prêt.';
+      } else if (action === 'start') {
+        if (!['draft', 'paused'].includes(m.status)) throw new Error('Mission indisponible.');
+        if (projects.untrustedImport(this.project(projectId))) throw new Error('Vérifie ce projet avant de le lancer.');
+        if (pilot.exceeded(m)) throw new Error(pilot.exceeded(m));
+        if (this.running(projectId).some((t) => t.mission !== m.id)) throw new Error('Attends la fin des autres tâches.');
+        const group = pilot.members(b);
+        if (!group.length || group.length > m.limit) throw new Error('Vérifie le nombre de tâches.');
+        const project = this.project(projectId);
+        const there = (t) => !this.ctx.assemblage || this.ctx.assemblage.espaces.exists(project, t.copy);
+        // Interrupted steps go on in their copy, with what is already done there.
+        for (const t of group) if (t.cut && ['a-relire', 'a-faire'].includes(t.state)) Object.assign(t, { state: 'a-faire', pending: false, note: null, ...(there(t) ? {} : { cut: false, copy: null }) });
+        for (const t of group) {
+          if (t.pending && t.copy && !there(t)) {
+            Object.assign(t, { pending: false, state: 'a-faire', copy: null, note: 'Copie absente. Relis cette étape avant de reprendre.' });
+            this.save(projectId);
+            throw new Error(t.note);
+          }
+        }
+        if (group.some((t) => t.pending)) throw new Error('Examine les copies en attente dans Historique.');
+        for (const task of group) if (task.state === 'a-faire') task.hold = false;
+        b.auto = false;
+        Object.assign(m, { status: 'running', since: Date.now(), seen: Date.now(), reason: null });
+      } else if (action === 'pause' && pilot.running(b)) pilot.pause(b, 'En pause. Les travaux engagés peuvent finir.');
+      else if (action === 'stop' && !['done', 'stopped'].includes(m.status)) {
+        pilot.pause(b, 'Mission arrêtée.', 'stopped');
+        for (const task of pilot.members(b)) if (task.state === 'en-cours' && task.term) this.closeAgent(task.term);
+      } else throw new Error('Action indisponible.');
+    }
+    this.save(projectId);
+    if (pilot.running(b)) this.next(projectId);
+    return b.mission;
+  }
+
+  check(pid) {
+    const b = this.board(pid);
+    if (!pilot.running(b)) return false;
+    pilot.beat(b.mission);
+    const reason = pilot.exceeded(b.mission);
+    if (!reason) return true;
+    pilot.pause(b, reason);
+    this.save(pid);
+    return false;
+  }
+
+  missionFor(id) {
+    const found = id && this.of((t) => t.term === id && t.mission);
+    if (!found) return null;
+    const m = this.board(found.projectId).mission;
+    return m?.id === found.task.mission ? { ...found, m } : null;
+  }
+
+  tokens(id, tokens) {
+    const meter = this.meters.get(id);
+    if (!meter) return;
+    const { m, task, projectId } = meter;
+    if (this.boards.get(projectId)?.mission !== m) return;
+    const total = (tokens.input || 0) + (tokens.output || 0);
+    if (!Number.isSafeInteger(total) || total <= meter.last) return;
+    const delta = total - meter.last;
+    meter.last = total;
+    m.used += delta;
+    task.tokens = (task.tokens || 0) + delta;
+    if (!pilot.running(this.board(projectId)) || this.check(projectId)) this.save(projectId);
   }
 
   add(projectId, text, agentId = null) {
@@ -98,10 +260,12 @@ class Taches {
     return (task.after || []).some((id) => !this.board(projectId).list.some((x) => x.id === id && x.state === 'fini'));
   }
 
-  change(projectId, id, { text, agentId, state, priority, after } = {}) {
+  change(projectId, id, { text, agentId, state, priority, after, critere } = {}) {
     const task = this.find(projectId, id);
     if (task.state === 'en-cours') throw new Error('Une IA travaille dessus : attends la fin ou arrête-la.');
+    if (task.mission && this.board(projectId).mission?.id === task.mission && ['done', 'stopped'].includes(this.board(projectId).mission.status)) throw new Error('Mission terminée. Crée une nouvelle tâche.');
     if (task.pending) throw new Error('Accepte ou refuse le travail dans Historique › À valider.');
+    if (after && task.mission && Array.isArray(after) && after.some((key) => this.find(projectId, key).mission !== task.mission)) throw new Error('Choisis une étape de la même mission.');
     if (priority !== undefined && ![0, 1, 2].includes(priority)) throw new Error('Priorité inconnue.');
     if (after !== undefined) {
       if (task.state !== 'a-faire' || !Array.isArray(after)) throw new Error('Modifie les dépendances avant le lancement.');
@@ -116,15 +280,19 @@ class Taches {
     }
     if (state === 'fini' && this.blocked(projectId, { after: after ?? task.after })) throw new Error('Termine les prérequis.');
     if (typeof text === 'string' && text.trim().length > 4000) throw new Error('Limite de 4 000 caractères par tâche.');
+    if (critere !== undefined && (typeof critere !== 'string' || critere.length > pilot.MAX_CRITERE)) throw new Error('Un critère contient 1 000 caractères au maximum.');
+    if (critere !== undefined) task.critere = critere.trim() || undefined;
     if (typeof text === 'string' && text.trim()) task.text = text.trim();
     if (after !== undefined) task.after = [...new Set(after)];
     if (priority !== undefined) task.priority = priority;
     if (agentId !== undefined) task.agentId = agentId || null;
+    if (state === 'a-faire' && task.state === 'fini' && this.board(projectId).list.some((x) => x.state === 'en-cours' && x.after?.includes(id))) throw new Error('Une tâche en cours attendait cette étape.');
     if (state === 'a-faire' || state === 'fini') {
       this.leave(task);
-      Object.assign(task, { state, hold: false, note: null });
+      Object.assign(task, { state, hold: false, note: null, copy: null, cut: false });
     }
     this.save(projectId);
+    if (task.mission && pilot.running(this.board(projectId))) this.next(projectId);
   }
 
   remove(projectId, id) {
@@ -132,12 +300,14 @@ class Taches {
     if (task.pending) throw new Error('Accepte ou refuse le travail dans Historique › À valider.');
     if (task.state === 'en-cours') throw new Error('Une IA travaille dessus : arrête-la d’abord.');
     const board = this.board(projectId);
+    if (task.mission && board.mission?.id === task.mission && !['done', 'stopped'].includes(board.mission.status)) throw new Error('Modifie cette étape ou arrête la mission.');
     if (board.list.some((x) => x.after?.includes(id))) throw new Error('Retire d’abord cette dépendance des autres tâches.');
     board.list = board.list.filter((t) => t.id !== id);
     this.save(projectId);
   }
 
   auto(projectId, on) {
+    if (on && this.board(projectId).mission && !['done', 'stopped'].includes(this.board(projectId).mission.status)) throw new Error('Utilise les commandes Autopilot.');
     this.board(projectId).auto = Boolean(on);
     this.save(projectId);
     this.next(projectId);
@@ -148,35 +318,67 @@ class Taches {
   // The AI whose subscription has the most left, and that does not work here already.
   pick(projectId, task) {
     const ready = require('./ipc/terminals').relays(this.ctx, this.project(projectId), null);
+    if (task.planning) {
+      const safe = ready.filter((id) => ['claude', 'codex', 'gemini'].includes(id));
+      return task.agentId ? safe.includes(task.agentId) && task.agentId : safe[0];
+    }
     if (task.agentId) return ready.includes(task.agentId) ? task.agentId : null;
+    if (task.cut && ready.includes(task.by)) return task.by;
     const used = this.readUsage();
     // The AI on this PC is weaker: it helps once the subscriptions are nearly used up.
     const weak = (id) => (id === 'opencode' && this.ctx.locale?.chosen() ? 75 : 0);
     const load = (id) => weak(id) + Math.max(used[id]?.five?.used || 0, used[id]?.week?.used || 0) + 40 * this.running(projectId).filter((t) => t.by === id).length;
-    return [...ready].sort((a, b) => load(a) - load(b))[0] || null;
+    const preferred = task.mission ? ready.filter((id) => Math.max(used[id]?.five?.used || 0, used[id]?.week?.used || 0) < 90) : [];
+    return (preferred.length ? preferred : ready.slice()).sort((a, b) => load(a) - load(b))[0] || null;
   }
 
-  async launch(projectId, id) {
+  async launch(projectId, id, automatic = false) {
     const task = this.find(projectId, id);
     if (task.state !== 'a-faire') return;
+    const board = this.board(projectId);
+    const m = task.mission && board.mission;
+    if (task.mission && (!m || m.id !== task.mission || !this.check(projectId))) throw new Error('Démarre la mission pour lancer cette tâche.');
+    if (!m && pilot.running(board)) throw new Error('Mets la mission en pause.');
+    const allowed = () => m ? board.mission === m && this.check(projectId) : !pilot.running(board) && (!automatic || board.auto);
     let agentId = this.pick(projectId, task);
     // An AI never checked since Brique opened may be signed out.
     if (agentId && !process.env.BRIQUE_FAKE_AGENT && (await loginInfo(agentId)).ok === false) agentId = this.pick(projectId, task);
     // Recheck after login. Reserve the slot synchronously before starting the terminal.
     if (this.find(projectId, id) !== task || task.state !== 'a-faire') return;
+    if (!allowed()) return;
     if (this.blocked(projectId, task)) throw new Error('Termine les prérequis avant de lancer cette tâche.');
     if (agentId && task.agentId && task.agentId !== agentId) throw new Error('Vérifie l’IA sélectionnée.');
+    if (m && this.running(projectId).length >= m.parallel) throw new Error('Limite d’agents atteinte.');
     if (this.running(projectId).length >= MAX_RUNNING) throw new Error('Trois tâches sont déjà en cours. Attends qu’une se termine.');
     if (!agentId) throw new Error(task.agentId ? 'Cette IA n’est pas prête (pas connectée, ou à sa limite).' : 'Aucune IA prête : connecte-en une dans « Connexions », ou attends la fin de sa limite.');
-    Object.assign(task, { state: 'en-cours', by: agentId, hold: false, note: null, term: null, copy: null });
+    // An interrupted step: the same AI in its conversation when it can, else another one, in the same copy.
+    const back = m && task.cut && task.copy ? { copy: task.copy, ...(task.slot && task.by === agentId ? { slot: task.slot, resume: true } : {}) } : null;
+    Object.assign(task, { state: 'en-cours', by: agentId, hold: false, note: null, term: null, copy: back?.copy || null });
     this.save(projectId);
     try {
-      const s = await this.startAgent({ projectId, agentId, team: `tache-${task.id.slice(0, 4)}` });
-      Object.assign(task, { term: s.id, copy: s.meta.espace || null, by: s.meta.agentId, agent: `${s.meta.name} #${s.meta.number}` });
-      if (this.ctx.delivery.push(s.id, `${task.text}\n(Quand c’est fini et testé, arrête-toi : Brique ajoute ton travail au projet.)`) === false) throw new Error('Cette IA s’est arrêtée au démarrage.');
+      if (!allowed()) throw new Error('Lancement suspendu.');
+      const s = await this.startAgent({ projectId, agentId, team: 'tache-' + task.id.slice(0, 4),
+        ...(m ? { seul: true, droits: 'auto' } : {}), ...back });
+      if (!allowed() || (m && !s.meta.espace)) {
+        await this.closeAgent(s.id);
+        throw new Error('Mission suspendue ou copie indisponible.');
+      }
+      if (m) {
+        // Its tokens are the total of the conversation: one that goes on is not counted twice.
+        const before = s.meta.slot && this.ctx.taskLog?.tokens?.get(s.meta.slot);
+        const same = before && [...this.meters.values()].find((x) => x.task === task && x.slot === s.meta.slot);
+        this.meters.set(s.id, same || { m, projectId, task, slot: s.meta.slot, last: before ? before.input + before.output : 0 });
+        if (this.meters.size > 500) this.meters.delete(this.meters.keys().next().value);
+      }
+      Object.assign(task, { term: s.id, copy: s.meta.espace || null, slot: s.meta.slot, by: s.meta.agentId, agent: `${s.meta.name} #${s.meta.number}` });
+      if (this.ctx.delivery.push(s.id, `${back ? 'Cette étape a été interrompue. Regarde ce qui est déjà fait dans ton dossier (git status, git diff), puis termine-la.\n' : ''}${m ? 'Objectif global : ' + m.goal + '\nRéalise uniquement cette étape, sans publication ni délégation : ' : ''}${task.text}\n(Quand c’est fini et testé, arrête-toi : Brique ajoute ton travail au projet.)${task.critere && m ? '\n' + pilot.remind(task) : m ? '\nSi cette étape ne demande aucun changement de fichier et que tout est bon, termine ta réponse par cette ligne seule : ' + pilot.CHECKED : ''}`) === false) throw new Error('Cette IA s’est arrêtée au démarrage.');
       this.save(projectId);
     } catch (err) {
+      const failedId = task.term;
       Object.assign(task, { state: 'a-faire', note: err.message, term: null });
+      if (back) Object.assign(task, { copy: back.copy, cut: true });
+      if (failedId) this.closeAgent(failedId);
+      if (m && pilot.running(board)) pilot.pause(board, err.message);
       this.boards.get(projectId).auto = false;
       this.save(projectId);
       throw err;
@@ -189,13 +391,24 @@ class Taches {
     try {
       for (;;) {
         const board = this.board(projectId);
-        if (!board.auto || this.running(projectId).length >= MAX_RUNNING) break;
-        const task = board.list.filter((t) => t.state === 'a-faire' && !t.hold && !this.blocked(projectId, t))
+        const mission = this.check(projectId) ? board.mission : null;
+        if ((!mission && !board.auto) || this.running(projectId).length >= (mission?.parallel || MAX_RUNNING)) break;
+        const task = board.list.filter((t) => (mission ? t.mission === mission.id : !t.mission) && t.state === 'a-faire' && !t.hold && !this.blocked(projectId, t))
           .sort((a, b) => (b.priority ?? 1) - (a.priority ?? 1)).find((t) => this.pick(projectId, t));
-        if (!task) break;
-        await this.launch(projectId, task.id);
+        if (!task) {
+          if (mission && !this.running(projectId).length && !pilot.members(board).some((t) => t.state === 'a-relire')) {
+            pilot.pause(board, 'Aucune étape disponible. Vérifie les agents et les dépendances.');
+            this.save(projectId);
+          }
+          break;
+        }
+        await this.launch(projectId, task.id, true);
       }
-    } catch (err) { log.warn('taches', { message: err.message }); } finally { this.starting.delete(projectId); }
+    } catch (err) {
+      log.warn('taches', { message: err.message });
+      const b = this.boards.get(projectId);
+      if (b && pilot.running(b)) { pilot.pause(b, err.message); this.save(projectId); }
+    } finally { this.starting.delete(projectId); }
   }
 
   // The task of a terminal, or of a copy whose agent is gone.
@@ -210,23 +423,52 @@ class Taches {
   // The request of that agent is over (assemblage.js, or main.js for an agent without a copy).
   done(id, result, projectId, copy) {
     const found = this.of((t) => t.term === id);
-    if (found) this.settle(found, result);
+    if (found?.task.mission && result.state === 'rien') this.verify(id, found.task).catch(log.catcher('taches'));
+    else if (found) this.settle(found, result);
     else if (copy) this.decided(projectId, copy, result);
+  }
+
+  // A step that changed nothing (a check): its answer says whether it is over. Its transcript may be written a moment later.
+  async verify(id, task) {
+    const ok = await this.confirmed(id);
+    const found = this.of((t) => t === task && t.term === id && t.state === 'en-cours');
+    this.settle(found, { state: ok ? 'verifie' : 'rien' });
+  }
+
+  // null: Brique cannot read the conversation of that AI.
+  async confirmed(id) {
+    let ok = false;
+    for (let i = 0; i < 4 && !ok; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 500));
+      const talk = await this.ctx.conversation?.(id)?.catch(() => null);
+      if (talk?.lisible === false) return null;
+      const items = talk?.items || [];
+      const last = items.slice(items.findLastIndex((x) => x.k === 'toi') + 1).findLast((x) => x.k === 'texte');
+      ok = pilot.checked(last?.text);
+    }
+    return ok;
   }
 
   decided(projectId, copy, result) {
     // History can be opened before the task board, or the copy resumed in a new terminal.
-    const task = this.board(projectId).list.find((t) => t.copy === copy && (t.pending || t.state === 'en-cours'));
+    const task = this.board(projectId).list.find((t) => t.copy === copy && (t.pending || t.cut || t.state === 'en-cours'));
     if (task) this.settle({ projectId, task }, result);
   }
 
-  settle(found, { state, why } = {}) {
+  settle(found, { state, why, unmet } = {}) {
     if (!found) return;
     const { projectId, task } = found;
-    task.pending = Boolean(task.copy && !['ajoute', 'refuse', 'rien'].includes(state));
-    if (state === 'refuse') Object.assign(task, { state: 'a-faire', hold: true, note: 'Travail refusé : précise la demande, puis relance-la.' });
-    else if (state === 'ajoute') Object.assign(task, { state: 'fini', note: null, end: Date.now() });
+    task.pending = Boolean(task.copy && !['ajoute', 'refuse', 'rien', 'verifie'].includes(state));
+    if (state === 'refuse') Object.assign(task, { state: 'a-faire', copy: null, hold: true, note: 'Travail refusé : précise la demande, puis relance-la.' });
+    else if (state === 'ajoute' || state === 'verifie') Object.assign(task, { state: 'fini', note: null, end: Date.now() });
     else Object.assign(task, { state: 'a-relire', note: REASONS[state] || why || 'À décider dans Historique › À valider.' });
+    if (task.mission) {
+      Object.assign(task, { outcome: state, cut: false });
+      if (unmet && state === 'a-valider') task.note = 'L’IA n’a pas confirmé le critère. À valider dans Historique.';
+      if (state === 'tests') task.note = 'Tests échoués. Vérifie la copie ou confie-la à une autre IA.';
+      if (state === 'tests' && pilot.running(this.board(projectId))) pilot.pause(this.board(projectId), 'Tests échoués. Vérifie le travail dans Historique.');
+      if (state === 'refuse' && pilot.running(this.board(projectId))) pilot.pause(this.board(projectId), 'Travail refusé. Vérifie le plan.');
+    }
     if (task.state !== 'a-relire') this.leave(task);
     this.save(projectId);
     this.next(projectId);
@@ -242,6 +484,11 @@ class Taches {
   moved(from, to, meta) {
     const found = this.of((t) => t.term === from);
     if (!found) return;
+    const meter = this.meters.get(from);
+    if (meter) {
+      this.meters.delete(from);
+      this.meters.set(to, meter);
+    }
     Object.assign(found.task, { term: to, by: meta.agentId, agent: `${meta.name} #${meta.number}` });
     this.save(found.projectId);
   }
@@ -250,7 +497,14 @@ class Taches {
   gone(id) {
     const found = this.of((t) => t.term === id);
     if (!found) return;
+    if (found.task.mission && found.task.state === 'en-cours' && pilot.running(this.board(found.projectId))) {
+      pilot.pause(this.board(found.projectId), 'Une IA s’est arrêtée. « Reprendre » continue l’étape là où elle en était.');
+    }
     found.task.term = null;
+    if (found.task.mission && found.task.state === 'en-cours' && found.task.copy &&
+        this.ctx.assemblage?.espaces.exists(this.project(found.projectId), found.task.copy)) {
+      Object.assign(found.task, { state: 'a-relire', pending: true, cut: true, note: CUT });
+    }
     if (found.task.state === 'en-cours') Object.assign(found.task, { state: 'a-faire', hold: true, note: 'L’IA s’est arrêtée avant la fin.' });
     this.save(found.projectId);
     this.next(found.projectId);

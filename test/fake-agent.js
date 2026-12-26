@@ -65,7 +65,7 @@ async function direct(kind) {
 function actLike(text) {
   const live = /^DIRECT (\w+)$/.exec(text);
   if (live) direct(live[1]).catch((err) => says(`Raté : ${err.message}`));
-  const file = /^FICHIER (\S+) (.+)$/.exec(text) || /^Crée le fichier (\S+) avec juste le mot (\S+)/.exec(text);
+  const file = /(?:^|délégation : )FICHIER (\S+) (.+)$/.exec(text) || /^Crée le fichier (\S+) avec juste le mot (\S+)/.exec(text);
   if (file) {
     fs.mkdirSync(path.dirname(path.resolve(file[1])), { recursive: true });
     fs.writeFileSync(path.resolve(file[1]), file[2]);
@@ -108,6 +108,10 @@ const gives = (id, content, more, bad) => record('user', { role: 'user', content
 const says = (text) => record('assistant', { role: 'assistant', content: [{ type: 'text', text }] });
 function converse(text) {
   if (!process.env.BRIQUE_FAKE_FIL) return;
+  // A step of Autopilot that changes nothing.
+  if (/^Critère de réussite/.test(text)) { says(/impossible/.test(text) ? 'Il manque le total.' : 'C’est bon.\n\nÉTAPE VALIDÉE'); return; }
+  const step = /délégation : (VERIFIER|REGARDER)/.exec(text);
+  if (step) { says(step[1] === 'VERIFIER' ? 'Tout marche.\n\nÉTAPE VALIDÉE' : 'Je ne suis pas sûre.'); return; }
   const dir = process.cwd();
   turn++;
   says('Je regarde comment le site est fait, puis j’ajoute la réservation.');
@@ -156,6 +160,7 @@ process.stdin.on('data', (buf) => {
       // A new request while working: the old work line goes away, like a real CLI redraws its screen.
       if (working) { clearInterval(working); working = null; out('\r\x1b[2K'); }
       out('\r\n');
+      if (/^Objectif global.*délégation : TOMBER/.test(text)) { fs.writeFileSync('moitie.js', 'à moitié'); process.exit(3); }
       if (text === 'crash' || /^Tu es une aide.*PLANTER/.test(text)) process.exit(3);
       if (text === 'QUESTIONS') { answers = []; out('\x1b]4;1;?\x07\x1b]4;2;?\x07\x1b[6n\x1b[c\x1b[5n'); }
       if (text === 'DEMANDER') {

@@ -13,7 +13,7 @@ const short = { claude: 'Claude' };
 const MAX = 12;
 const PROJECTS = 8;
 
-export function initSidebar(el, { openProject, openTalk }) {
+export function initSidebar(el, { openProject, openTalk, openMission }) {
   const projects = h('div', { class: 'side-list side-projects' });
   const busy = h('div', { class: 'side-list side-now' });
   const talks = h('div', { class: 'side-list side-talks' });
@@ -66,8 +66,10 @@ export function initSidebar(el, { openProject, openTalk }) {
     const rows = waiting.map((x) => h('button', { class: 'btn small', onclick: () => go(x.projectId, x.id) }, x.project + ' · Répondre à ' + agentInfo(x.agentId).name));
     for (const { body, at, channel, payload } of records) {
       const target = channel === 'agent:open' && payload?.projectId;
+      const mission = channel === 'taches:open' && payload?.projectId;
       rows.push(h('p', {}, h('small', { class: 'faint' }, new Date(at).toLocaleTimeString() + ' · '), body,
-        target ? h('button', { class: 'btn subtle small', onclick: () => go(target, payload.id) }, 'Voir l’IA') : null));
+        target ? h('button', { class: 'btn subtle small', onclick: () => go(target, payload.id) }, 'Voir l’IA') : null,
+        mission ? h('button', { class: 'btn subtle small', onclick: () => { panel.close(); openMission(mission); } }, 'Voir la mission') : null));
     }
     panel.body.replaceChildren(...(rows.length ? rows : ['Aucune notification pour le moment.']));
   }
