@@ -132,6 +132,7 @@ class McpBridge {
     if (this.cles) answer = { ...answer, content: answer.content.map((c) => (c.type === 'text' ? { ...c, text: this.cles.hide(c.text) } : c)) };
     let news = [];
     try { news = this.equipe?.news(String(jeu || ''), agent) || []; } catch { /* the answer alone */ }
+    memoire.measure(jeu, answer, news);
     return news.length ? { ...answer, content: [...answer.content, { type: 'text', text: news.join('\n') }] } : answer;
   }
 
@@ -148,6 +149,7 @@ class McpBridge {
       const res = await this.equipeTool(project, args, tag, agent);
       return text(res.text, !res.ok);
     }
+    if (tool === 'memoire' && ['retenir', 'modifier', 'archiver'].includes(args.action) && this.droits?.(project.id, tag) === 'plan') return text(PLAN, true);
     if (tool === 'memoire') return text(this.memoireTool(project, args));
     if (tool === 'presenter') {
       const res = await this.presenter(project, args, agent, tag);
@@ -209,12 +211,36 @@ class McpBridge {
 
   memoireTool(project, args = {}) {
     if (args.action === 'retenir') {
-      const { fiche, deja } = memoire.retenir(project, args);
+      const { fiche, deja, id } = memoire.retenir(project, args);
       this.onMemory?.(project);
-      return deja ? `Déjà noté dans ${fiche}.md.` : `Noté dans memoire-ia/${fiche}.md : toutes les IA l’auront.`;
+      return (deja ? `Déjà noté dans ${fiche}.md.` : `Noté dans memoire-ia/${fiche}.md.`) + ` #${id}`;
     }
-    const hits = souvenirs.search(project.dir, args.quoi, { max: 8 });
-    return hits.length ? `Des notes, à vérifier dans le code :\n${hits.map((it) => `- ${souvenirs.told(it, 400)}`).join('\n')}` : 'Rien là-dessus dans la mémoire. Si tu trouves la réponse et qu’elle resservira, note-la avec "retenir".';
+    const { dir } = project;
+    if (args.action === 'modifier' || args.action === 'archiver') {
+      memoire.changeCard(project, args);
+      this.onMemory?.(project);
+      return `Fiche #${args.id} ${args.action === 'modifier' ? 'modifiée' : 'archivée'}.`;
+    }
+    if (args.action === 'reprise') return project.importedAt ? 'Projet importé : consulte le plan avec la personne.' : memoire.resume(project);
+    const warn = (it) => require('./catalogue').stale(dir, it).length ? '⚠ Fichier modifié, à vérifier. ' : '';
+    const { clean } = souvenirs;
+    if (args.action === 'lire') {
+      const it = souvenirs.indexOf(dir).items.find((x) => x.id === args.id && !x.archived);
+      if (!it) return 'Fiche introuvable.';
+      return warn(it) + clean(`#${it.id} · révision ${it.revision} · ${it.label || it.module} · ${it.kind} · ${it.tags.join(', ')} · ${it.files.join(', ')}`, 350)
+        + '\n' + souvenirs.told(it, 900);
+    }
+    const filter = { module: args.module, tag: args.etiquette, file: args.fichier, kind: args.genre, archived: false };
+    const catalog = args.action === 'catalogue';
+    const browse = catalog && !args.quoi && !Object.values(filter).some(Boolean);
+    const start = catalog ? Math.max(0, Math.trunc(Number(args.debut) || 0)) : 0;
+    const hits = browse ? souvenirs.indexOf(dir).items.filter((it) => !it.archived && it.from !== 'fait')
+      : souvenirs.search(dir, args.quoi, { max: catalog ? start + 9 : 4, filter });
+    const page = hits.slice(start, start + (catalog ? 8 : 4));
+    if (!page.length) return 'Rien là-dessus dans la mémoire.';
+    const lines = page.map((it) => `${warn(it)}#${it.id} ${catalog ? clean(it.module, 32) + ' · ' + clean(it.label || it.text, 56) : souvenirs.told(it, 240)}`);
+    if (catalog && hits.length > start + 8) lines.push(`Suite : debut=${start + 8}`);
+    return 'Notes à vérifier dans le code :\n' + lines.join('\n');
   }
 
   // --- equipe: who does what among the project's agents (equipe.js), in the shared plan ---

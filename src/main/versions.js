@@ -12,6 +12,7 @@
 // Every Git call for one game waits for the previous one (one index, one lock).
 const fs = require('fs');
 const path = require('path');
+const memory = require('./memoire-versions');
 const { execFile } = require('child_process');
 
 const BRANCH = 'principal';
@@ -115,7 +116,14 @@ class Versions {
     this.exclude(gitDir);
     await this.must(project, ['add', '-A'], 'préparer la première version');
     await this.must(project, ['commit', '-q', '--allow-empty', '-m', first], 'enregistrer la première version');
+    await this.snapshot(project);
     return true;
+  }
+
+  async snapshot(project, hash, files) {
+    const id = hash || (await this.must(project, ['rev-parse', 'HEAD'], 'lire la version')).trim();
+    memory.capture(project.dir, id, files);
+    return id;
   }
 
   exclude(gitDir) {
@@ -140,19 +148,32 @@ class Versions {
 
   // A version of what changed since the last one. null when nothing changed. by: the agent that did it (SIGNED).
   save(project, message, by) {
-    return this.serial(project, () => this.saveNow(project, message, by));
+    return this.serial(project, () => this.saveNow(project, message, by, true));
   }
 
-  async saveNow(project, message, by = undefined) {
+  async saveNow(project, message, by = undefined, includeMemory = false) {
     const now = by === undefined ? this.working(project) : null;
     if (now) by = now.by;
     const text = String((now && message === NOW ? `${now.name} (en cours)` : message) || 'Version').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Version';
     if (await this.ensure(project, text)) return { hash: (await this.must(project, ['rev-parse', 'HEAD'], 'lire la version')).trim(), message: text };
     await this.must(project, ['add', '-A'], 'préparer la version');
     const changed = await this.run(project, ['diff', '--cached', '--quiet']);
-    if (changed.code === 0) return null;
-    await this.must(project, ['commit', '-q', '-m', text, ...(by ? ['-m', `Brique-IA: ${by}`] : [])], 'enregistrer la version');
-    return { hash: (await this.must(project, ['rev-parse', 'HEAD'], 'lire la version')).trim(), message: text };
+    if (changed.code > 1) throw new Error('Impossible de comparer les fichiers de la version.');
+    const onlyMemory = changed.code === 0;
+    if (onlyMemory && !includeMemory) return null;
+    const files = memory.collect(project.dir);
+    if (onlyMemory) {
+      const head = (await this.must(project, ['rev-parse', 'HEAD'], 'lire la version')).trim();
+      const last = memory.manifest(project.dir, head);
+      if (!files.size && !fs.existsSync(last)) return null;
+      if (fs.existsSync(last)) {
+        let previous;
+        try { previous = memory.read(project.dir, head); } catch { /* make a fresh, usable snapshot */ }
+        if (previous && memory.fingerprint(previous) === memory.fingerprint(files)) return null;
+      }
+    }
+    await this.must(project, ['commit', '-q', '--allow-empty', '-m', text, ...(by && !onlyMemory ? ['-m', `Brique-IA: ${by}`] : [])], 'enregistrer la version');
+    return { hash: await this.snapshot(project, null, files), message: text };
   }
 
   // Newest first: { hash, at, message, tags, published, files, plus, minus, current }.
@@ -168,7 +189,7 @@ class Versions {
         const stat = rest.join(' ');
         const num = (re) => Number((re.exec(stat) || [])[1] || 0);
         return {
-          hash, at: Number(ct) * 1000, message, tags, published: publishedNumbers(tags)[0] ?? null, publishedAll: publishedNumbers(tags),
+          hash, memory: fs.existsSync(memory.manifest(project.dir, hash)), at: Number(ct) * 1000, message, tags, published: publishedNumbers(tags)[0] ?? null, publishedAll: publishedNumbers(tags),
           files: num(/(\d+) files? changed/), plus: num(/(\d+) insertions?/), minus: num(/(\d+) deletions?/),
           by: by || null, // the agent and its task: « slot task »
           current: hash === head, line: /correctif-/.test(refs || '') ? 'correctif' : 'principal',
@@ -214,13 +235,25 @@ class Versions {
   }
 
   // The files as they were in that version, as a new version (the newer ones stay in the history).
-  restore(project, hash, label = '') {
+  restore(project, hash, label = '', scope = 'code') {
     return this.serial(project, async () => {
-      if (!/^[0-9a-f]{7,40}$/.test(String(hash))) throw new Error('Version inconnue.');
+      if (!/^[0-9a-f]{7,40}$/.test(String(hash)) || !['code', 'memory', 'both'].includes(scope)) throw new Error('Version inconnue.');
       if (readState(project).mode === 'correctif') throw new Error('Termine d’abord le correctif en cours.');
-      await this.saveNow(project, 'Avant le retour à une ancienne version');
-      await this.must(project, ['read-tree', '-u', '--reset', hash], 'remettre cette version');
-      const done = await this.saveNow(project, `Retour à la version : ${label || hash.slice(0, 7)}`, null);
+      const id = (await this.must(project, ['rev-parse', '--verify', hash + '^{commit}'], 'lire la version')).trim();
+      const target = scope === 'code' ? null : memory.read(project.dir, id);
+      await this.saveNow(project, 'Avant le retour à une ancienne version', null, true);
+      const old = (await this.must(project, ['rev-parse', 'HEAD'], 'lire la version')).trim();
+      const before = target && memory.read(project.dir, old);
+      if (scope !== 'memory') await this.must(project, ['read-tree', '-u', '--reset', id], 'remettre cette version');
+      if (target) {
+        try { memory.apply(project.dir, before, target); }
+        catch (error) {
+          if (scope === 'both') await this.must(project, ['read-tree', '-u', '--reset', old], 'rétablir le code');
+          throw error;
+        }
+      }
+      const what = { memory: 'Mémoire restaurée', code: 'Retour à la version', both: 'Code et mémoire restaurés' }[scope];
+      const done = await this.saveNow(project, `${what} : ${label || hash.slice(0, 7)}`, null, true);
       return done || { hash: null, message: 'Rien n’a changé : c’était déjà cette version.' };
     });
   }
@@ -233,7 +266,7 @@ class Versions {
     const mine = out.split('\x1e').map((chunk) => {
       const [hash, parent, ct, message, body] = chunk.split('\x1f');
       const [, kind, who, task] = SIGNED.exec(body || '') || [];
-      return who === slot && parent ? { hash, at: Number(ct) * 1000, message, kind, task } : null;
+      return who === slot && parent ? { hash, memory: fs.existsSync(memory.manifest(project.dir, hash)), at: Number(ct) * 1000, message, kind, task } : null;
     }).filter(Boolean);
     if (!mine.length) return null;
     const [last] = mine;
@@ -283,6 +316,7 @@ class Versions {
         const title = `${work.does === 'annule' ? 'Annulé' : 'Remis'} : ${work.message}`;
         const commit = (await this.must(project, ['commit-tree', tree, '-p', 'HEAD', '-m', title, '-m', `Brique-${work.does}: ${slot} ${work.task}`], 'annuler')).trim();
         await this.must(project, ['merge', '-q', '--ff-only', commit], 'annuler');
+        await this.snapshot(project, commit);
       }
       return { does: work.does, message: work.message, files: files.map((f) => f.file) };
     });
@@ -296,7 +330,7 @@ class Versions {
       const tags = (await this.must(project, ['tag', '--list', 'publie-*'], 'lire les versions publiées')).split('\n').map((t) => t.trim()).filter(Boolean);
       const n = Math.max(0, ...tags.map((t) => Number(t.slice(7)) || 0)) + 1;
       const label = state.mode === 'correctif' ? `Version publiée ${n} (correctif de la version ${state.n})` : `Version publiée ${n}`;
-      await this.saveNow(project, label);
+      await this.saveNow(project, label, null, true);
       await this.must(project, ['tag', '-a', `publie-${n}`, '-m', `${label}, le ${new Date(this.now()).toLocaleString('fr-FR')}`], 'numéroter la version');
       return { n, label };
     });
@@ -338,7 +372,7 @@ class Versions {
       const trial = await this.run(project, ['merge-tree', '--write-tree', '--no-messages', BRANCH, state.branch]);
       if (trial.code === 1) return ended({ merged: false, n: state.n, patch });
       const merge = await this.run(project, ['merge', '--no-ff', '--no-edit', '-m', `Correctif de la version ${state.n} ajouté au travail en cours`, state.branch]);
-      if (merge.code === 0) return ended({ merged: true, n: state.n, patch });
+      if (merge.code === 0) { await this.snapshot(project); return ended({ merged: true, n: state.n, patch }); }
       await this.run(project, ['merge', '--abort']);
       // Not the same lines (a lock, a file in use): said as it is, the fix stays on its branch, still to finish.
       if (!/CONFLICT|conflict/.test(`${merge.out || ''}${merge.err || ''}`)) {

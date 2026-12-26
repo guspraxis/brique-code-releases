@@ -1,5 +1,6 @@
 // « Graphe » (../memoire.js graph): the notes, the files, and what each AI touches now.
 const path = require('path');
+const { writeJsonAtomic } = require('../json-file');
 const { shell } = require('electron');
 const projects = require('../projects');
 const memoire = require('../memoire');
@@ -28,6 +29,26 @@ function register(ctx) {
     }));
   });
   ctx.handle('memoire:lire', (id) => memoire.page(project(id)));
+  ctx.handle('memoire:catalogue', (id, opts) => memoire.browse(project(id), opts));
+  ctx.handle('memoire:fiche', (id, args) => {
+    const p = project(id);
+    const result = args.action === 'ajouter' ? memoire.retenir(p, args) : memoire.changeCard(p, args);
+    memoire.refresh(p, ctx.equipe.board(id).agents);
+    return result;
+  });
+  ctx.handle('memoire:reprise', (id) => memoire.resume(project(id)));
+  ctx.handle('memoire:contexte', (id) => memoire.context(project(id)));
+  ctx.handle('memoire:budget', (id, budget) => {
+    if (!souvenirs.BUDGETS.includes(budget)) throw new Error('Taille de rappel invalide.');
+    const p = project(id);
+    writeJsonAtomic(path.join(p.dir, '.brique', 'rappel.json'), { budget });
+    memoire.refresh(p, ctx.equipe.board(id).agents);
+  });
+  ctx.handle('memoire:apercu', (id, prompt) => {
+    const { dir } = project(id);
+    const { notes } = souvenirs.recall(dir, String(prompt).slice(0, 1000));
+    return notes;
+  });
   ctx.handle('memoire:chercher', (id, mots) => souvenirs.search(project(id).dir, String(mots || '').slice(0, 300), { max: 20 }).map(({ from, text }) => ({ from, text })));
   ctx.handle('memoire:regle', (id, texte) => { const p = project(id); memoire.retenir(p, { quoi: texte, genre: 'regle' }); memoire.refresh(p, ctx.equipe.board(id).agents); return memoire.page(p); });
   ctx.handle('memoire:ignorer', (id, texte) => { const p = project(id); memoire.ignorer(p, texte); return memoire.page(p); });

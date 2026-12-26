@@ -54,10 +54,11 @@ export function versionsBox() {
       h('span', { class: 'faint', style: { width: '120px', flexShrink: 0, fontSize: '12px' } }, when(v.at)),
       h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: v.message }, v.message),
       v.published ? h('span', { class: 'badge ok' }, `Publiée ${v.publishedAll.join(', ')}`) : null,
+      v.memory ? h('span', { class: 'badge' }, 'Mémoire') : null,
       v.current ? h('span', { class: 'badge' }, 'actuelle') : null,
       v.files ? h('span', { class: 'faint', style: { fontSize: '12px' }, title: `${v.plus} lignes ajoutées, ${v.minus} enlevées` }, `${v.files} fichier${v.files > 1 ? 's' : ''}`) : null,
       h('button', { class: 'btn subtle small version-see', onclick: () => see(v) }, 'Voir'),
-      !v.current && mode.mode !== 'correctif' ? h('button', { class: 'btn subtle small version-restore', onclick: () => restore(v) }, 'Revenir ici') : null,
+      (!v.current || v.memory) && mode.mode !== 'correctif' ? h('button', { class: 'btn subtle small version-restore', onclick: () => restore(v) }, v.current ? 'Restaurer' : 'Revenir ici') : null,
       v.published && mode.mode !== 'correctif' ? h('button', { class: 'btn small version-fix', onclick: () => startFix(v) }, 'Corriger cette version') : null));
     box.replaceChildren(head, intro, ...(banner ? [banner] : []),
       ...(all.length ? list : [h('p', { class: 'faint', style: { margin: 0 } }, 'Pas encore de version : la première arrive après la prochaine tâche d’une IA.')]),
@@ -78,7 +79,7 @@ export function versionsBox() {
     const m = modal({
       title: 'Sauvegarder une version',
       onClose: () => leave(),
-      body: [h('p', { style: { margin: 0 } }, 'Une version des fichiers tels qu’ils sont maintenant, avec un nom pour la retrouver.'), input],
+      body: [h('p', { style: { margin: 0 } }, 'Sauvegarde le code, le plan, les règles du projet et les fiches, même si seule la mémoire a changé.'), input],
       footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: async () => {
         try {
           const v = await api.save(projectId(), input.value);
@@ -114,14 +115,17 @@ export function versionsBox() {
   }
 
   function restore(v) {
+    const scope = h('select', { class: 'input version-scope', 'aria-label': 'Éléments à restaurer' },
+      h('option', { value: 'code' }, 'Code seul'),
+      v.memory ? [h('option', { value: 'both' }, 'Code et mémoire'), h('option', { value: 'memory' }, 'Mémoire seule')] : []);
+    scope.value = v.memory ? 'both' : 'code';
     confirm(`Revenir à « ${v.message} » ?`, [
-      'Les fichiers redeviennent ceux de cette version.',
-      'Rien n’est perdu : la version d’avant reste dans la liste, tu peux y revenir.',
-      'Les clés (.env), les dépendances (node_modules…) et les fichiers ignorés par .gitignore ne changent pas.',
+      scope, v.memory ? 'La mémoire comprend les fiches, les règles du projet, le plan et le profil de rappel.' : 'Cette ancienne version ne contient que le code.',
+      'Brique sauvegarde d’abord les changements en cours. Les tâches passées, les clés et les fichiers ignorés restent en place.',
     ], async () => {
       try {
-        const done = await api.restore(projectId(), v.hash, v.message);
-        toast(done.hash ? `Fichiers revenus à « ${v.message} ».` : done.message, 'ok', 8000);
+        const done = await api.restore(projectId(), v.hash, v.message, scope.value);
+        toast(done.message, 'ok', 8000);
         load();
       } catch (err) { toast(err.message, 'error', 12000); }
     }, 'Revenir ici');

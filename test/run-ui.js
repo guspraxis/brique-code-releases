@@ -274,6 +274,8 @@ const tests = [
   { name: 'services', script: 'ui-services.js', envFor: serviceFake, after: serviceUsed, data: { SERVICE: `http://127.0.0.1:${SERVICE_PORT}/mcp` } },
   { name: 'graph', script: 'ui-graphe.js' },
   { name: 'memory', script: 'ui-memoire.js' },
+  { name: 'memory catalogue', script: 'ui-catalogue.js' },
+  { name: 'memory restore', script: 'ui-memory-restore.js' },
   { name: 'keys', script: 'ui-cles.js', envFor: keyFake, after: keyKept },
   { name: 'skills', script: 'ui-skills.js', env: { BRIQUE_FAKE_FOLDER: skillFolder }, setup: skillFiles, after: skillsGiven },
   { name: 'tools', script: 'ui-outils.js' },

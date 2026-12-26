@@ -1,0 +1,77 @@
+// UI test: catalogue, filters, editing, archival and the automatic recall budget.
+(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms = 25000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
+  const b = window.__brique;
+  const errors = [];
+  const check = (cond, msg) => { if (!cond) errors.push(msg); };
+  const press = (kind, label) => [...document.querySelectorAll(kind)].find((t) => t.textContent.startsWith(label)).click();
+  const text = () => document.querySelector('.memory')?.textContent || '';
+  const type = (sel, value) => { const el = document.querySelector(sel); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const open = async () => { press('.pane-menu [role=menuitem]', 'Mémoire'); await until(() => text().includes('Tes règles')); };
+
+  await b.openProject(await window.brique.projects.create({ name: 'Souvenir' }));
+  const pid = b.state.project.id;
+  await window.brique.files.write(pid, 'memoire-ia/panier.md', '# Panier\n\nCe que la personne achète.\n\n- Les prix sont en centimes, contre les erreurs d’arrondi.\n', null);
+  await open();
+  check(await until(() => text().includes('Aucune règle') && text().includes('Ce que la personne achète.')), `first page: ${text()}`);
+  // The new catalogue edits a single card without losing the source notes.
+  const cards = () => document.querySelector('.memory-found').textContent;
+  type('.memory-search', '');
+  document.querySelector('.memory-new').click();
+  type('.card-title', 'Suivi des colis');
+  type('.card-module', 'Boutique/Livraison');
+  type('.card-tags', 'colis, international');
+  type('.card-files', 'src/port.js');
+  type('.card-text', 'Les colis voyagent avec suivi.');
+  document.querySelector('.card-save').click();
+  check(await until(() => cards().includes('#international') && cards().includes('Suivi des colis')), 'card added');
+  document.querySelector('.memory-tag').click();
+  check(await until(() => !cards().includes('centimes') && cards().includes('avec suivi')), 'tag filter');
+  document.querySelector('.card-edit').click();
+  type('.card-text', 'Les colis voyagent avec signature.');
+  document.querySelector('.card-save').click();
+  check(await until(() => cards().includes('avec signature')), 'edited');
+  type('.memory-search', 'colis signature');
+  document.querySelector('.memory-preview').click();
+  check(await until(() => document.querySelector('.modal-body')?.textContent.includes('avec signature')), 'preview');
+  document.querySelector('.modal-head button').click();
+  type('.memory-search', '');
+  document.querySelector('.card-archive').click();
+  check(await until(() => !cards().includes('signature')), 'archived');
+  const status = document.querySelector('.memory-filters select:last-child');
+  status.value = 'archive';
+  status.dispatchEvent(new Event('change'));
+  check(await until(() => cards().includes('signature')), 'archives');
+  document.querySelector('.card-restore').click();
+  check(await until(() => !cards().includes('signature')), 'restored');
+  check((await window.brique.memoire.browse(pid, { tag: 'colis' })).total === 1, 'saved to the project');
+
+  status.value = 'active';
+  status.dispatchEvent(new Event('change'));
+  check(await until(() => cards().includes('signature')), 'back to active cards');
+  document.querySelector('.card-favorite').click();
+  check(await until(() => cards().includes('★')), 'favori');
+  document.querySelector('.card-pin').click();
+  check(await until(() => cards().includes('Détacher')), 'épingle');
+  document.querySelector('.card-select').click();
+  document.querySelector('.library-move').click();
+  type('.library-value', 'Boutique/Retours');
+  document.querySelector('.library-submit').click();
+  check(await until(() => cards().includes('Boutique/Retours')), 'move');
+  document.querySelector('.memory-resume').click();
+  check(await until(() => document.querySelector('.library-resume')?.value.includes('signature')), 'synthèse de reprise');
+  document.querySelector('.modal-head button').click();
+  document.querySelector('.memory-usage').click();
+  check(await until(() => document.querySelector('.modal-body')?.textContent.includes('Sommaire avec règles')), 'contexte');
+  document.querySelector('.modal-head button').click();
+  const budget = document.querySelector('.memory-meta select');
+  budget.value = '0';
+  budget.dispatchEvent(new Event('change'));
+  check(await until(async () => !(await window.brique.memoire.preview(pid, 'colis signature')).length), 'disable recall');
+  budget.value = '240';
+  budget.dispatchEvent(new Event('change'));
+  check(await until(async () => (await window.brique.memoire.preview(pid, 'colis signature')).length), 'enable recall');
+  check(await until(async () => budget.value === '240' && (await window.brique.memoire.browse(pid, {})).budget === 240), 'recall budget persisted');
+  return { ok: errors.length === 0, errors };
+})()

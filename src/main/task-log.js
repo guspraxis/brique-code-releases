@@ -141,7 +141,10 @@ async function claudeUsage(dir, from, to, { home = os.homedir(), marks = new Map
     let st;
     try { st = await fs.promises.stat(file); } catch { continue; }
     if (st.mtimeMs < from - MARGIN_MS) continue;
-    const exact = own && file === own.transcript && Number.isFinite(own.size) ? own.size : null;
+    // The async directory scan can finish after a fast sub-agent has already
+    // written its whole answer. A transcript born during this task starts at zero.
+    const newChild = own && file !== own.transcript && st.birthtimeMs > from && st.birthtimeMs <= to + MARGIN_MS;
+    const exact = newChild ? 0 : own && file === own.transcript && Number.isFinite(own.size) ? own.size : null;
     await readLines(file, startOf(file, st.size, marks, exact), (line) => {
       if (!line.includes('"usage"')) return;
       let j;

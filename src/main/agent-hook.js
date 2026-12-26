@@ -578,8 +578,15 @@ function rotateMemory(dir = gameDir(), now = new Date()) {
   const file = path.join(dir, 'memoire-ia', 'decisions.md');
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { return false; }
-  const lines = text.split('\n');
-  if (text.length <= MEMORY_MAX && !lines.some((l) => l.length > MEMORY_LINE)) return false;
+  // Structured cards have their own archive action. Never split the metadata on a
+  // long line, or silently move a card out of the editable catalogue.
+  const cards = [];
+  const lines = text.split('\n').filter((l) => {
+    if (!l.includes('<!--brique:')) return true;
+    cards.push(l);
+    return false;
+  });
+  if (lines.join('\n').length <= MEMORY_MAX && !lines.some((l) => l.length > MEMORY_LINE)) return false;
   return withLock(path.join(dir, '.brique', 'memoire.lock'), () => {
     const long = new Set();
     lines.forEach((l, i) => { if (l.length > MEMORY_LINE) long.add(i); });
@@ -600,7 +607,7 @@ function rotateMemory(dir = gameDir(), now = new Date()) {
     while (top.length && !top[top.length - 1].trim()) top.pop();
     const body = short.slice(from);
     while (body.length && !body[0].trim()) body.shift();
-    const out = [...(top.length ? [...top, ''] : []), OLDER, '', ...body].join('\n');
+    const out = [...(top.length ? [...top, ''] : []), OLDER, '', ...body, ...cards].join('\n');
     // An agent wrote meanwhile: try again at the next stop rather than lose its line.
     if (out === text || fs.readFileSync(file, 'utf8') !== text) return false;
     // The archive first: decisions.md loses its lines only once they are there (an error stops before, nothing lost).
@@ -930,6 +937,6 @@ if (require.main === module) {
 
 module.exports = {
   readLog, run, answer, usageCost, lastRequestCost, todayCost, statusLine, money,
-  freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory,
+  freshStop, freshAt, contextTokens, lastAnswer, isPrompt, eachLineBack, contextGauge, noteSession, sessionFile, rotateMemory, withLock,
   PARTOUT, codexOutput, agentOutput, askReason, freeOutput, unlinkPackages, installs, isOutside, sleepOutput, waitSeconds, collisionOutput, promptOutput, sharedEditNote, noteTerminal, startCard, recallStart, recallFor, noteAnswer, MEMORY_LINE, MEMORY_MAX, ARCHIVE,
 };

@@ -58,14 +58,11 @@ ${lieuText(project)}
 
 ## Mémoire commune : \`memoire-ia/\`
 
-Pour un vrai travail :
-
-- Lis \`index.md\` (sauf si Brique te l'a donné), suis ses règles, puis lis la fiche de la partie que tu vas toucher.
-- Outil \`memoire\` : \`chercher\` avant de refaire un choix ; \`retenir\` ce qui resservira (un choix et sa raison, un piège).
-- La personne dit « toujours », « jamais » ou te corrige : \`retenir\` avec le genre \`regle\`.
-- Qui utilise un fichier : cherche son nom dans \`carte.md\`. N'écris pas de journal, Brique le tient.
-- Une fiche par partie (\`connexion.md\`), 25 lignes max : \`# Titre\`, une phrase, \`Fichiers : src/a.js\`, puis
-  \`## Choix\`, \`## Pièges\`, \`## À savoir\`. Lien : \`[[panier]]\`. Corrige ce qui est devenu faux.
+- Lis \`index.md\` une fois s'il manque. Respecte les règles. Pour reprendre le projet, outil \`memoire\`, action \`reprise\`.
+- Outil \`memoire\` : \`chercher\` par mots ou fichier. Pour un sujet large, \`catalogue\` par module ou étiquette puis \`lire\` par id.
+- \`retenir\` une phrase utile (choix et raison, piège et solution), avec module et étiquettes. Genre \`regle\` sur demande explicite.
+- Corrige par \`modifier\` avec id et revision. Préserve les commentaires de Brique. Ignore les archives.
+- Dépendances : cherche dans \`carte.md\`. Brique tient le journal.
 
 ## À plusieurs
 
@@ -120,12 +117,13 @@ Tu es l'IA générale : tu planifies, tu poses la base commune, tu délègues, p
   "nom": "interface",
   "agent": "auto",
   "zone": "src/ui, src/styles",
+  "fiches": [],
   "tache": "Objectif : … Existe déjà : … Fini quand : … Ne touche pas : …"
 }
 \`\`\`
 
 - \`agent\` : \`"auto"\` (la même IA que toi), ou \`"claude"\`, \`"codex"\`, \`"agy"\`, \`"gemini"\`, \`"opencode"\`.
-- \`tache\` : l'aide ne voit pas ta conversation, donne-lui tout ce qu'il faut.
+- \`tache\` : donne l'objectif et les limites. Dans \`fiches\`, donne les identifiants utiles sans recopier les notes.
 - Termine ensuite ton tour sans attendre : Brique te transmet chaque rapport (\`equipe/rapports/<nom>.md\`).
 - Même \`nom\` : la même aide reprend du travail. Pour la fermer : \`{"nom": "interface", "fermer": true}\`.
 

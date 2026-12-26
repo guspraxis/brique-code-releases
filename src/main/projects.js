@@ -123,6 +123,7 @@ function writeOwnFiles(dir, made = []) {
   copy('agent-hook.js', at('hooks', 'brique-hook.js'));
   copy('equipe.js', at('hooks', 'equipe.js')); // the hook applies the same rules
   copy('souvenirs.js', at('hooks', 'souvenirs.js'));
+  copy('catalogue.js', at('hooks', 'catalogue.js'));
   copy(path.join('mcp', 'brique-mcp.js'), at('mcp', 'brique-mcp.js'));
   // A project with "type": "module" in its package.json would have Node read these scripts as ES modules.
   for (const folder of ['hooks', 'mcp']) writeIfChanged(at(folder, 'package.json'), '{ "type": "commonjs" }\n');

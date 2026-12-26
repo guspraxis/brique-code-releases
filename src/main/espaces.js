@@ -253,6 +253,7 @@ class Espaces {
     if ((await v.must(project, ['rev-parse', BRANCH], 'lire le projet')).trim() !== base) return null;
     const commit = (await v.must(project, ['commit-tree', tree, '-p', base, '-m', message, ...(by ? ['-m', `Brique-IA: ${by}`] : [])], 'enregistrer')).trim();
     await v.must(project, ['merge', '-q', '--ff-only', commit], 'ajouter le travail au projet');
+    await v.snapshot(project, commit);
     await this.git(dir, ['reset', '-q', '--soft', commit]);
     const files = (await v.must(project, ['diff', '--name-only', base, commit], 'lire les changements')).split('\n').filter(Boolean);
     return { hash: commit, files };

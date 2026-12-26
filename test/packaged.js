@@ -121,7 +121,7 @@ console.log(`Packaged app files OK (${names.length} in app.asar), agent hook OK,
 // 3. UI tests on Brique.exe. CI=1: a test this PC cannot run (no French voice for the dictation test) fails the check
 // instead of being skipped: the dictation script in app.asar.unpacked is what this step is for.
 // GitHub's Windows has no French voice nor microphone: every other test runs there.
-const onScreen = process.env.GITHUB_ACTIONS ? ['terminals', 'tabs', 'team', 'copies', 'limits', 'tasks', 'graph', 'tools', 'open folder', 'delete game', 'history', 'resume', 'fresh', 'two pages', 'one brique', 'shared game', 'plan editor', 'attachments'] : ['terminals', 'team', 'voice'];
+const onScreen = process.env.GITHUB_ACTIONS ? ['memory', 'terminals', 'tabs', 'team', 'copies', 'limits', 'tasks', 'graph', 'tools', 'open folder', 'delete game', 'history', 'resume', 'fresh', 'two pages', 'one brique', 'shared game', 'plan editor', 'attachments'] : ['terminals', 'team', 'voice'];
 const ui = spawnSync(process.execPath, [path.join(__dirname, 'run-ui.js'), ...onScreen], {
   stdio: 'inherit', env: { ...process.env, BRIQUE_APP: EXE, CI: '1' },
 });

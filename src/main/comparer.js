@@ -53,7 +53,7 @@ class Comparer {
   copies(projectId) { return (this.state(projectId)?.sides || []).map((s) => s.copy).filter(Boolean); }
 
   refuses(id, tool, { action } = {}) {
-    if (!this.of(id) || (tool === 'memoire' && action !== 'retenir') || (tool === 'github' && !['creer', 'envoyer', 'ecrire'].includes(action))) return null;
+    if (!this.of(id) || (tool === 'memoire' && !['retenir', 'modifier', 'archiver'].includes(action)) || (tool === 'github' && !['creer', 'envoyer', 'ecrire'].includes(action))) return null;
     return ALONE[tool] || null;
   }
 

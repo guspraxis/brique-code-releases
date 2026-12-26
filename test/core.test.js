@@ -166,6 +166,21 @@ test('task history: only what the task appended, only this terminal\'s conversat
   assert.deepStrictEqual(hook.noteTerminal({ transcript_path: mine }, { env: {}, dir: p.dir }), [], 'outside a Brique terminal: nothing');
 });
 
+test('task history: a late size snapshot cannot hide a new sub-agent’s entire answer', async () => {
+  const { claudeUsage } = require('../src/main/task-log');
+  const dir = tmpDir();
+  const transcript = path.join(dir, 'chef.jsonl');
+  const sub = path.join(dir, 'chef', 'subagents', 'agent.jsonl');
+  fs.mkdirSync(path.dirname(sub), { recursive: true });
+  fs.writeFileSync(transcript, '');
+  fs.writeFileSync(sub, answer('child', Date.now(), 20) + '\n');
+  const stat = fs.statSync(sub);
+  if (!stat.birthtimeMs) return;
+  const from = stat.birthtimeMs - 1000;
+  const usage = await claudeUsage(dir, from, Date.now(), { note: { transcript, at: from, size: 0 }, marks: new Map([[sub, stat.size]]) });
+  assert.equal(usage?.output, 20);
+});
+
 test('task history: a history that cannot be written never throws, a broken one is set aside, tasks of a closed Brique end as stopped', () => {
   const { TaskLog } = require('../src/main/task-log');
   const root = tmpDir();

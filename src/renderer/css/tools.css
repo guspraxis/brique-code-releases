@@ -243,3 +243,24 @@
 .skill-repos { flex-wrap: wrap; }
 .skill-read { max-height: 60vh; margin: 0; overflow: auto; white-space: pre-wrap; font: inherit; }
 .skill-pick pre { max-height: 260px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+
+/* Memory catalogue */
+.memory-library, .card-editor { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.memory-library h2 { margin: 0; }
+.memory-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; }
+.memory-filters select, .card-editor .input { min-width: 0; width: 100%; }
+.memory-meta { flex-wrap: wrap; gap: 8px; }
+.memory-meta select { width: auto; }
+.memory-found .memory-item { display: grid; gap: 6px; padding: 14px 0; }
+.memory-source { border: 0; background: none; padding: 0; color: var(--muted); font: 12px var(--mono); text-decoration: underline; overflow-wrap: anywhere; }
+.memory-tag { border-radius: 20px; }
+.card-editor label { display: grid; gap: 5px; }
+.card-editor textarea { resize: vertical; }
+.memory summary { cursor: pointer; font-weight: 600; }
+.memory-library .memory-meta:empty { display: none; }
+.memory-targets { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; padding: 10px 0; }
+.memory-folder { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted); overflow-wrap: anywhere; }
+.memory-folder:hover, .memory-folder.chosen, .memory-item:has(.card-select:checked) { background: var(--panel-2); color: var(--text); }
+.memory-library .memory-item[draggable=true] { cursor: grab; }
+.memory-library .card-favorite { font-size: 16px; }
+.library-resume { width: 100%; line-height: 1.5; resize: vertical; }

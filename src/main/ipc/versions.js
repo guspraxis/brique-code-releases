@@ -43,9 +43,14 @@ function register(ctx) {
     changed(projectId);
     return done;
   });
-  handle('versions:restore', async (projectId, hash, label) => {
+  handle('versions:restore', async (projectId, hash, label, scope = 'code') => {
     const project = game(projectId);
-    const done = await versions().restore(project, hash, label);
+    if (ctx.agentSessions(project.id).some((s) => s.status === 'busy' || ctx.assemblage?.busy.has(s.id))) throw new Error('Attends la fin du travail des IA avant de restaurer.');
+    const done = await versions().restore(project, hash, label, scope);
+    if (scope !== 'code') {
+      require('../memoire').refresh(project, ctx.equipe.board(project.id).agents);
+      for (const s of ctx.agentSessions(project.id)) ctx.equipe.prevenir(project.id, tagOf(s.meta), 'La mémoire du projet a été restaurée. Relis memoire-ia/index.md et vérifie tes références.');
+    }
     changed(projectId);
     return done;
   });

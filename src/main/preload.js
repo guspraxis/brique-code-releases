@@ -169,7 +169,7 @@ contextBridge.exposeInMainWorld('brique', {
     changes: (projectId, hash) => call('versions:changes', projectId, hash),
     save: (projectId, name) => call('versions:save', projectId, name),
     publish: (projectId) => call('versions:publish', projectId),
-    restore: (projectId, hash, label) => call('versions:restore', projectId, hash, label),
+    restore: (projectId, hash, label, scope) => call('versions:restore', projectId, hash, label, scope),
     // « Annuler son dernier travail » of an agent (its terminal): what it would change, then yes to that version.
     secondLook: (id) => call('versions:relire', id),
     undoPlan: (id) => call('versions:undoPlan', id),
@@ -229,6 +229,12 @@ contextBridge.exposeInMainWorld('brique', {
   },
   memoire: {
     read: (projectId) => call('memoire:lire', projectId),
+    resume: (projectId) => call('memoire:reprise', projectId),
+    context: (projectId) => call('memoire:contexte', projectId),
+    browse: (projectId, opts) => call('memoire:catalogue', projectId, opts),
+    card: (projectId, args) => call('memoire:fiche', projectId, args),
+    budget: (projectId, n) => call('memoire:budget', projectId, n),
+    preview: (projectId, words) => call('memoire:apercu', projectId, words),
     search: (projectId, words) => call('memoire:chercher', projectId, words),
     rule: (projectId, text) => call('memoire:regle', projectId, text),
     forget: (projectId, text) => call('memoire:oublier', projectId, text),

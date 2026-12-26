@@ -120,7 +120,7 @@ function register(ctx, { assign, inTurn, paused, going }) {
     if (chief.meta.droits === 'plan') throw new Error('Mode Plan : propose d’abord le plan. Tu confieras quand la personne aura dit oui.');
     if (!args.taille) throw new Error('Il manque "taille" : petite, moyenne, grosse ou enorme.');
     const zone = (Array.isArray(args.cibles) ? args.cibles : []).join(', ');
-    return inTurn({ projectId: project.id, request: normalize({ nom: args.nom, tache: args.quoi, taille: args.taille, agent: args.ia, zone }), chief: tagOf(chief.meta) });
+    return inTurn({ projectId: project.id, request: normalize({ nom: args.nom, fiches: args.fiches, tache: args.quoi, taille: args.taille, agent: args.ia, zone }), chief: tagOf(chief.meta) });
   }
 
   // Its last turn left nothing to do: its helpers are closed, their work is in the project.
