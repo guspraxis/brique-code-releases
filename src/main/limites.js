@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { projectsRoot } = require('./paths');
-const { readJson } = require('./json-file');
+const { readJson, writeJsonAtomic } = require('./json-file');
 
 const HOUR = 3600 * 1000;
 const UNKNOWN_MS = HOUR; // no time given: tried again after this long
@@ -91,6 +91,13 @@ function claudeUsage(root = projectsRoot()) {
   return r ? { five: share(r.five?.used, r.five?.until), week: share(r.week?.used, r.week?.until), at: r.at } : null;
 }
 
+// The same, said by its channel (canal-claude.js).
+function noteClaude(limits, root = projectsRoot(), now = Date.now()) {
+  const one = (w) => (Number.isFinite(w?.utilization) ? { used: w.utilization, until: Date.parse(w.resets_at) || null } : null);
+  const [five, week] = [one(limits.five_hour), one(limits.seven_day)];
+  if (five || week) try { writeJsonAtomic(path.join(root, '.brique-limites.json'), { five, week, at: now }); } catch { /* next time */ }
+}
+
 function usage({ home, root, now = Date.now() } = {}) {
   const out = {};
   for (const [id, u] of [['claude', claudeUsage(root)], ['codex', codexUsage(home, now)]]) {
@@ -175,4 +182,4 @@ function relayBrief({ from, request, files = [], screen = '', team = null, own =
   ].filter(Boolean).join(' ');
 }
 
-module.exports = { Limites, relayBrief, carriesOn, limitIn, resetTime, usage, codexUsage };
+module.exports = { Limites, relayBrief, carriesOn, limitIn, resetTime, usage, codexUsage, noteClaude };

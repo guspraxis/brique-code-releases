@@ -10,16 +10,19 @@ import { readyToStart } from './helper-window.js';
 import { noteSent, readable } from './chat.js';
 
 const waiting = new Map(); // terminal id -> requests waiting for that agent (the main process's count)
+const queues = new Map(); // terminal id -> [{ n, text }], the person's own
 
-function setWaiting(id, count) {
+function setWaiting(id, count, items) {
   if (count > 0) waiting.set(id, count);
   else waiting.delete(id);
+  if (items) queues.set(id, items);
 }
+export const queueOf = (id) => queues.get(id) || [];
 
 // An agent this page shows: { id, meta, status, trust, asking, pending } from the main process. Known already: kept.
 // asking: its CLI asks the person something (« Attend ta réponse »).
 export function addSession(s, { quiet = false } = {}) {
-  setWaiting(s.id, s.pending || 0);
+  setWaiting(s.id, s.pending || 0, s.queue);
   if (s.trust) showTrust(s.id, true);
   setAgentSize(s.id, s.cols, s.rows);
   if (state.sessions.has(s.id)) return false;
@@ -33,6 +36,7 @@ export function forgetSession(id, { replacedBy = null } = {}) {
   if (!state.sessions.has(id)) return;
   state.sessions.delete(id);
   waiting.delete(id);
+  queues.delete(id);
   const next = replacedBy && state.sessions.has(replacedBy) ? replacedBy : liveSessions()[0]?.id || null;
   if (state.focusedId === id) state.focusedId = next;
   if (state.maximizedId === id) state.maximizedId = replacedBy && state.sessions.has(replacedBy) ? replacedBy : null;
@@ -79,7 +83,7 @@ async function adoptNow(s) {
 // focus: show its pane right away. slot + resume + role + team: an agent of the game's records brought back in its
 // own conversation with its saved role and team name (« Reprendre »). Without a role, the main process decides: the
 // first agent of a game is its chief.
-export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, reglage = null, conversation = null, focus = true } = {}) {
+export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, reglage = null, conversation = null, focus = true, copie = false } = {}) {
   const project = state.project;
   if (!project) return null;
   const info = agentInfo(agentId);
@@ -90,7 +94,7 @@ export async function startAgent(agentId, { resume = false, slot = null, role = 
   // Not signed in: « Connecte ton IA » first (once per agent while Brique runs), or « Lancer quand même ».
   if (!(await readyToStart(agentId))) return null;
   try {
-    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, reglage, conversation, cols: 100, rows: 30 });
+    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, reglage, conversation, copie, cols: 100, rows: 30 });
     // reused: that record's agent already runs (« Reprendre » on the other screen): shown as it is, never reset to
     // « starting ».
     if (session.reused && !state.sessions.has(session.id)) { await adopt(session); update({ sessions: state.sessions }); }
@@ -250,16 +254,16 @@ export function preferredAgent() {
 // The agent askAgent starts when none runs, one per game: a second request meanwhile (a second click while the sign-in
 // check takes a few seconds, another button) goes to that same agent, never starts a second one.
 const firstStart = new Map(); // projectId -> Promise of the new agent's terminal id (null: it did not start)
-export function startFirstAgent(agentId) {
+export function startFirstAgent(agentId, opts) {
   const key = state.project?.id;
-  if (!firstStart.has(key)) firstStart.set(key, startAgent(agentId).finally(() => firstStart.delete(key)));
+  if (!firstStart.has(key)) firstStart.set(key, startAgent(agentId, opts).finally(() => firstStart.delete(key)));
   return firstStart.get(key);
 }
 
 // Sends a request to an agent: the one given (sessionId), else the focused one (or the chief). Starts an agent if
 // none runs. quiet: a note from Brique itself (no tab switch, no toast; it may go together with other notes).
 // stay: the page shown stays. fresh: a new conversation, even when others are open.
-export async function askAgent(text, { sessionId = null, agentId = null, fresh = false, quiet = false, stay = false } = {}) {
+export async function askAgent(text, { sessionId = null, agentId = null, fresh = false, quiet = false, stay = false, copie = false } = {}) {
   const chosen = sessionId ? state.sessions.get(sessionId) : null;
   // A note for one agent never goes to another one instead.
   if (quiet && sessionId && (!chosen || chosen.status === 'exited')) return false;
@@ -272,7 +276,7 @@ export async function askAgent(text, { sessionId = null, agentId = null, fresh =
       toast('Aucune IA installée. Ouvre « Connexions » pour en ajouter une.', 'error');
       return false;
     }
-    const id = await startFirstAgent(who);
+    const id = await startFirstAgent(who, { copie });
     if (!id) return false;
     target = state.sessions.get(id);
     if (!target) return false;
@@ -330,8 +334,8 @@ export function initTeam() {
     s.meta = meta;
     update({ sessions: state.sessions });
   });
-  term.onQueue(({ id, count }) => {
-    setWaiting(id, count);
+  term.onQueue(({ id, count, items }) => {
+    setWaiting(id, count, items);
     if (state.sessions.has(id)) update({ sessions: state.sessions });
   });
   team.onNews(({ projectId, text }) => { if (projectId === state.project?.id) toast(text, 'ok', 6000); });

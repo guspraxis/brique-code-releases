@@ -126,6 +126,11 @@ contextBridge.exposeInMainWorld('brique', {
     // opts { buffer: false }: the status only, without the terminal's output.
     snapshot: (id, opts) => call('term:snapshot', id, opts),
     list: (projectId) => call('term:list', projectId),
+    // The AIs of every project. onOpen: a notification was clicked ({ projectId, id }).
+    everywhere: () => call('term:partout'),
+    onOpen: (fn) => on('agent:open', fn),
+    // A request that still waits, taken back: its text, or null when it already went.
+    takeBack: (id, n) => call('agent:retirer', id, n),
     onData: (fn) => on('term:data', fn),
     onStatus: (fn) => on('term:status', fn),
     onExit: (fn) => on('term:exit', fn),
@@ -140,7 +145,7 @@ contextBridge.exposeInMainWorld('brique', {
     relay: (id, agentId) => call('agent:relay', id, agentId),
     onTrust: (fn) => on('term:trust', fn),
     onSize: (fn) => on('term:size', fn),
-    // How many requests wait for an agent.
+    // The requests that wait for an agent ({ id, count, items: [{ n, text }] }).
     onQueue: (fn) => on('agent:queue', fn),
     onFinished: (fn) => on('agent:finished', fn),
     // A remark for the agent that made something (tag), or the chief.
@@ -213,6 +218,7 @@ contextBridge.exposeInMainWorld('brique', {
     read: (projectId, file) => call('fichiers:read', projectId, file),
     write: (projectId, file, text, at) => call('fichiers:write', projectId, file, text, at),
     search: (projectId, words) => call('fichiers:search', projectId, words),
+    names: (projectId) => call('fichiers:names', projectId),
   },
   apercu: {
     state: (projectId) => call('apercu:state', projectId),

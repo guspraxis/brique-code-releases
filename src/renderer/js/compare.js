@@ -73,7 +73,7 @@ export function renderCompare(root) {
 
   async function see(s) {
     const { patch, cut } = await window.brique.espaces.changes(pid, s.copy);
-    const m = modal({ title: s.name, wide: true, body: diffView(patch, { cut }), onClose: () => leave() });
+    const m = modal({ title: s.name, wide: true, body: diffView(patch, { cut, to: s.term && state.sessions.has(s.term) ? () => s.term : null }), onClose: () => leave() });
     const leave = onGameLeft(pid, () => m.close());
   }
 

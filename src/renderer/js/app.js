@@ -74,6 +74,15 @@ export async function openProject(project, { firstPrompt = null, ready = true } 
   }
 }
 
+// One conversation, of any project.
+export async function openTalk(projectId, id) {
+  if (state.project?.id !== projectId) {
+    const p = (await window.brique.projects.list()).find((x) => x.id === projectId);
+    if (p) await openProject(p, { ready: false });
+  }
+  if (state.project?.id === projectId) update({ view: 'workspace', tab: 'swarm', nouvelle: false, maximizedId: null, ...(state.sessions.has(id) ? { focusedId: id } : {}) });
+}
+
 // « Partager »: shows what goes in the .zip before making it.
 const megas = (n) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',')} Mo`;
 async function shareGame() {
@@ -142,6 +151,7 @@ function wireEvents() {
     const session = state.sessions.get(id);
     if (session) { session.status = 'exited'; update({ sessions: state.sessions }); }
   });
+  api.term.onOpen(({ projectId, id }) => openTalk(projectId, id));
   api.term.onFinished((meta) => {
     if (meta.projectId === state.project?.id) toast(`${meta.name} #${meta.number} a terminé.`, 'ok');
   });
@@ -151,7 +161,7 @@ function wireEvents() {
 
 async function init() {
   wireEvents();
-  initSidebar(document.getElementById('sidebar'), { openProject });
+  initSidebar(document.getElementById('sidebar'), { openProject, openTalk });
   initHud(document.getElementById('hud'));
   initUpdates();
   initAsks();

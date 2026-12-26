@@ -1,4 +1,4 @@
-# Brique Code 0.28.0
+# Brique Code 0.29.0
 
 La page Mémoire classe les fiches par module, type et étiquette. Elle propose une corbeille, trois profils de rappel et une synthèse de reprise. Les nouvelles versions enregistrent aussi le plan et les fiches. Historique peut restaurer le code, la mémoire ou les deux. Les projets 0.27 restent en Markdown.
 
@@ -25,3 +25,4 @@ Sous Windows, le parcours de publication lance aussi les tests sur l’applicati
 - Les trois profils limitent les rappels en caractères. Le panneau Contexte sépare les estimations de texte des tokens remontés par les agents.
 - Une fiche marquée « À vérifier » reste consultable par recherche explicite. Les empreintes couvrent les fichiers ordinaires du projet de 2 Mio au plus, au moment de créer ou de modifier la fiche. Une ancienne note sans empreinte conserve le comportement de la version précédente.
 - Les sauvegardes de mémoire sont locales. Pour conserver tout l’historique sur un autre ordinateur, il faut aussi transférer le dossier caché `.brique/versions/` avec le projet. Un clone Git du code seul ne contient pas les historiques privés.
+- Claude passe par son canal officiel (`canal-claude.js`). Un dossier qui a déjà son `.claude` et que Claude n’a pas encore approuvé s’ouvre d’abord dans le terminal : ce canal ne pose pas la question de confiance.

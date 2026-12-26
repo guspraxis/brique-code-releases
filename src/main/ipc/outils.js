@@ -28,6 +28,7 @@ function register(ctx) {
   handle('fichiers:list', (id, rel) => fichiers.list(project(id).dir, rel));
   handle('fichiers:read', (id, rel) => fichiers.read(project(id).dir, rel));
   handle('fichiers:write', (id, rel, text, at) => fichiers.write(project(id).dir, rel, text, at));
+  handle('fichiers:names', (id) => fichiers.names(project(id).dir));
   handle('fichiers:search', (id, words) => fichiers.search(project(id).dir, words));
 
   handle('apercu:state', (id) => ctx.apercu.state(id));

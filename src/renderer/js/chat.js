@@ -4,7 +4,7 @@ import { state, agentInfo } from './store.js';
 import { markdown, codeBlock } from './md.js';
 import { diffView } from './diff.js';
 import { hasTrustPrompt, answerTrust } from './xterms.js';
-import { pendingCount, goBack, resumeAgents, restartAgent, askAgent } from './agents.js';
+import { pendingCount, queueOf, goBack, resumeAgents, restartAgent, askAgent } from './agents.js';
 import { preuve, TESTER, REPARER } from './preuve.js';
 import { undoLast, CHANGE } from './pane-menu.js';
 import { photo, enlarge } from './regard.js';
@@ -23,6 +23,12 @@ function talk(id) {
 }
 
 // A request that just left: shown at once, until the conversation itself has it.
+// What the person asked in this conversation, the last one at the end.
+export function requestsOf(id) {
+  const t = known.get(id);
+  return t ? [...[...t.items.values()].filter((x) => x.k === 'toi' && !x.brique), ...t.waiting].map((x) => x.text) : [];
+}
+
 export function noteSent(id, text) {
   talk(id).waiting.push({ text, at: Date.now() });
 }
@@ -179,7 +185,7 @@ function summary(items, me) {
   return said.join(' · ') || (acts ? count(acts, 'action') : '');
 }
 
-export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
+export function chatView({ onTerminal, onFix, onAgain, onPlan, onTakenBack }) {
   const list = h('div', { class: 'chat-list' });
   const live = h('div', { class: 'chat-live' });
   const writing = h('div', { class: 'chat-writing', hidden: true });
@@ -386,7 +392,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
       if (!shown.hidden) { shown.hidden = true; see.lastChild.textContent = 'Voir les changements'; return; }
       see.disabled = true;
       try {
-        if (!shown.children.length) for (const v of made) { const { patch } = await window.brique.versions.changes(pid, v.hash); shown.append(diffView(patch, { closed: total('files') > 3 })); }
+        if (!shown.children.length) for (const v of made) { const { patch } = await window.brique.versions.changes(pid, v.hash); shown.append(diffView(patch, { closed: total('files') > 3, to: () => id })); }
         shown.hidden = false;
         see.lastChild.textContent = 'Cacher';
       } catch (err) { toast(err.message, 'error'); } finally { see.disabled = false; }
@@ -418,18 +424,22 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
     const t = talk(id);
     const info = agentInfo(s.meta.agentId);
     const queued = pendingCount(id);
-    const waiting = t.waiting.filter((w) => Date.now() - w.at < 30 * 60000);
+    const queue = queueOf(id);
+    const waiting = t.waiting.filter((w) => Date.now() - w.at < 30 * 60000 && !queue.some((q) => q.text === w.text.trim()));
     const just = t.question && !t.question.key && t.question.text === answered.text && Date.now() - answered.at < 2500;
     const asks = just ? '' : t.question ? 'question' : t.asking ? 'terminal' : hasTrustPrompt(id) ? 'dossier' : '';
     const items = [...t.items.values()];
     const now = [...items].reverse().find((x) => x.k === 'action' && x.ok === null);
     const lastMe = [...items].reverse().find((x) => x.k === 'toi');
     const since = Math.max(lastMe?.at || 0, waiting[0]?.at || 0);
-    const key = JSON.stringify([s.status, asks, t.question, queued, waiting, now?.i, s.meta.limite?.until, s.meta.droits, t.perdue, t.quiet]);
+    const key = JSON.stringify([s.status, asks, t.question, queued, waiting, queue, now?.i, s.meta.limite?.until, s.meta.droits, t.perdue, t.quiet]);
     if (key === liveKey && !force) { const c = live.querySelector('.chat-clock'); if (c && since) c.textContent = clock(Date.now() - since); return; }
     const wasBusy = liveKey && /^\["(busy|starting)"/.test(liveKey);
     liveKey = key;
-    live.replaceChildren(...waiting.map((w) => h('div', { class: 'me sending', title: queued ? 'Partira dès que l’IA est prête' : '' }, w.text)));
+    live.replaceChildren(...waiting.map((w) => h('div', { class: 'me sending' }, w.text)), ...queue.map((q) => h('div', { class: 'me-line waits' },
+      h('button', { class: 'icon-btn wait-edit', title: 'Modifier', 'aria-label': 'Modifier', onclick: () => takeBack(q, true) }, icon('pencil')),
+      h('button', { class: 'icon-btn wait-drop', title: 'Ne pas envoyer', 'aria-label': 'Ne pas envoyer', onclick: () => takeBack(q, false) }, icon('x')),
+      h('div', { class: 'me sending', title: 'Partira dès que l’IA est prête' }, q.text))));
     if (asks === 'question') live.append(questionBox(t.question, info));
     else if (asks) live.append(h('div', { class: 'chat-ask' }, h('b', {}, asks === 'dossier' ? `${info.name} demande s’il peut travailler dans ce dossier` : `${info.name} attend ta réponse`), h('div', { class: 'row' },
       asks === 'dossier' ? h('button', { class: 'btn primary small', onclick: () => { answerTrust(id, s.meta.agentId); drawLive(); } }, icon('check'), 'Oui, je fais confiance') : h('button', { class: 'btn primary small', onclick: onTerminal }, 'Répondre dans son terminal'))));
@@ -453,6 +463,17 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan }) {
     }
     if (wasBusy && !working()) { draw(); loadVersions(); }
     if (stick) toEnd();
+  }
+
+  // A request that still waits: back in the box to be changed, or dropped.
+  async function takeBack(q, edit) {
+    const from = id;
+    const text = await window.brique.term.takeBack(from, q.n).catch(() => null);
+    if (text === null) { toast('Trop tard : elle est déjà partie.', 'error'); return; }
+    const t = talk(from);
+    t.waiting = t.waiting.filter((w) => w.text.trim() !== text);
+    drawLive(true);
+    if (edit) onTakenBack(text);
   }
 
   function questionBox(q, info) {

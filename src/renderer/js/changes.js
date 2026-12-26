@@ -45,7 +45,7 @@ export function renderChanges(root) {
   async function see(c) {
     try {
       const { patch, cut } = await api.changes(pid, c.n);
-      const m = modal({ title: c.message || 'Changements', wide: true, body: diffView(patch, { cut }), onClose: () => leave() });
+      const m = modal({ title: c.message || 'Changements', wide: true, body: diffView(patch, { cut, to: c.id ? () => c.id : null }), onClose: () => leave() });
       const leave = onGameLeft(pid, () => m.close());
     } catch (err) { toast(err.message, 'error'); }
   }

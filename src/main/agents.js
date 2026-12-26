@@ -19,6 +19,7 @@ function claudeOffTools({ bash = Boolean(require('./paths').gitBash()) } = {}) {
 const CLAUDE_FLAGS_FILE = '.brique/claude-settings.json';
 const { RULES } = require('./linked');
 const modeles = require('./modeles');
+const claudeCanal = require('./canal-claude');
 
 const AGENTS = [
   {
@@ -197,6 +198,19 @@ function withFolders(project, additionalDirectories) {
 
 // Command that starts an agent inside a project. Its files (.brique/) are written by projects.js before.
 // fresh: « Remise à zéro automatique des longues conversations » (Réglages). reglage: modeles.js.
+// By its channel, Claude Code does not ask whether the folder is trusted. Its terminal asks first when the folder has
+// settings that can run programs (.claude).
+function claudeTrusts(project, home = os.homedir()) {
+  if (require('./projects').untrustedImport(project)) return false;
+  if (!fs.existsSync(path.join(project.dir, '.claude'))) return true;
+  const plain = (p) => path.resolve(p).split(path.sep).join('/');
+  try {
+    const { projects = {} } = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR || home, '.claude.json'), 'utf8'));
+    const yes = Object.keys(projects).filter((p) => projects[p]?.hasTrustDialogAccepted).map((p) => p.replace(/\\/g, '/').replace(/\/$/, ''));
+    return yes.some((p) => plain(project.dir) === p || plain(project.dir).startsWith(`${p}/`));
+  } catch { return false; }
+}
+
 function launchCommand(agentId, project, { resume = false, sessionId = null, reglage = null, reglageChanged = false, fresh = true, espace = null, partout = false, droits = 'auto' } = {}) {
   const agent = byId(agentId);
   if (!agent) return null;
@@ -227,6 +241,7 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, reg
     if (more.length && require('./projects').untrustedImport(project)) args.push('--add-dir', ...more);
     else if (more.length) args[args.indexOf('--settings') + 1] = withFolders(project, [...own, ...open]);
     args.push(...strength, ...session);
+    if (claudeTrusts(project)) canal = { kind: 'claude', args: [...claudeCanal.ARGS, ...args], session, resume, id: sessionId, reglage: modeles.clean(reglage), env: claudeCanal.ENV };
   } else if (agent.id === 'codex') {
     const askFirst = require('./projects').untrustedImport(project);
     args = [...session, ...strength, ...codexArgs({ askFirst, project: project.nu ? null : project, droits })];
@@ -567,7 +582,7 @@ function installCommand(agentId) {
 }
 
 module.exports = {
-  personalFolders,
+  claudeTrusts,  personalFolders,
   userCodexServers, codexArgs, AGENTS, byId, installed, catalog, launchCommand,
   loginCommand, installCommand, loginStatus, knownLoginStatus, sessionArgs, CLAUDE_OFF_TOOLS, CLAUDE_IDLE_TOOLS, claudeOffTools, CLAUDE_FLAGS_FILE,
   // Sign-in (Connexions, « Bien démarrer », « Connecte ton IA », an agent whose sign-in is gone).

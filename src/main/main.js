@@ -18,7 +18,7 @@ const memoire = require('./memoire');
 const { Versions } = require('./versions');
 const { Espaces, placeOf } = require('./espaces');
 const { Assemblage } = require('./assemblage');
-const { Limites } = require('./limites');
+const { Limites, noteClaude } = require('./limites');
 const { Modeles } = require('./modeles');
 const { Taches } = require('./taches');
 const { Comparer } = require('./comparer');
@@ -266,12 +266,10 @@ function checkReport(id) {
   }, 20000);
 }
 
-function notifyFinished(meta) {
+function notifyFinished(id, meta) {
   if (!meta || meta.kind !== 'agent' || ctx.chef?.atWork(meta)) return;
-  send('agent:finished', meta);
-  if (win && !win.isFocused() && Notification.isSupported()) {
-    new Notification({ title: 'Brique Code', body: `${meta.name} #${meta.number} a terminé sa tâche.` }).show();
-  }
+  send('agent:finished', { ...meta, id });
+  notifyDesktop(`${meta.name} #${meta.number} a terminé sa tâche.`, 'agent:open', { id, projectId: meta.projectId });
 }
 
 // The team requests of a project, read while it is open. Not in a shared project the person has not looked at yet: a
@@ -364,6 +362,7 @@ app.whenReady().then(() => {
   };
   ctx.direct = new Direct({
     droits: droitsOf,
+    canal: (id) => Boolean(terminals.snapshot(id, { buffer: false })?.canal),
     hold: (id, on) => terminals.hold(id, on),
     works: (id, on) => terminals.says(id, on),
     rules: (id, mode, body) => {
@@ -378,7 +377,7 @@ app.whenReady().then(() => {
       const more = out?.hookSpecificOutput;
       return { ...out, hookSpecificOutput: { ...more, hookEventName: 'UserPromptSubmit', additionalContext: [more?.additionalContext, `Brique : ${chief}.`].filter(Boolean).join('\n') } };
     },
-    asked: (id, q) => { const s = terminals.snapshot(id, { buffer: false }); if (s) notifyDesktop(`${s.meta.name} #${s.meta.number} ${q.title}.`); },
+    asked: (id, q) => { const s = terminals.snapshot(id, { buffer: false }); if (s) notifyDesktop(`${s.meta.name} #${s.meta.number} ${q.title}.`, 'agent:open', { id, projectId: s.meta.projectId }); },
     reason: (id, request) => {
       const s = terminals.snapshot(id, { buffer: false });
       const project = s && projects.get(s.meta.projectId);
@@ -391,6 +390,8 @@ app.whenReady().then(() => {
   });
   terminals.on('answered', ({ id }) => ctx.direct.drop(id));
   terminals.question = (id, question, done) => ctx.direct.ask(id, question, done);
+  terminals.permission = (id, body, done) => ctx.direct.hook(id, body, done);
+  terminals.on('forfait', ({ limits }) => noteClaude(limits));
   terminals.on('terminal', ({ id }) => { const meta = terminals.snapshot(id, { buffer: false })?.meta; if (meta) send('term:meta', { id, meta }); });
   terminals.on('modele', ({ id, meta }) => send('term:meta', { id, meta }));
   terminals.on('modeles', ({ meta, liste }) => ctx.modeles.told(meta.agentId, liste));
@@ -464,7 +465,7 @@ app.whenReady().then(() => {
         const next = meta.taille ? 'Confie-la à nouveau avec le même nom : une autre IA la prendra.' : `Elle reprend seule ${limite.said ? hour : 'dès que possible'}. Continue ce qui ne dépend pas d’elle.`;
         ctx.tellReport(projectId, owes.chief, `L’aide « ${owes.name} » a atteint la limite de son abonnement. ${next}`, { now: true });
       }
-      notifyDesktop(`${meta.name} #${meta.number} a atteint sa limite${limite.said ? `, reprise ${hour}` : ''}.`);
+      notifyDesktop(`${meta.name} #${meta.number} a atteint sa limite${limite.said ? `, reprise ${hour}` : ''}.`, 'agent:open', { id, projectId });
     };
     if (prefs.get('relais') !== true) { wait(); return; }
     ctx.relay(id).catch((err) => { log.warn('relais', { message: err.message }); wait(); });
@@ -572,7 +573,7 @@ app.whenReady().then(() => {
     if (statusMeta?.kind === 'agent') boardLater(statusMeta.projectId);
     if (payload.finished) {
       const meta = terminals.snapshot(payload.id, { buffer: false })?.meta;
-      notifyFinished(meta);
+      notifyFinished(payload.id, meta);
       if (meta?.teamName) checkReport(payload.id);
     }
     if (payload.status === 'ready' && !payload.asking) ctx.chef.over(payload.id);

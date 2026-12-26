@@ -9,7 +9,8 @@ import { copyText, toDecide } from './changes.js';
 import { droitsMenu } from './droits-ui.js';
 import { modeleMenu } from './modele-ui.js';
 import { paneMenu, showTokens } from './pane-menu.js';
-import { chatView, readable } from './chat.js';
+import { chatView, readable, requestsOf } from './chat.js';
+import { filePicker, recall } from './input-help.js';
 import { regardView } from './regard.js';
 import { askCompare, compareLine } from './compare.js';
 import { savedRequests } from './saved-requests.js';
@@ -55,6 +56,7 @@ export function renderSwarm(root) {
   // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
   target.addEventListener('change', () => {
     modele.refresh();
+    drawOffer();
     if (target.value === COMPARE) { input.focus(); return; }
     if (state.nouvelle) { input.focus(); return; }
     if (spare()) { startFirstAgent(target.value); return; }
@@ -81,18 +83,33 @@ export function renderSwarm(root) {
       if (id) await window.brique.agents.changeDroits(id, value); else { nextDroits = await window.brique.agents.nextDroits(value); droits.show(value); }
     } catch (err) { toast(err.message, 'error'); }
   }
-  const sendBar = h('div', { class: 'send-bar' }, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
+  const files = filePicker(input, projectId);
+  const before = recall(input, () => requestsOf(state.nouvelle ? null : state.focusedId), () => { autosize(); saveDraft(); });
+  const sendBar = h('div', { class: 'send-bar' }, files.el, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
     onPlan: async () => { const s = state.sessions.get(droitsOf); if (!s) return; await setDroits(s.id, 'auto'); await askAgent('Fais ce plan.', { sessionId: s.id }); },
     onTerminal: () => setVue('terminal'),
     onAgain: (text) => { input.value = text; saveDraft(); input.focus(); autosize(); },
+    onTakenBack: (text) => { input.value = input.value.trim() ? `${text}\n${input.value}` : text; saveDraft(); input.focus(); autosize(); },
     onFix: () => { if (!input.value.trim()) input.value = 'À corriger : '; input.focus(); autosize(); },
   });
   const compared = compareLine();
   const team = teamLine();
   const asked = askLine(projectId);
+  // Another AI already works in the project: the new one can have its own copy.
+  const copyBox = h('input', { type: 'checkbox' });
+  const copySays = h('small', {});
+  const copyOffer = h('label', { class: 'switch copy-offer', hidden: true }, copyBox, h('span', {}, 'La faire travailler dans sa copie ?', copySays));
+  let always = false; // « Je valide chaque travail »: each one has its copy already
+  window.brique.espaces?.settings({}).then((s) => { always = s.valider; }, () => {});
+  function drawOffer() {
+    const others = state.nouvelle && !always && window.brique.espaces ? liveSessions().filter((s) => !s.meta.prete && !s.meta.espace && !s.meta.teamName) : [];
+    copyOffer.hidden = !others.length || target.value === COMPARE;
+    if (copyOffer.hidden) { copyBox.checked = false; return; }
+    copySays.textContent = `${agentInfo(others[0].meta.agentId).name} est déjà dans ce projet. Dans sa copie, la nouvelle ne le gêne pas : Brique teste son travail, puis l’ajoute.`;
+  }
   const chatHead = h('div', { class: 'chat-head', style: { display: 'none' } });
-  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, team.el, asked.el, chips, sendBar));
+  const swarm = h('div', { class: 'swarm' }, panes, chatHead, chat.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, team.el, asked.el, copyOffer, chips, sendBar));
   acceptDrops(sendBar, add);
   acceptDrops(emptyBox, add);
 
@@ -141,6 +158,7 @@ export function renderSwarm(root) {
   clear(root).append(swarm, regard.el);
 
   input.addEventListener('keydown', (e) => {
+    if (e.isComposing || files.key(e) || before(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
   });
   input.addEventListener('input', () => { autosize(); saveDraft(); });
@@ -163,7 +181,7 @@ export function renderSwarm(root) {
       sent = attached;
       if (!text && !attached.length) return;
       const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
-      ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle });
+      ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle, copie: copyBox.checked });
     } finally {
       sending = false;
       sendBtn.disabled = false;
@@ -378,8 +396,9 @@ export function renderSwarm(root) {
     });
     // Terminals take their new size once the layout changed.
     if (!reading && n) requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
-    if (!n) renderEmpty(emptyBox);
+    if (!n) renderEmpty(emptyBox, () => ({ copie: copyBox.checked }));
     renderTargets();
+    drawOffer();
   }
 
   // Above a conversation: which AI, its state, and what can be done with it.
@@ -469,7 +488,7 @@ export function renderSwarm(root) {
   };
 }
 
-function renderEmpty(box) {
+function renderEmpty(box, options) {
   const installed = state.catalog.filter((a) => a.installed);
   // « Pause » of last time: the whole team comes back with its conversations.
   const paused = !state.nouvelle && pausedSession();
@@ -487,7 +506,7 @@ function renderEmpty(box) {
     h('p', { class: 'muted swarm-place' }, icon(lieuIcon(state.project)), h('span', {}, lieuText(state.project)), h('button', { class: 'btn subtle small', title: 'Un nouveau dossier, un dossier du PC ou un dépôt GitHub', onclick: () => update({ view: 'home' }) }, 'Changer')),
     installed.length
       ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
-        class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startFirstAgent(a.id),
+        class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startFirstAgent(a.id, options()),
       }, h('span', { class: 'mark' }), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
       : h('div', { style: { marginTop: '20px' } },
         h('p', { class: 'muted' }, 'Aucune IA n’est installée sur ce PC.'),

@@ -14,9 +14,9 @@ class Direct {
   // hold(id, on): its terminal counts as waiting for the person. asked(id): a new question.
   // reason(id, request): why Brique's guard wants a yes for this command, or null.
   // rules(id, mode, body): what Brique answers before an action or a request (agent-hook.js). works(id, on): it started, or ended.
-  // droits(id): Demander, Plan, Auto or Bypass (droits.js).
-  constructor({ hold = () => {}, asked = () => {}, reason = () => null, rules = () => null, works = () => {}, droits = () => 'auto' } = {}) {
-    Object.assign(this, { hold, asked, reason, rules, works, droits });
+  // droits(id): Demander, Plan, Auto or Bypass (droits.js). canal(id): its channel gives what it writes.
+  constructor({ hold = () => {}, asked = () => {}, reason = () => null, rules = () => null, works = () => {}, droits = () => 'auto', canal = () => false } = {}) {
+    Object.assign(this, { hold, asked, reason, rules, works, droits, canal });
     this.kept = new Map(); // terminal id -> what the person said not to ask again, with « Demander »
     this.texts = new Map(); // terminal id -> { message, text, final, at }
     this.waiting = new Map(); // terminal id -> its questions, oldest first
@@ -26,7 +26,7 @@ class Direct {
   // One request of a hook. done(output): what the hook answers. Gives back what to call if the hook goes away.
   hook(id, body, done) {
     if (body.hook_event_name === 'MessageDisplay') {
-      if (!body.agent_id) this.wrote(id, body);
+      if (!body.agent_id && !this.canal(id)) this.wrote(id, body);
       done(null);
     } else if (body.hook_event_name === 'PermissionRequest') {
       if (this.droits(id) === 'bypass' && !TALKS.test(body.tool_name)) done(permission({ behavior: 'allow' }));

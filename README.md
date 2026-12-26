@@ -44,7 +44,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.28.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.29.0](REPRISE.md)
 
 ## Lancer
 

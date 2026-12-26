@@ -260,6 +260,7 @@ const tests = [
   { name: 'terminals', script: 'ui-terminals.js' },
   { name: 'tabs', script: 'ui-onglets.js' },
   { name: 'chat screen', script: 'ui-conversation.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
+  { name: 'requests', script: 'ui-demandes.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'new conversation', script: 'ui-depart.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' }, envFor: showsMockUp, after: talkInBin },
   { name: 'ready ahead', script: 'ui-avance.js', env: { BRIQUE_AVANCE: '1' } },
   { name: 'live', script: 'ui-direct.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },

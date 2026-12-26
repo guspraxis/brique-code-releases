@@ -184,6 +184,13 @@
 .diff pre .plus { background: var(--green-soft); }
 .diff pre .minus { background: var(--red-soft); }
 .diff pre .at { color: var(--blue); }
+.diff pre .can { cursor: pointer; }
+.diff pre .can:hover { box-shadow: inset 3px 0 var(--accent); }
+.diff-note { position: sticky; left: 12px; display: grid; gap: 6px; width: min(560px, 90%); margin: 4px 12px 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font: 13px/1.45 var(--font); white-space: normal; }
+.diff-note textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2); color: inherit; font: inherit; resize: vertical; }
+.diff-said { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: pre-wrap; cursor: pointer; }
+.diff-bar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.diff-bar[hidden] { display: none; }
 .change-list > .form-card:first-child { border-top: 0; }
 .change-card.todo { padding-left: 14px; border-left: 3px solid var(--yellow); }
 .change-card .row { flex-wrap: wrap; }

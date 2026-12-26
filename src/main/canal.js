@@ -19,9 +19,9 @@ const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
 class Canal {
   // command: { file, args, env, canal: { args, … } }. rules(action): { ok }, { refuse: why } or { ask: why } (accord.js).
-  constructor({ command, cwd, env, name = 'IA', terminal, rules = () => ({ ask: '' }), start = spawn }) {
-    Object.assign(this, { command, cwd, env, name, terminal, rules, start, options: command.canal });
-    this.on = { data: [], exit: [], etat: [], texte: [], conversation: [], demande: [], pas: [], terminal: [], modele: [], modeles: [] };
+  constructor({ command, cwd, env, name = 'IA', terminal, rules = () => ({ ask: '' }), held = () => false, start = spawn }) {
+    Object.assign(this, { command, cwd, env, name, terminal, rules, held, start, options: command.canal });
+    this.on = { data: [], exit: [], etat: [], texte: [], conversation: [], demande: [], pas: [], terminal: [], modele: [], modeles: [], permission: [], forfait: [] };
     this.calls = new Map(); // what Brique asked the program: id -> { resolve, reject }
     this.questions = [];
     this.waiting = []; // requests typed before it is ready
@@ -44,6 +44,7 @@ class Canal {
   // 'etat': it started or stopped working. 'texte' ({ message_id, delta }): what it writes. 'conversation' (id).
   // 'pas' (files it changed): an action is over, the moment to tell it something (glisse). 'terminal': the real one took over.
   // 'modele' ({ modele, effort }): what it works with now. 'modeles': those it can take (modeles.js).
+  // 'permission' (body, done): the same as Claude Code's hook (direct.js). 'forfait': how much of the subscription is used.
   // 'demande' (question, done): a question for the person; gives back what to call if it no longer waits.
   ecoute(what, cb) { this.on[what].push(cb); }
   say(what, ...args) {
@@ -53,6 +54,8 @@ class Canal {
 
   get pid() { return this.inner ? this.inner.pid : this.child?.pid; }
   etat() { return this.inner ? null : { pret: this.ready, occupe: this.busy, vu: this.readAt || 0 }; }
+
+  args() { return this.options.args; }
 
   async open() {
     if (this.killed) return;
@@ -72,7 +75,7 @@ class Canal {
     };
     const late = setTimeout(() => lost('pas de réponse'), OPEN_MS);
     try {
-      child = this.child = this.start(this.command.file, this.options.args, { cwd: this.cwd, env: { ...this.env, ...this.options.env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = this.child = this.start(this.command.file, this.args(), { cwd: this.cwd, env: { ...this.env, ...this.options.env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       let rest = '';
       this.child.stdout.setEncoding('utf8');
       this.child.stdout.on('data', (d) => {
@@ -186,6 +189,10 @@ class Canal {
     let m;
     try { m = JSON.parse(line); } catch { return; }
     this.readAt = Date.now();
+    this.received(m);
+  }
+
+  received(m) {
     if (m.method && m.id !== undefined) {
       Promise.resolve().then(() => this.asked(m.method, m.params || {}, m.id)).then((result) => {
         if (result !== undefined) this.send({ id: m.id, result });

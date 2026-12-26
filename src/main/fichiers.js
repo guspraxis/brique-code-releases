@@ -73,4 +73,17 @@ function search(dir, words) {
   return [...names, ...lines];
 }
 
-module.exports = { list, read, write, search, place };
+// The paths of the project's files, for « @ » in a request. The files near the top first in a big project.
+function names(dir, max = 20000) {
+  const end = Date.now() + 1500;
+  const out = [];
+  const todo = [''];
+  while (todo.length && out.length < max && Date.now() < end) {
+    let found = [];
+    try { found = list(dir, todo.shift()); } catch { continue; }
+    for (const e of found) (e.folder ? todo : out).push(e.path);
+  }
+  return out;
+}
+
+module.exports = { names, list, read, write, search, place };

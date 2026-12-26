@@ -33,7 +33,8 @@ class Delivery extends EventEmitter {
   constructor({ terminals, send, held = () => false, watchdogMs = WATCHDOG_MS, gatherMs = GATHER_MS, gatherMaxMs = GATHER_MAX_MS, draftMs = DRAFT_MS, retryMs = RETRY_MS, now = Date.now }) {
     super();
     Object.assign(this, { terminals, send, held, watchdogMs, gatherMs, gatherMaxMs, draftMs, retryMs, now });
-    this.queues = new Map(); // terminal id -> { items: [{ text, quiet, at }], sending, inFlight, watchdog, gather }
+    this.last = 0;
+    this.queues = new Map(); // terminal id -> { items: [{ n, text, quiet, at }], sending, inFlight, watchdog, gather }
     // After the other listeners (fresh-conversation.js types /clear on "ready" first: a request then follows it).
     terminals.on('status', ({ id, status }) => setImmediate(() => this.onStatus(id, status)));
     // The person sent or erased their line: what waited for it goes now.
@@ -56,6 +57,20 @@ class Delivery extends EventEmitter {
     return q ? q.items.length + q.sending : 0;
   }
 
+  // The person's requests not typed yet: they can still be taken back.
+  waiting(id) { return (this.queues.get(id)?.items || []).filter((i) => !i.quiet).map(({ n, text }) => ({ n, text })); }
+
+  // Its text, or null: it already went.
+  remove(id, n) {
+    const items = this.queues.get(id)?.items || [];
+    const i = items.findIndex((x) => x.n === n && !x.quiet);
+    if (i < 0) return null;
+    const [{ text }] = items.splice(i, 1);
+    this.changed(id);
+    this.deliver(id);
+    return text;
+  }
+
   // Something is on its way to that agent: waiting, being prepared, or typed and not shown as work yet.
   active(id) {
     const q = this.queues.get(id);
@@ -71,7 +86,7 @@ class Delivery extends EventEmitter {
     const clean = String(text ?? '').trim();
     if (!snap || (snap.status === 'exited' && !evenStopped) || snap.meta?.kind !== 'agent' || !clean) return false;
     // first: before what waits already.
-    this.queue(id).items[first ? 'unshift' : 'push']({ text: clean, quiet: Boolean(quiet), at: this.now() });
+    this.queue(id).items[first ? 'unshift' : 'push']({ n: ++this.last, text: clean, quiet: Boolean(quiet), at: this.now() });
     this.changed(id);
     this.deliver(id);
     return this.queues.get(id)?.items.length || 0;
@@ -212,11 +227,11 @@ class Delivery extends EventEmitter {
     clearTimeout(q.watchdog);
     clearTimeout(q.gather);
     this.queues.delete(id);
-    this.emit('queue', { id, count: 0 });
+    this.emit('queue', { id, count: 0, items: [] });
   }
 
   changed(id) {
-    this.emit('queue', { id, count: this.pending(id) });
+    this.emit('queue', { id, count: this.pending(id), items: this.waiting(id) });
   }
 
   stop() {

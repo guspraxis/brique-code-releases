@@ -83,7 +83,7 @@ async function typeNow(ctx, id, text) {
 function view(ctx, s) {
   const snap = ctx.terminals.snapshot(s.id, { buffer: false });
   return {
-    id: s.id, meta: s.meta, status: s.status, trust: Boolean(s.trust), asking: Boolean(s.asking), pending: ctx.delivery?.pending(s.id) || 0,
+    id: s.id, meta: s.meta, status: s.status, trust: Boolean(s.trust), asking: Boolean(s.asking), pending: ctx.delivery?.pending(s.id) || 0, queue: ctx.delivery?.waiting(s.id) || [],
     cols: snap?.cols, rows: snap?.rows,
   };
 }
@@ -124,7 +124,8 @@ function conversationOf(project, slot) {
 }
 
 // An AI works in the project's folder. In its own copy (../assemblage.js): the ones that work side by side on tasks (team),
-// all of them with manual approval, and the one that takes over a copy left with work (copy). A promise only for these.
+// all of them with manual approval, the one the person wants there (copie), and the one that takes over a copy left with
+// work (copy). A promise only for these.
 function startAgent(ctx, opts) {
   const project = projects.get(opts.projectId);
   // An old conversation opened again: it goes on in the project itself, where it was had.
@@ -138,8 +139,8 @@ function startAgent(ctx, opts) {
   const list = records.read(project);
   const known = opts.slot && opts.resume ? list.find((r) => r.slot === opts.slot && r.agentId === opts.agentId) : null;
   const wanted = opts.copy || known?.espace || null;
-  const shared = !opts.team && !opts.seul && !assemblage.manual();
-  if (!wanted && (shared || (known && !opts.seul && !assemblage.manual()))) return startAgentFor(ctx, opts);
+  const shared = !opts.team && !opts.seul && !opts.copie && !known?.copie && !assemblage.manual();
+  if (!wanted && (shared || (known && !known.copie && !opts.seul && !assemblage.manual()))) return startAgentFor(ctx, opts);
   if (wanted && assemblage.running(project.id, wanted)) {
     if (opts.slot && ctx.agentSessions(project.id).some((s) => s.meta.slot === opts.slot && s.meta.espace === wanted)) return startAgentFor(ctx, opts);
     throw new Error('Une IA travaille déjà dans cette copie.');
@@ -149,12 +150,13 @@ function startAgent(ctx, opts) {
 }
 
 function ownCopy(ctx, project, opts, wanted, list) {
+  const known = opts.slot && list.find((r) => r.slot === opts.slot);
   projects.writeAgentFiles(project);
-  return ctx.assemblage.place(project, { wanted, alone: opts.seul, used: list.map((r) => r.espace).filter(Boolean), agentId: opts.agentId })
+  return ctx.assemblage.place(project, { wanted, alone: opts.seul || opts.copie || known?.copie, used: list.map((r) => r.espace).filter(Boolean), agentId: opts.agentId })
     .then((espace) => startAgentFor(ctx, { ...opts, espace }));
 }
 
-function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, reglage: wantedReglage = null, droits: wantedDroits = null, conversation = null, prete = false, seul = false, cols, rows }) {
+function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, role: wantedRole = null, team = null, espace = null, reglage: wantedReglage = null, droits: wantedDroits = null, conversation = null, prete = false, seul = false, copie = false, cols, rows }) {
   // « Supprimer ce projet » is stopping its agents (ipc/delete-game.js): a new one would hold the folder.
   if (ctx.removing?.has(String(projectId))) throw new Error('Ce projet est en train d’être supprimé.');
   const project = projects.get(projectId);
@@ -174,7 +176,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
   const list = records.read(project);
   const known = slot ? list.find((r) => r.slot === slot && r.agentId === agentId) || null : null;
   if (conversation && !/^[0-9a-f-]{8,64}$/i.test(conversation)) throw new Error('Conversation inconnue.');
-  const record = { ...(known || { slot: records.newSlot(), agentId, sessionId: conversation || undefined }), espace: espace || undefined };
+  const record = { ...(known || { slot: records.newSlot(), agentId, sessionId: conversation || undefined }), espace: espace || undefined, ...(copie ? { copie: true } : {}) };
   const hasChief = ctx.agentSessions(projectId).some((s) => s.meta.role === 'main');
   const role = hasChief ? 'helper' : wantedRole ? (wantedRole === 'main' ? 'main' : 'helper') : team ? 'helper' : 'main';
   const start = records.startSession(project, { ...record, role }, { resume: Boolean(resume), all: list });
@@ -236,7 +238,7 @@ function startAgentFor(ctx, { projectId, agentId, resume = false, slot = null, r
     // While « Reprendre » starts its agents, a helper the chief asks for meanwhile never drops the ones still to start.
     ...saved.filter((r) => r.slot !== record.slot && (slot || here.has(r.slot) || r.pausedAt || ctx.isResuming?.(projectId))),
     {
-      ...(known || {}), slot: record.slot, agentId, role, reglage: meta.reglage, droits: meta.droits, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace,
+      ...(known || {}), slot: record.slot, agentId, role, reglage: meta.reglage, droits: meta.droits, teamName: meta.teamName || undefined, number: meta.number, espace: record.espace, copie: record.copie,
       sessionId: ctx.terminals.conversation?.(started.id) || start.sessionId || (agentId === 'codex' && start.resume ? record.sessionId : undefined) || undefined,
       startedAt, endedAt: undefined, closedAt: undefined, clearedAt: undefined, legacy: undefined, pausedAt: undefined,
     },
@@ -680,6 +682,18 @@ function register(ctx) {
   // { buffer: false }: only the status, not the 400 K of output a page redraws a pane with.
   handle('term:snapshot', (id, opts) => ctx.terminals.snapshot(id, { buffer: opts?.buffer !== false }));
   handle('term:list', (projectId) => ctx.terminals.list((m) => m.projectId === projectId).map((s) => view(ctx, s)));
+
+  // The AIs of every project, for the list on the left.
+  handle('term:partout', () => ctx.terminals.list((m) => m.kind === 'agent' && !m.prete).filter((s) => s.status !== 'exited').map((s) => {
+    const project = projects.get(s.meta.projectId);
+    return project && !project.essai ? { id: s.id, projectId: project.id, project: project.name, agentId: s.meta.agentId, number: s.meta.number, teamName: s.meta.teamName || null, status: s.status, asking: Boolean(s.asking) } : null;
+  }).filter(Boolean));
+  // A request not typed yet, taken back by the person.
+  handle('agent:retirer', (id, n) => {
+    const text = ctx.delivery.remove(id, n);
+    if (text) for (const key of lastAsks.keys()) if (key.endsWith(`\n${id}\n${text}`)) lastAsks.delete(key);
+    return text;
+  });
 
   // A request for one agent (the page picked it: focused, chosen in the send bar...): it waits in that agent's queue
   // here, and goes when the agent is ready. quiet: a note from Brique (it may go together with other notes).

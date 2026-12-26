@@ -6,7 +6,7 @@ const { EventEmitter } = require('events');
 
 const { Terminal: Screen } = require('@xterm/headless');
 
-const CANAUX = { codex: () => require('./canal-codex').CanalCodex, acp: () => require('./canal-acp').CanalAcp };
+const CANAUX = { claude: () => require('./canal-claude').CanalClaude, codex: () => require('./canal-codex').CanalCodex, acp: () => require('./canal-acp').CanalAcp };
 const SCROLLBACK = 400 * 1024; // characters kept to redraw a pane after a view switch
 // Output goes to the pages in batches, all the agents together (one redraw): soon after a quiet moment (keys typed show
 // at once), then 20 times a second at most, once a second while nobody looks (away).
@@ -175,7 +175,7 @@ class Terminals extends EventEmitter {
     const terminal = () => this.spawnPty(command.file, command.args, { name: 'xterm-256color', cols, rows, cwd: place, env, useConptyDll: false });
     if (command.canal) meta.canal = true;
     const pty = command.canal
-      ? new (CANAUX[command.canal.kind]())({ command, cwd: place, env, name: meta.name, terminal, rules: (action) => this.rules(id, action) }) : terminal();
+      ? new (CANAUX[command.canal.kind]())({ command, cwd: place, env, name: meta.name, terminal, rules: (action) => this.rules(id, action), held: () => Boolean(this.sessions.get(id)?.held) }) : terminal();
     const session = {
       id, pty, meta, env, chunks: [], size: 0, pending: '',
       status: 'starting', bornAt: Date.now(), startedAt: Date.now(), lastOutput: Date.now(), lastWorking: 0, lastInput: 0, busySince: 0, exitCode: null,
@@ -199,6 +199,8 @@ class Terminals extends EventEmitter {
       pty.ecoute('modele', alive((modele) => { meta.modele = modele; this.emit('modele', { id, meta }); }));
       pty.ecoute('modeles', alive((liste) => this.emit('modeles', { id, meta, liste })));
       pty.ecoute('pas', alive((files = []) => this.emit('pas', { id, files })));
+      pty.ecoute('forfait', alive((limits) => this.emit('forfait', { id, limits })));
+      pty.ecoute('permission', alive((body, done) => this.permission?.(id, body, done)));
       pty.ecoute('demande', alive((question, done) => this.question?.(id, question, done)));
     }
     pty.onExit(({ exitCode }) => {

@@ -98,7 +98,7 @@ export function versionsBox() {
       const { patch } = await api.changes(projectId(), v.hash);
       modal({
         title: `Ce que « ${v.message} » a changé`, wide: true,
-        body: h('div', { class: 'version-patch' }, diffView(patch)),
+        body: h('div', { class: 'version-patch' }, diffView(patch, { to: () => state.focusedId })),
       });
     } catch (err) { toast(err.message, 'error'); }
   }

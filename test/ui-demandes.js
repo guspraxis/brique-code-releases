@@ -1,0 +1,112 @@
+// UI test: remarks on the lines of a change, « @ » and ↑ in the request box, a waiting request changed or dropped, a
+// second AI in its own copy, and the AIs of every project on the left.
+(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(60); } return false; };
+  const b = window.__brique;
+  const errors = [];
+  const check = (cond, msg) => { if (!cond) errors.push(msg); };
+  const $ = (s) => document.querySelector(s);
+  const all = (s) => [...document.querySelectorAll(s)];
+  const click = async (s) => { if (await until(() => $(s))) $(s).click(); else errors.push(`no ${s}`); };
+  const agent = () => b.state.sessions.get(b.state.focusedId);
+  const ready = () => until(() => agent()?.status === 'ready');
+  const input = () => $('.send-bar textarea');
+  const type = (text) => { input().value = text; input().setSelectionRange(text.length, text.length); input().dispatchEvent(new Event('input')); };
+  const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const send = (text) => { type(text); key(input(), 'Enter'); };
+
+  const project = await window.brique.projects.create({ name: 'Mon site de guitare' });
+  const other = await window.brique.projects.create({ name: 'Autre' });
+  await b.openProject(project);
+  await click('.agent-pick');
+  check(await ready(), 'ready');
+
+  // Remarks on lines.
+  send('ajoute un calendrier');
+  await click('.review-see');
+  check(await until(() => $('.review-diff .can.plus')), 'lines to click');
+  const first = $('.review-diff .can.plus');
+  const said = first.textContent.slice(1).trim();
+  first.click();
+  check(await until(() => document.activeElement === $('.diff-note textarea')), 'a box under the line');
+  $('.diff-note textarea').value = 'pas ce nom';
+  $('.diff-note textarea').dispatchEvent(new Event('input'));
+  key($('.diff-note textarea'), 'Enter');
+  check($('.diff-said')?.textContent === 'pas ce nom' && $('.diff-bar b').textContent === '1 remarque', `bar: ${$('.diff-bar')?.textContent}`);
+  all('.review-diff .can.plus')[1].click();
+  await until(() => $('.diff-note textarea'));
+  $('.diff-note textarea').value = 'garde cette ligne';
+  $('.diff-note textarea').dispatchEvent(new Event('input'));
+  check($('.diff-bar b').textContent === '2 remarques', 'two remarks');
+  await click('.diff-send');
+  const last = () => all('.me').at(-1)?.textContent || '';
+  check(await until(() => last().includes('pas ce nom') && last().includes('garde cette ligne')), `sent: ${last()}`);
+  check(/calendrier\.js, ligne \d+ : /.test(last()) && last().includes(said), `where: ${last()}`);
+  check(await until(() => !$('.diff-note')), 'the remarks leave');
+  await until(() => agent()?.status === 'busy', 3000);
+  await ready();
+
+  // « @ » and ↑.
+  type('regarde @calen');
+  check(await until(() => $('.file-pick button.on b')?.textContent === 'calendrier.js'), `files: ${$('.file-pick')?.textContent}`);
+  key(input(), 'Enter');
+  check(/^regarde \S*calendrier\.js $/.test(input().value) && $('.file-pick').hidden, `picked: ${input().value}`);
+  check(all('.me').length === 2, 'not sent by that Enter');
+  type('');
+  key(input(), 'ArrowUp');
+  check(input().value.includes('pas ce nom'), 'the last request is back');
+  key(input(), 'ArrowUp');
+  check(input().value === 'ajoute un calendrier', `the one before: ${input().value}`);
+  key(input(), 'ArrowDown');
+  key(input(), 'ArrowDown');
+  check(input().value === '', 'and down again');
+
+  // Waiting requests.
+  send('ATTENDRE 9 une longue tâche');
+  check(await until(() => agent()?.status === 'busy'), 'working');
+  for (const text of ['à changer', 'à jeter', 'à garder']) { send(text); await until(() => all('.waits').some((x) => x.textContent === text)); }
+  check(all('.waits').length === 3, `waiting: ${all('.waits').map((x) => x.textContent)}`);
+  all('.waits')[1].querySelector('.wait-drop').click();
+  check(await until(() => all('.waits').length === 2), 'dropped');
+  all('.waits')[0].querySelector('.wait-edit').click();
+  check(await until(() => input().value === 'à changer' && all('.waits').length === 1), `back in the box: ${input().value} / ${all('.waits').map((x) => x.textContent)} / ${agent()?.status}`);
+  type('');
+  check(await until(() => agent()?.status === 'busy'), 'still working');
+
+  // Another project meanwhile.
+  await b.openProject(other);
+  const now = (title) => { const row = all('.side-now > *'); const i = row.findIndex((x) => x.textContent === title); return i < 0 ? '' : row[i + 1].textContent; };
+  check(await until(() => now('Travaille').includes('Mon site de guitare')), `on the left: ${$('.side-now').textContent}`);
+  check(await until(() => now('Terminé').includes('Mon site de guitare'), 30000), `done: ${$('.side-now').textContent}`);
+  $('.side-now .side-row').click();
+  check(await until(() => b.state.project?.id === project.id && $('.chat-list .me')), 'its conversation opens');
+  check(await until(() => !$('.side-now').textContent), 'read: gone from the list');
+  await ready();
+  const texts = all('.me').map((x) => x.textContent);
+  check(texts.includes('à garder') && !texts.includes('à jeter') && !texts.includes('à changer'), `sent: ${texts}`);
+  send('DEMANDER');
+  check(await until(() => agent()?.asking), 'it asks');
+  await b.openProject(other);
+  check(await until(() => now('Attend ta réponse').includes('Mon site de guitare')), `asks on the left: ${$('.side-now').textContent}`);
+  $('.side-now .side-row').click();
+  await click('.chat-choices .btn');
+  await ready();
+
+  // A second AI, in its own copy.
+  check($('.copy-offer').hidden, 'one AI: nothing offered');
+  await click('.side-new');
+  check(await until(() => !$('.copy-offer').hidden), 'a copy is offered');
+  $('.copy-offer input').click();
+  const one = agent().id;
+  send('la page contact');
+  check(await until(() => b.state.sessions.size === 2 && agent()?.id !== one), 'a second AI');
+  check(agent()?.meta.espace > 0, `in its copy: ${agent()?.meta.espace}`);
+  check(await until(() => all('.me').some((x) => x.textContent === 'la page contact')), 'with the request');
+  await click('.side-new');
+  await until(() => b.state.nouvelle);
+  send('sans copie');
+  check(await until(() => b.state.sessions.size === 3), 'a third one');
+  check(!agent()?.meta.espace, 'not ticked: in the project');
+  return { ok: errors.length === 0, errors };
+})()

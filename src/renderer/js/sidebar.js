@@ -12,8 +12,9 @@ const short = { claude: 'Claude' };
 const MAX = 12;
 const PROJECTS = 8;
 
-export function initSidebar(el, { openProject }) {
+export function initSidebar(el, { openProject, openTalk }) {
   const projects = h('div', { class: 'side-list side-projects' });
+  const busy = h('div', { class: 'side-list side-now' });
   const talks = h('div', { class: 'side-list side-talks' });
   const plus = h('button', { class: 'side-item side-new', onclick: newTalk });
   const item = (id, name, label, run, cls = '') => h('button', { class: `side-item ${cls}`, id, onclick: run }, icon(name), h('span', {}, label));
@@ -24,7 +25,7 @@ export function initSidebar(el, { openProject }) {
     h('button', { class: 'brand', id: 'go-home', title: 'Accueil', onclick: () => update({ view: 'home' }) }, h('span', { class: 'brand-mark' }), 'Brique Code'),
     plus,
     h('button', { class: 'side-item side-find', onclick: openPalette }, icon('search'), h('span', {}, 'Rechercher'), h('kbd', {}, 'Ctrl K')),
-    h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau dossier, dossier du PC ou dépôt GitHub', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
+    h('div', { class: 'side-scroll' }, busy, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau dossier, dossier du PC ou dépôt GitHub', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
     h('div', { class: 'side-foot' }, accounts, skills, settings, item('open-help', 'help', 'Aide', showHelp)));
   // A narrow window: the column opens over the page, and leaves once something is picked in it.
   el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .side-new, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
@@ -99,6 +100,26 @@ export function initSidebar(el, { openProject }) {
     drawTalks();
   }
 
+  // The AIs of every project but the one being read: the ones that wait for the person, that work, that are done.
+  let everywhere = [];
+  const done = new Set();
+  const reading = () => (state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle && state.sessions.get(state.focusedId)?.meta.projectId === state.project?.id ? state.focusedId : null);
+  function drawNow() {
+    done.delete(reading());
+    const group = (title, dot, list) => (list.length ? [h('div', { class: 'side-title' }, title), ...list.map((s) => h('button', { class: 'side-row now', onclick: () => openTalk(s.projectId, s.id) },
+      h('span', { class: `dot ${dot}` }), h('span', { class: 'side-text' }, h('b', {}, s.project)), h('small', {}, `${short[s.agentId] || agentInfo(s.agentId).name} #${s.number}`)))] : []);
+    const rest = everywhere.filter((s) => s.id !== reading() && (s.asking || !s.teamName));
+    busy.replaceChildren(...group('Attend ta réponse', 'yellow pulse', rest.filter((s) => s.asking)),
+      ...group('Travaille', 'orange pulse', rest.filter((s) => !s.asking && s.status === 'busy')),
+      ...group('Terminé', 'green', rest.filter((s) => !s.asking && s.status === 'ready' && done.has(s.id))));
+  }
+  let soon = null;
+  function loadNow() {
+    soon ||= setTimeout(async () => { soon = null; everywhere = await window.brique.term.everywhere().catch(() => []); drawNow(); }, 100);
+  }
+  for (const on of ['onStatus', 'onStarted', 'onClosed', 'onMeta', 'onExit']) window.brique.term[on](loadNow);
+  window.brique.term.onFinished(({ id }) => { done.add(id); loadNow(); });
+
   function drawProjects() {
     const open = state.project?.id;
     const shown = order.map((id) => games.find((p) => p.id === id)).filter(Boolean);
@@ -138,12 +159,13 @@ export function initSidebar(el, { openProject }) {
 
   drawPlace();
   loadProjects();
+  loadNow();
   let pid = null;
   subscribe((_s, changes) => {
     if (state.project?.id !== pid) { pid = state.project?.id; past = []; all = false; last = 0; loadTalks(); }
     if ('project' in changes || 'view' in changes) { drawPlace(); loadProjects(); }
     if ('sessions' in changes) { loadTalks(); drawProjects(); }
-    if (['sessions', 'focusedId', 'nouvelle', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) drawTalks();
+    if (['sessions', 'focusedId', 'nouvelle', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) { drawTalks(); drawNow(); }
   });
   window.brique.deleteGame?.onRemoved?.(loadProjects);
 }

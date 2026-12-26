@@ -19,7 +19,14 @@
 .swarm-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-zone { flex: none; width: 100%; }
 .talking .composer-zone { max-width: 836px; margin: 0 auto; padding: 4px 24px 16px; }
-.send-bar { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); }
+.copy-offer { margin: 0 4px 8px; }
+.copy-offer[hidden] { display: none; }
+.file-pick { position: absolute; right: 0; bottom: calc(100% + 6px); left: 0; z-index: 5; max-height: 280px; padding: 4px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); overflow: auto; }
+.file-pick button { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); text-align: left; }
+.file-pick button.on, .file-pick button:hover { background: var(--panel-2); }
+.file-pick b { font-weight: 500; }
+.file-pick small { overflow: hidden; color: var(--faint); text-overflow: ellipsis; white-space: nowrap; }
+.send-bar { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); }
 .send-bar textarea { width: 100%; min-height: 26px; max-height: 200px; padding: 2px 5px; border: 0; outline: none; background: none; font-size: 14.5px; line-height: 1.5; resize: none; }
 .send-tools { display: flex; align-items: center; gap: 4px; }
 .send-tools select { width: auto; max-width: 210px; height: 28px; padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: 13px; }
@@ -46,6 +53,8 @@
 .turn > * + * { margin-top: 12px; }
 .me { width: fit-content; max-width: 85%; margin: 0 0 16px auto; padding: 9px 14px; border-radius: 12px; background: var(--panel-2); overflow-wrap: anywhere; white-space: pre-wrap; }
 .me.sending { opacity: .6; }
+.me-line.waits .icon-btn { opacity: .6; }
+.me-line.waits .icon-btn:hover { opacity: 1; }
 .me-line { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 16px; }
 .me-line .me { margin: 0; }
 .me-back { flex: none; opacity: 0; }
