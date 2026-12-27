@@ -28,7 +28,7 @@ Dans un projet, les conversations sont **côte à côte**, chacune avec sa zone 
 
 ## Cerveau · 0.39.0
 
-L’onglet **Cerveau** (sur le PC) réunit tout ce que Brique sait du projet : les fichiers, les fiches de mémoire et les demandes avec leurs liens, la carte des parties, tes règles et les contrôles. Il est en 3D : tourne-le, zoome, entre dedans, et vois où travaille chaque agent. **Ctrl+B** le garde à côté de n’importe quelle page. Clique un élément ou une partie puis **Demander à un agent**.
+L’onglet **Cerveau** (sur le PC) réunit tout ce que Brique sait du projet : les fichiers, les fiches de mémoire et les demandes avec leurs liens, la carte des parties, tes règles et les contrôles. C’est un hologramme de points : tourne-le, zoome, entre dedans. La lumière circule le long des vrais liens entre tes fichiers, et les zones où un agent travaille s’allument en orange. **Ctrl+B** le garde à côté de n’importe quelle page. Clique un élément ou une partie puis **Demander à un agent**.
 
 ## Studio · 0.33.0
 
@@ -121,7 +121,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.40.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.40.1](REPRISE.md)
 
 ## Lancer
 

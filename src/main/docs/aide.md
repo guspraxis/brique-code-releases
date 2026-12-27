@@ -79,8 +79,10 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **« … » à droite des onglets** : la pause, les équipes, « La main partout », le partage.
 - **Cerveau** (sur le PC) : tout ce que Brique sait du projet.
   - **Vue d'ensemble** : les fichiers, les fiches et les demandes, avec leurs liens et ce que les IA touchent en ce moment.
-    Il est en trois dimensions : glisse pour le tourner, clic droit pour le déplacer, molette pour zoomer jusqu'à entrer dedans,
-    la touche Début ou les boutons en bas pour revenir. Un halo et un nom montrent où travaille chaque agent. À droite, les parties du projet.
+    Il est fait de points, en trois dimensions : glisse pour le tourner, clic droit pour le déplacer, molette pour zoomer jusqu'à entrer dedans,
+    la touche Début ou les boutons en bas pour revenir. Les traits de lumière
+    suivent les vrais liens entre les fichiers. En orange vif, avec un nom et des ondes : un agent y travaille. En orange doux : modifié
+    depuis 24 heures. À droite, les parties du projet.
     Clique un point, ou cherche-le : tu vois à quoi il est relié, et « Demander à un agent » l'écrit dans ta demande.
   - **Carte** : les parties du projet et qui a besoin de qui, avec les IA qui y travaillent. Clique sur une partie pour voir
     ses fichiers et sa fiche. En rouge : deux IA sur le même fichier. « Fichiers » montre tout le détail : molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »

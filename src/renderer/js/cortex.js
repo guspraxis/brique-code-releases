@@ -1,77 +1,158 @@
-// The brain in three dimensions: its volume (WebGL), and over it the files, the notes and the requests with their links.
+// The brain in three dimensions: a hologram of points where the data follows the links of the project (WebGL), and over it
+// the files, the notes and the requests.
 import { positions } from './brain-data.js';
 import { brainShape, random } from './brain-shape.js';
 
 const MAX = 2000; // things shown
 const SPOTS = 8; // places lit by an agent at work
+const LATELY = 24 * 3600 * 1000;
+const STEM = { x: -0.3, y: -0.72, z: 0 };
 const HOME = { yaw: 0.62, pitch: 0.2, far: 3, x: 0, y: 0, z: 0 };
 const [NEAR, FAR] = [0.02, 20];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-const VERTEX = `#version 300 es
-in vec3 p; in vec3 n; in float f; uniform mat4 m; out vec3 at; out vec3 up; out float fold;
-void main() { at = p; up = n; fold = f; gl_Position = m * vec4(p, 1.); }`;
-const PIXEL = `#version 300 es
-precision highp float;
-in vec3 at; in vec3 up; in float fold; uniform vec3 eye; uniform float within; uniform vec4 spots[${SPOTS}]; out vec4 color;
+// The points of the brain, the furrows brighter. warm: worked on lately. A spot is a place where an agent works: it glows and sends waves.
+const BRAIN = `#version 300 es
+in vec3 p; in vec3 n; in float fold; in float warm;
+uniform mat4 m; uniform vec3 eye; uniform float px, time, seen, within; uniform vec4 spots[${SPOTS}]; out vec4 tint;
 void main() {
-  vec3 v = normalize(eye - at), n = normalize(up);
-  if (within > .5 && abs(at.z) < .11) discard;
-  float inside = max(within, step(dot(n, v), -.4));
-  if (inside > .5) n = -n;
-  float light = max(dot(n, normalize(v + vec3(.15, .8, .1))), 0.), edge = pow(1. - max(dot(n, v), 0.), 2.4);
-  vec3 body = mix(vec3(.36, .37, .41), vec3(.1, .1, .115), fold);
-  vec3 c = body * (.16 + .78 * light * light) + edge * vec3(.3, .31, .35) + fold * vec3(.13, .045, .015);
-  c *= 1. - .35 * inside;
-  for (int i = 0; i < ${SPOTS}; i++) { vec3 d = at - spots[i].xyz; c += spots[i].w * exp(-dot(d, d) * 26.) * vec3(.95, .42, .18); }
-  color = vec4(c, 1.);
+  float heat = 0., wave = 0.;
+  for (int i = 0; i < ${SPOTS}; i++) {
+    float d = distance(p, spots[i].xyz), t = fract(time * .45 + float(i) * .37);
+    heat += spots[i].w * exp(-d * d * 22.);
+    wave += spots[i].w * exp(-pow((d - t * .85) * 22., 2.)) * (1. - t);
+  }
+  vec3 at = p + n * wave * .035;
+  float facing = dot(n, normalize(eye - at));
+  float front = mix(smoothstep(-.15, .4, facing), .6, within);
+  float line = step(1.5, fold), ridge = (1. - line) * (1. - smoothstep(.1, .9, fold)), light = .75 + .25 * n.y;
+  float band = exp(-pow((p.x - 1.15 + 2.3 * seen) * 16., 2.));
+  vec3 cold = mix(vec3(.10, .24, .38), vec3(.52, .76, .92), ridge * light * .55 + line * .9);
+  vec3 c = mix(mix(cold, vec3(.78, .38, .12), warm), vec3(1., .55, .16), clamp(heat + wave, 0., 1.)) + band * vec3(.5, .7, .8);
+  float a = mix(.05, .9, front) * (.07 + .74 * ridge * light + .9 * line) + heat * .6 + warm * .28 * front + wave * .7 * front + band * .4;
+  tint = vec4(c, min(a, 1.) * step(1.15 - 2.3 * seen, p.x + .02));
+  gl_Position = m * vec4(at, 1.);
+  gl_PointSize = clamp((.0054 + .0024 * line * front + .005 * min(heat + wave, 1.)) * px / gl_Position.w, 1.2, 9.);
 }`;
+// The links, dotted, bending through the inside. q: where on the link, its start, its speed (0: a dot that stays), its heat.
+const LINKS = `#version 300 es
+in vec3 a; in vec3 b; in vec3 c; in vec4 q;
+uniform mat4 m; uniform float px, time, seen, dim; out vec4 tint;
+void main() {
+  float head = fract(time * q.z + q.y) * 1.6, t = q.z > 0. ? head - q.x : q.x;
+  float on = step(0., t) * step(t, 1.) * seen, fresh = 1. - q.x * 5.5;
+  vec3 at = mix(mix(a, c, t), mix(c, b, t), t);
+  vec3 cold = q.z > 0. ? vec3(.5, .8, 1.) : vec3(.3, .52, .7);
+  tint = vec4(mix(cold, vec3(1., .58, .2), q.w), on * (q.z > 0. ? fresh * fresh : dim * (1. + q.w * 1.5)));
+  gl_Position = m * vec4(at, 1.);
+  gl_PointSize = clamp((q.z > 0. ? .004 + .007 * fresh * fresh : .0042) * px / gl_Position.w, 1., 12.);
+}`;
+const DOT = `#version 300 es
+precision mediump float; in vec4 tint; out vec4 color;
+void main() { float a = tint.a * smoothstep(.5, .22, length(gl_PointCoord - .5)); color = vec4(tint.rgb * a, a); }`;
 
-function volume(canvas) {
-  const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true });
+const TRAIL = 14; // points behind a piece of data on its way
+const DASHES = 26; // points of a link
+// Where a link bends: towards the middle, more when its ends are far apart.
+function bend(a, b) {
+  const pull = 1 - Math.min(0.75, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * 0.7);
+  return { x: (a.x + b.x) / 2 * pull, y: (a.y + b.y) / 2 * pull, z: (a.z + b.z) / 2 * pull };
+}
+
+function hologram(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true });
   if (!gl) return null;
-  const { points, normals, folds, faces } = brainShape();
-  const program = gl.createProgram();
-  for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, PIXEL]]) {
-    const s = gl.createShader(kind);
-    gl.shaderSource(s, text);
-    gl.compileShader(s);
-    gl.attachShader(program, s);
+  function layer(vertex, fields) {
+    const program = gl.createProgram();
+    for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, DOT]]) {
+      const s = gl.createShader(kind);
+      gl.shaderSource(s, text);
+      gl.compileShader(s);
+      gl.attachShader(program, s);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    const array = gl.createVertexArray();
+    const buffers = {};
+    const places = {};
+    let count = 0;
+    gl.bindVertexArray(array);
+    for (const [name, size] of Object.entries(fields)) {
+      const at = gl.getAttribLocation(program, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name] = gl.createBuffer());
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0);
+    }
+    return {
+      fill(data) {
+        for (const [name, list] of Object.entries(data)) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name]);
+          gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
+          count = list.length / fields[name];
+        }
+      },
+      draw(values) {
+        gl.useProgram(program);
+        gl.bindVertexArray(array);
+        for (const [name, v] of Object.entries(values)) {
+          const at = places[name] ??= gl.getUniformLocation(program, name);
+          if (name === 'm') gl.uniformMatrix4fv(at, false, v);
+          else if (name === 'spots') gl.uniform4fv(at, v);
+          else if (name === 'eye') gl.uniform3fv(at, v);
+          else gl.uniform1f(at, v);
+        }
+        gl.drawArrays(gl.POINTS, 0, count);
+      },
+    };
   }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
-  for (const [name, data, size] of [['p', points, 3], ['n', normals, 3], ['f', folds, 1]]) {
-    const at = gl.getAttribLocation(program, name);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(at);
-    gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0);
-  }
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
-  gl.enable(gl.DEPTH_TEST);
-  const [m, eye, spots, within] = ['m', 'eye', 'spots', 'within'].map((x) => gl.getUniformLocation(program, x));
+  const brain = layer(BRAIN, { p: 3, n: 3, fold: 1, warm: 1 });
+  const links = layer(LINKS, { a: 3, b: 3, c: 3, q: 4 });
+  if (!brain || !links) return null;
+  const { points, normals, folds } = brainShape();
+  brain.fill({ p: points, n: normals, fold: folds, warm: new Float32Array(folds.length) });
+  // Light adds up, as in a hologram.
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
   return {
-    draw(matrix, from, lit, inside) {
+    // places: worked on lately.
+    warm(places) {
+      const list = new Float32Array(folds.length);
+      if (places.length) for (let i = 0; i < list.length; i += 1) for (const o of places) list[i] = Math.max(list[i], Math.exp(-20 * ((points[i * 3] - o.x) ** 2 + (points[i * 3 + 1] - o.y) ** 2 + (points[i * 3 + 2] - o.z) ** 2)));
+      brain.fill({ warm: list });
+    },
+    // list: [from, to, hot]
+    links(list) {
+      const [a, b, c, q] = [[], [], [], []];
+      const rand = random(5);
+      const step = Math.ceil(list.length / 260); // enough on the move
+      list.forEach(([from, to, hot], i) => {
+        const mid = bend(from, to);
+        const put = (...how) => { a.push(from.x, from.y, from.z); b.push(to.x, to.y, to.z); c.push(mid.x, mid.y, mid.z); q.push(...how, hot ? 1 : 0); };
+        for (let k = 1; k < DASHES; k += 1) put(k / DASHES, 0, 0);
+        if (!hot && i % step) return;
+        for (let n = 0; n < (hot ? 3 : 1); n += 1) {
+          const [start, speed] = [rand(), (hot ? 0.3 : 0.08) + rand() * 0.06];
+          for (let k = 0; k < TRAIL; k += 1) put(k * 0.013, start, speed);
+        }
+      });
+      links.fill({ a: new Float32Array(a), b: new Float32Array(b), c: new Float32Array(c), q: new Float32Array(q) });
+    },
+    draw({ m, eye, px, time, seen, inside, spots, dim }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniformMatrix4fv(m, false, matrix);
-      gl.uniform3fv(eye, from);
-      gl.uniform4fv(spots, lit);
-      gl.uniform1f(within, Number(inside));
-      gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_INT, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      links.draw({ m, px, time, seen, dim });
+      brain.draw({ m, eye, px, time, seen, within: Number(inside), spots });
     },
     // A lost page keeps its graphics card's memory until this.
     destroy() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }
 
-// back: the canvas of the volume. canvas: the one drawn over it, that takes the mouse. quiet: still until an agent works.
+// back: the canvas of the hologram. canvas: the one drawn over it, that takes the mouse. quiet: still until an agent works.
 export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = false }) {
   const ctx = canvas.getContext('2d');
-  let solid = volume(back); // null without a graphics card: points then
-  back.addEventListener('webglcontextlost', () => { solid = null; if (paused) draw(); });
+  let holo = hologram(back); // null without a graphics card: plain points then
+  back.addEventListener('webglcontextlost', () => { holo = null; if (paused) draw(); });
   const { surface } = brainShape();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const cam = { ...HOME };
@@ -90,6 +171,7 @@ export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = fals
   let touched = 0;
   let paused = reduced.matches || quiet;
   let clock = 0;
+  let seen = reduced.matches ? 1 : 0; // it appears from front to back
   let last = 0;
   let raf = null;
   let gone = false;
@@ -148,7 +230,17 @@ export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = fals
     });
     hover = null;
     focus = focus && byId.get(focus.id) || null;
+    const since = Date.now() - LATELY;
+    const recent = new Set(edges.filter(([a]) => a.task && a.at > since).map(([, b]) => b));
+    holo?.warm([...recent].slice(0, 60));
+    flow();
     draw();
+  }
+
+  // What moves: along the links, and between the stem and the files an agent has in hand.
+  function flow() {
+    const busy = nodes.filter((n) => active.has(n.id));
+    holo?.links([...busy.slice(0, 40).flatMap((n) => [[STEM, n, true], [n, STEM, true]]), ...edges.slice(0, 1500).map(([a, b]) => [a, b, active.has(a.id) || active.has(b.id)])]);
   }
 
   function resize() {
@@ -161,83 +253,85 @@ export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = fals
   }
 
   const disc = (x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); };
-  function sign(text, x, y, color, border) {
-    const wide = ctx.measureText(text).width + 14;
-    const box = { x: x - wide / 2, y: y - 10, w: wide, h: 20 };
-    ctx.beginPath();
-    ctx.roundRect(box.x, box.y, box.w, box.h, 6);
-    ctx.fillStyle = '#18191bd9';
-    ctx.fill();
-    if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.stroke(); }
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y + 0.5);
-    return box;
-  }
+  const ring = (x, y, r, color, from = 0, to = Math.PI * 2, width = 1) => { ctx.beginPath(); ctx.arc(x, y, r, from, to); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); };
 
   function draw() {
     if (!w || !h || gone) return;
     look();
     const pulse = 0.5 + 0.5 * Math.sin(clock * 0.004);
     const working = nodes.filter((n) => active.has(n.id) && (!filter || n.group === filter));
-    if (solid) {
-      const lit = new Float32Array(SPOTS * 4);
-      working.slice(0, SPOTS).forEach((n, i) => lit.set([n.x, n.y, n.z, 0.35 + 0.35 * pulse], i * 4));
-      solid.draw(matrix(), view.eye, lit, view.inside);
+    if (holo) {
+      const spots = new Float32Array(SPOTS * 4);
+      working.slice(0, SPOTS).forEach((n, i) => spots.set([n.x, n.y, n.z, 0.75 + 0.25 * pulse], i * 4));
+      holo.draw({ m: matrix(), eye: view.eye, px: view.zoom * back.width / w, time: clock / 1000, seen, inside: view.inside, spots, dim: clamp(9 / Math.sqrt(edges.length + 1), 0.16, 0.6) });
     }
     ctx.clearRect(0, 0, w, h);
-    if (!solid) for (const p of surface) { const s = see(p); if (s) { ctx.fillStyle = inFront(p) ? '#c3c6cb80' : '#c3c6cb1f'; ctx.fillRect(s.x, s.y, 1.6, 1.6); } }
-    for (const n of nodes) { n.s = see(n); n.front = inFront(n); n.k = n.s ? clamp(2.6 / n.s.depth, 0.6, 3) : 0; }
-    // The links go through the brain, those of the thing looked at stand out.
+    if (!holo) for (const p of surface) { const s = see(p); if (s) { ctx.fillStyle = inFront(p) ? '#85c2eb90' : '#85c2eb1c'; ctx.fillRect(s.x, s.y, 1.6, 1.6); } }
+    for (const n of nodes) { n.s = see(n); n.front = inFront(n); n.k = n.s ? clamp(2.6 / n.s.depth, 0.6, 3) * clamp(Math.min(w, h) / 480, 0.5, 1) : 0; }
+    // The links of the thing looked at stand out.
     const chosen = hover || focus;
     const line = (list, color, width) => {
       ctx.beginPath();
-      for (const [a, b] of list) if (a.s && b.s) { ctx.moveTo(a.s.x, a.s.y); ctx.lineTo(b.s.x, b.s.y); }
+      for (const [a, b] of list) {
+        const mid = see(bend(a, b));
+        if (a.s && b.s && mid) { ctx.moveTo(a.s.x, a.s.y); ctx.quadraticCurveTo(mid.x, mid.y, b.s.x, b.s.y); }
+      }
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.stroke();
     };
-    line(edges.filter(([a, b]) => a.front && b.front), chosen ? '#ededeb1a' : '#ededeb3d', 0.8);
-    line(edges.filter(([a, b]) => !(a.front && b.front)), '#ededeb12', 0.7);
+    if (!holo) line(edges, '#85c2eb24', 0.8);
     for (const pass of [false, true]) {
       for (const n of nodes) {
         if (!n.s || n.front !== pass) continue;
-        ctx.globalAlpha = filter && n.group !== filter ? 0.08 : n.front ? 1 : 0.2;
-        if (n.front) disc(n.s.x, n.s.y, n.r * n.k + 1.3, '#121315');
-        disc(n.s.x, n.s.y, n.r * n.k, n.color);
+        ctx.globalAlpha = (filter && n.group !== filter ? 0.08 : n.front ? 1 : 0.2) * (n.x > 1.15 - 2.3 * seen);
+        disc(n.s.x, n.s.y, n.r * n.k * 0.62, n.color);
+        if (n.front) ring(n.s.x, n.s.y, n.r * n.k + 1.5, `${n.color}90`);
       }
     }
     ctx.globalAlpha = 1;
     if (chosen?.s) {
-      line(edges.filter(([a, b]) => a === chosen || b === chosen), '#ff935fd0', 1.4);
+      line(edges.filter(([a, b]) => a === chosen || b === chosen), '#d8eefbb0', 1.2);
       for (const n of chosen.near || []) { const o = nodes.find((x) => x.id === n.id); if (o?.s) disc(o.s.x, o.s.y, o.r * o.k + 1, o.color); }
-      disc(chosen.s.x, chosen.s.y, chosen.r * chosen.k + 4, '#ededeb');
-      disc(chosen.s.x, chosen.s.y, chosen.r * chosen.k + 2, chosen.color);
+      disc(chosen.s.x, chosen.s.y, chosen.r * chosen.k, chosen.color);
+      for (let i = 0; i < 4; i += 1) ring(chosen.s.x, chosen.s.y, chosen.r * chosen.k + 7, '#e8f4fb', i * Math.PI / 2 + 0.35, (i + 1) * Math.PI / 2 - 0.35, 1.5);
     }
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // Two names never cover each other: the agents at work go first.
+    // A name stands at the end of a line, away from the middle. Two names never cover each other: the agents at work go first.
     const boxes = [];
-    const write = (n, text, color, border) => {
-      const wide = ctx.measureText(text).width + 14;
-      const [x, y] = [n.s.x, n.s.y - n.r * n.k - 17];
-      if (boxes.some((o) => Math.abs(o.x + o.w / 2 - x) < (o.w + wide) / 2 + 4 && Math.abs(o.y + 10 - y) < 23)) return null;
-      const box = sign(text, x, y, color, border);
+    const write = (n, text, color) => {
+      const wide = ctx.measureText(text).width + 12;
+      const out = n.s.x < w / 2 ? -1 : 1;
+      const [x, y] = [n.s.x + out * 20, n.s.y - 20 - n.r * n.k];
+      const box = { x: out > 0 ? x : x - wide, y: y - 20, w: wide, h: 20 };
+      if (box.x < 4 || box.x + wide > w - 4 || boxes.some((o) => box.x < o.x + o.w + 6 && o.x < box.x + box.w + 6 && Math.abs(o.y - box.y) < 25)) return null;
+      ctx.fillStyle = '#0b0d10b8';
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      ctx.beginPath();
+      ctx.moveTo(n.s.x + out * (n.r * n.k + 2), n.s.y - n.r * n.k - 2);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + out * wide, y);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillText(text, box.x + wide / 2, y - 9.5);
       boxes.push(box);
       return box;
     };
     for (const n of working) {
       if (!n.s) continue;
-      ctx.beginPath();
-      ctx.arc(n.s.x, n.s.y, n.r * n.k + 5 + pulse * 4, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ff935f';
+      const [r, turn] = [n.r * n.k + 6, clock * 0.0012];
       ctx.globalAlpha = n.front ? 1 : 0.4;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      disc(n.s.x, n.s.y, n.r * n.k * 0.8, '#ffd9a8');
+      for (const from of [0, 2.1, 4.2]) ring(n.s.x, n.s.y, r, '#ffa04a', turn + from, turn + from + 1.3, 2);
+      ring(n.s.x, n.s.y, r + 5 + pulse * 3, '#ffa04a80');
       ctx.globalAlpha = 1;
-      if (n !== chosen) write(n, `${[...active.get(n.id)].join(', ')} · ${n.name}`, '#ffd0b8', '#f26b2e');
+      if (n !== chosen) write(n, `${[...active.get(n.id)].join(', ')} · ${n.name}`, '#ffc07a');
     }
-    for (const a of areas) a.box = a.at.front && a.at.s && a.at !== chosen && !quiet ? write(a.at, a.name, '#ededeb', '#ffffff24') : null;
+    for (const a of areas) a.box = a.at.front && a.at.s && a.at !== chosen && !quiet && seen === 1 ? write(a.at, a.name, '#b9dcf0') : null;
     tag.hidden = !chosen?.s;
     if (chosen?.s) {
       tag.textContent = chosen.name + (active.has(chosen.id) ? ` · ${[...active.get(chosen.id)].join(', ')}` : '');
@@ -253,6 +347,7 @@ export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = fals
     if (t - last >= 30 && !document.hidden && w) {
       last = t;
       if (!paused) clock += dt;
+      seen = Math.min(1, seen + dt / 1400);
       if (goal) {
         let left = 0;
         for (const k of Object.keys(goal)) { const d = goal[k] - cam[k]; cam[k] += reduced.matches ? d : d * Math.min(1, dt * 0.008); left += Math.abs(goal[k] - cam[k]); }
@@ -261,7 +356,7 @@ export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = fals
       } else if (!paused && !drag && !hover && !focus && t - touched > 3000) cam.yaw += dt * 0.00009;
       draw();
     }
-    if (!paused || goal) wake();
+    if (!paused || goal || seen < 1) wake();
   }
   function wake() { if (raf === null && !gone) raf = requestAnimationFrame(frame); }
   const said = () => onZoom(Math.round(100 * HOME.far / cam.far));
@@ -341,12 +436,12 @@ export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = fals
   wake();
   return {
     load, zoom, toggle,
-    live(files) { active = files; if (quiet && !reduced.matches && paused === files.size > 0) toggle(); draw(); },
+    live(files) { active = files; flow(); if (quiet && !reduced.matches && paused === files.size > 0) toggle(); draw(); },
     select(id) { const n = nodes.find((x) => x.id === id) || null; if (n && n !== focus) face(n); focus = n; hover = null; draw(); },
     goTo(name) { const a = areas.find((x) => x.name === name)?.at || nodes.find((n) => n.area === name); if (a) face(a); },
     // Where a thing is on the page, for a test.
     at: (id) => { const n = nodes.find((x) => x.id === id); return n?.s && { ...n.s, front: n.front, yaw: cam.yaw, far: cam.far }; },
     get paused() { return paused; },
-    destroy() { gone = true; cancelAnimationFrame(raf); observer.disconnect(); solid?.destroy(); },
+    destroy() { gone = true; cancelAnimationFrame(raf); observer.disconnect(); holo?.destroy(); },
   };
 }

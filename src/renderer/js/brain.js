@@ -59,6 +59,7 @@ export function brainView({ compact = false, onClose = null } = {}) {
       tool('expand', 'Ouvrir en grand', () => update({ tab: 'brain' })), tool('x', 'Fermer (Ctrl+B)', onClose)) : null,
     h('div', { class: 'brain-stage' }, back, canvas, tip,
       h('div', { class: 'brain-search' }, icon('search'), search, results), says,
+      compact ? null : h('div', { class: 'brain-key' }, h('span', {}, h('i', { class: 'now' }), 'Un agent y travaille'), h('span', {}, h('i'), 'Modifié depuis 24 h')),
       h('div', { class: 'brain-tools' }, compact ? null : [pauseBtn, linkedBtn, h('small', { class: 'brain-how' }, 'Glisser : tourner · Molette : entrer dedans · Clic droit : déplacer')], h('span', { class: 'spacer' }), level,
         tool('minus', 'Réduire', () => graph.zoom(1 / 1.2)), tool('plus', 'Agrandir', () => graph.zoom(1.2)), tool('shrink', 'Recentrer', () => graph.zoom(0)))),
     side);

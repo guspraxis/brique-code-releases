@@ -1,4 +1,4 @@
-// UI test: the brain in three dimensions: turned, entered, a point and a part of the project clicked, an agent launched on it.
+// UI test: the brain in points: turned, entered, a point and a part of the project clicked, an agent launched on it.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(80); } return false; };
@@ -19,6 +19,7 @@
   await b.openProject(project, { tab: 'brain' });
   check(await until(() => all('.brain-area').length === 2), `the parts of the project: ${$('.brain-side')?.textContent}`);
 
+  check(/Un agent y travaille.*Modifié depuis 24 h/.test($('.brain-key').textContent), 'what the colours say');
   const canvas = $('.brain-stage canvas:not(.brain-volume)');
   const zoom = () => parseInt($('.brain-tools small:not(.brain-how)').textContent, 10);
   const image = () => canvas.toDataURL();

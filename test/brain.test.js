@@ -57,14 +57,15 @@ test('0.35 · placement déterministe, sensible aux liens, sans collision',async
   assert.notDeepEqual(result,run());
 });
 
-test('Cerveau · la forme : lisse, fermée, avec de la place dessus et rien entre les deux moitiés', async () => {
+test('Cerveau · la forme : des points, les sillons, et de la place dessus des deux côtés', async () => {
   const { brainShape } = await import('../src/renderer/js/brain-shape.js');
-  const { points, normals, folds, faces, surface } = brainShape();
+  const { points, normals, folds, surface } = brainShape();
   const count = points.length / 3;
   assert.equal(normals.length, points.length);
   assert.equal(folds.length, count);
   assert.ok([...points, ...normals].every(Number.isFinite));
-  assert.ok(faces.every((i) => i < count));
+  assert.ok(count > 25000 && count < 60000, String(count));
+  assert.ok(folds.filter((f) => f === 2).length > 4000, 'the furrows');
   assert.ok(surface.length > 3000);
   assert.ok(surface.every((p) => Math.abs(Math.hypot(p.nx, p.ny, p.nz) - 1) < 1e-6 && Math.hypot(p.x, p.y, p.z) < 2));
   assert.ok(surface.some((p) => p.z > 0.2) && surface.some((p) => p.z < -0.2));

@@ -1,4 +1,4 @@
-# Brique Code 0.40.0
+# Brique Code 0.40.1
 
 Page du projet : `projet.js` (onglet `projet`, celui par défaut). Une conversation est un agent : `launchAgent` (agents.js) en ouvre un avec sa demande, dans une copie si `copie`, sur une tâche si `step`. `agentPick` et `addAgent` sont dans `crew.js`, la barre des agents dans `swarm.js` (`drawStrip`), « à tous » et « Comparer » dans son menu. `beside` garde l’IA prête d’avance au lieu de la remplacer (ipc/terminals.js).
 
@@ -8,7 +8,7 @@ Captures : `regard.js` (`pictureOf`, `shot`), dans la conversation et sur les ca
 
 GitHub : `gitCard` (git-ui.js) dit l’état et propose une seule action.
 
-Cerveau : `brain-shape.js` fait le volume, `cortex.js` le dessine en WebGL2 (points et textes sur un second canvas). Sans WebGL, les points seuls.
+Cerveau : `brain-shape.js` fait les points (des tranches, et une chaîne par sillon), `cortex.js` les dessine en WebGL2 avec les données qui suivent les liens (fichiers et textes sur un second canvas). Sans WebGL, les points seuls.
 
 Projets : `couleur` et `range` sont dans brique.json, `tile.js` dessine la couleur et les initiales.
 
