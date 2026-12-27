@@ -259,6 +259,13 @@ class Espaces {
     return { hash: commit, files };
   }
 
+  // The project's packages are lent to a copy for the tests only.
+  async lent(project, n, job) {
+    const dir = dirOf(project.id, n);
+    if (this.unguarded.has(dir)) await this.link(project, dir);
+    try { return await job(dir); } finally { if (this.unguarded.has(dir)) unlinkPackages(dir); }
+  }
+
   // The project's tests, in a folder. ran: false when it has none.
   async test(project, dir) {
     const command = projectCommands(dir).find((c) => c.label === 'Tests')?.command;
@@ -267,8 +274,9 @@ class Espaces {
     return { ran: true, command, ...done };
   }
 
+  // check: a command that must succeed too (a step of Autopilot).
   // by: the agent, for « Annuler » (versions.js). manual: the person looks before anything is added. force: added even when the tests fail.
-  async finish(project, n, message, { manual = false, force = false, test = true, review = null, by = null } = {}) {
+  async finish(project, n, message, { manual = false, force = false, test = true, review = null, by = null, check = null } = {}) {
     const v = this.versions;
     const text = String(message || 'Travail d’une IA').replace(/\s+/g, ' ').trim().slice(0, 200);
     const say = (state) => this.set(project, n, { ...state, message: text });
@@ -278,20 +286,23 @@ class Espaces {
       const work = await v.serial(project, () => this.combine(project, n, text));
       if (work.none) {
         await v.serial(project, () => this.git(dirOf(project.id, n), ['reset', '-q', '--hard', BRANCH]));
-        return say({ state: 'rien' });
+        const checked = check && await this.lent(project, n, (dir) => this.runCommand(check, dir));
+        if (checked && !checked.ok) return say({ state: 'tests', vide: true, command: check, output: checked.output, late: checked.late });
+        return say({ state: 'rien', ...(checked ? { checked: true } : {}) });
       }
       if (work.conflict) return say({ state: 'conflit', files: work.conflict });
       let tests = null;
       if (test && !force) {
-        const dir = dirOf(project.id, n);
-        // Lent for the tests only.
-        if (this.unguarded.has(dir)) await this.link(project, dir);
-        try { tests = await this.test(project, dir); } finally { if (this.unguarded.has(dir)) unlinkPackages(dir); }
+        const checked = await this.lent(project, n, async (dir) => {
+          tests = await this.test(project, dir);
+          return check && tests.ok && check !== tests.command ? this.runCommand(check, dir) : null;
+        });
         // A first failure is just as blocking as a regression. Only an explicit override can accept it.
         if (!tests.ran && projectCommands(project.dir).some((c) => c.label === 'Tests')) {
           return say({ state: 'attente', why: 'La commande de tests du projet a disparu de la copie. Vérifie les changements avant de les ajouter.' });
         }
         if (!tests.ok) return say({ state: 'tests', command: tests.command, output: tests.output, late: tests.late });
+        if (checked && !checked.ok) return say({ state: 'tests', command: check, output: checked.output, late: checked.late });
       }
       const said = tests?.ran ? { tests: 'ok', command: tests.command } : {};
       if (review && !force && !read) {

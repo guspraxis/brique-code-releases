@@ -14,7 +14,7 @@ export const tabNow = () => (window.brique.web ? 'ia' : TABS.some(([id]) => id =
 export function renderConnexions(root) {
   const now = tabNow();
   const panel = h('div', { class: 'plugs-panel' });
-  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap', style: { maxWidth: '820px' } },
+  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap' },
     h('div', { class: 'view-head' }, h('h1', {}, 'Connexions')),
     window.brique.web ? null : h('div', { class: 'tabs plugs-tabs' }, TABS.map(([id, name, label]) => h('button', { class: `tab${id === now ? ' on' : ''}`, 'data-tab': id, onclick: () => update({ branche: id }) }, icon(name), label))),
     panel)));

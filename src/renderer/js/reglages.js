@@ -4,6 +4,8 @@ import { state, update } from './store.js';
 import { copyHere } from './xterms.js';
 import { diagnosticBox } from './diagnostic-ui.js';
 import { updateBox } from './update-ui.js';
+import { essaiBox } from './essai-ui.js';
+import { bancBox } from './banc-ui.js';
 
 export function renderSettings(root) {
   const relay = h('input', { type: 'checkbox' });
@@ -119,7 +121,9 @@ export function renderSettings(root) {
   }
 
   const updates = updateBox();
-  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap', style: { maxWidth: '820px' } },
+  const essai = window.brique.web ? null : essaiBox();
+  const banc = window.brique.web ? null : bancBox();
+  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap' },
     h('div', { class: 'view-head' }, h('h1', {}, 'Réglages'),
       window.brique.web ? null : h('button', { class: 'btn subtle replay-setup', onclick: () => update({ view: 'setup' }), title: 'Revoir les étapes : ton PC, ton IA, GitHub, la dictée' }, icon('play'), 'Rejouer « Bien démarrer »')),
     updates,
@@ -130,11 +134,13 @@ export function renderSettings(root) {
       h('span', {}, h('b', {}, 'Passer la suite à une autre IA'),
         h('span', { class: 'faint' }, 'Quand une IA atteint la limite de son abonnement, une autre IA connectée continue son travail avec un court résumé. Sinon, elle attend et reprend toute seule.')))),
     remoteBox,
+    h('h2', { class: 'part-title' }, 'Ça marche pas ?'),
     diagnosticBox(),
+    essai,
     journalBox,
-    h('details', { class: 'advanced', style: { marginTop: '18px' } }, h('summary', {}, 'Réglages avancés'), advanced),
+    h('details', { class: 'advanced', style: { marginTop: '18px' } }, h('summary', {}, 'Réglages avancés'), advanced, banc),
     h('p', { class: 'faint legal' }, 'Brique est une application indépendante. Elle n’est ni affiliée ni approuvée par Anthropic, OpenAI ou Google.'))));
   renderRemote();
   window.brique.agents.claudeSettings().then((c) => { claude = c; }, () => {}).then(renderAdvanced);
-  return () => { updates.dispose?.(); offRemote?.(); };
+  return () => { essai?.dispose(); banc?.dispose(); updates.dispose?.(); offRemote?.(); };
 }

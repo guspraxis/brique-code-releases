@@ -3,11 +3,13 @@
 //   - [ ] Panier (en cours : Codex #2)     taken
 //   - [ ] Panier (prête : Codex #2)        done in its copy, not in the project yet
 //   - [x] Panier (Codex #2)                done and in the project
-// Under it, what makes it precise: « - Fini quand : … » and « - Fichiers : … ».
+// Under it, what makes it precise: « - Fini quand : … », « - Fichiers : … », « - Attend : … » (rien, or the steps before it,
+// between « ; »; without it, all the steps above) and « - IA : … ».
 // Only these ends, the box, a note under the step and the section EXTRA are Brique's: the rest is never touched.
 const fs = require('fs');
 
 const EXTRA = '## Demandes en plus';
+const STEP_MAX = 4000;
 const EXTRA_KEPT = 10; // finished steps kept in that section
 const STEP = /^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.*?)\s*$/;
 const NAME = '[^():]{1,40} #\\d+';
@@ -17,9 +19,9 @@ const NOTE = new RegExp(`^\\s+Note \\(${NAME}\\) : `);
 const flat = (v, n) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const key = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const DETAIL = /^\s+(?:[-*+]\s+)?(Fini quand|Fichiers?)\s*:\s*(.*?)\s*$/i;
+const DETAIL = /^\s+(?:[-*+]\s+)?(Fini quand|Fichiers?|Attend|IA)\s*:\s*(.*?)\s*$/i;
 
-// [{ line, end, n, text, by, state: 'libre' | 'en-cours' | 'prete' | 'faite', fini, fichiers, note, plus, titre }]; n: its number in
+// [{ line, end, n, text, by, state: 'libre' | 'en-cours' | 'prete' | 'faite', fini, fichiers, attend, ia, note, plus, titre }]; n: its number in
 // the plan, from 1; end: the line after what is under it; titre: the section it is in.
 function parse(text) {
   const out = [];
@@ -36,8 +38,7 @@ function parse(text) {
       if (!step || !raw.trim()) return;
       step.end = line + 1;
       const d = DETAIL.exec(raw);
-      if (d && /^fini/i.test(d[1])) step.fini = d[2];
-      else if (d) step.fichiers = d[2];
+      if (d) step[{ fi: d[1].toLowerCase() === 'fini quand' ? 'fini' : 'fichiers', at: 'attend', ia: 'ia' }[d[1].slice(0, 2).toLowerCase()]] = d[2];
       else if (NOTE.test(raw)) step.note = raw.replace(NOTE, '').trim();
       else step.plus.push(raw.trim().replace(/^[-*+]\s+/, '').slice(0, 300));
       return;
@@ -45,7 +46,7 @@ function parse(text) {
     const mark = MARK.exec(m[4]);
     const state = m[2] !== ' ' ? 'faite' : mark?.[1] === 'en cours' ? 'en-cours' : mark?.[1] ? 'prete' : 'libre';
     const known = mark && (mark[1] || state === 'faite');
-    step = { line, end: line + 1, n: out.length + 1, text: known ? m[4].slice(0, mark.index) : m[4], by: known ? mark[2] : null, state, fini: '', fichiers: '', note: '', plus: [], titre };
+    step = { line, end: line + 1, n: out.length + 1, text: known ? m[4].slice(0, mark.index) : m[4], by: known ? mark[2] : null, state, fini: '', fichiers: '', attend: '', ia: '', note: '', plus: [], titre };
     out.push(step);
   });
   return out;
@@ -63,6 +64,15 @@ function find(steps, wanted) {
   if (same.length) return same.find((s) => s.state !== 'faite') || same[0];
   const near = steps.filter((s) => s.state !== 'faite' && key(s.text).length > 5 && k.length > 5 && (key(s.text).startsWith(`${k} `) || k.startsWith(`${key(s.text)} `)));
   return near.length === 1 ? near[0] : null;
+}
+
+// The steps that must be done before that one: the ones it names, none (« rien »), else all the ones above it.
+function before(steps, step) {
+  const above = steps.slice(0, steps.indexOf(step)).filter((s) => s.titre !== EXTRA.slice(3));
+  if (key(step.attend) === 'rien') return [];
+  const names = step.attend.split(';').map(key).filter(Boolean);
+  const named = names.map((n) => above.find((s) => key(s.text) === n));
+  return names.length && named.every(Boolean) ? named : above;
 }
 
 // A step again after the person reworded it: its text, else the only one that agent holds.
@@ -120,12 +130,16 @@ function add(text, said, by) {
 }
 
 // What the person does with one step in « Plan ». was: its text when the page showed it.
-function change(text, { quoi, was = '', text: said = '', fini = '', fichiers = '', faite = false, vers = 0 } = {}) {
+function change(text, { quoi, was = '', text: said = '', fini = '', fichiers = '', attend = '', ia = '', faite = false, vers = 0 } = {}) {
   const steps = parse(text);
   if (quoi === 'ajouter') {
-    const clean = flat(said, 200);
-    if (!clean) throw new Error('Écris l’étape.');
-    const block = [`- [ ] ${clean}`, ...details(fini, fichiers)];
+    // Several lines: a step each.
+    const wanted = String(said).split('\n').map((l) => flat(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+(?:\[[ x]?\]\s*)?/i, ''), STEP_MAX)).filter(Boolean);
+    if (!wanted.length) throw new Error('Écris l’étape.');
+    if (wanted.length > 50) throw new Error('50 étapes à la fois au plus. Aucune étape ajoutée.');
+    const known = new Set(steps.filter((s) => s.state !== 'faite').map((s) => key(s.text)));
+    for (const w of wanted) { if (known.has(key(w))) throw new Error(`« ${w} » est déjà dans le plan.`); known.add(key(w)); }
+    const block = wanted.flatMap((w) => [`- [ ] ${w}`, ...details({ fini, fichiers, attend, ia })]);
     const last = steps.filter((s) => s.titre !== EXTRA.slice(3)).pop();
     const lines = String(text || '').trimEnd().split('\n');
     if (last) lines.splice(last.end, 0, ...block);
@@ -150,17 +164,25 @@ function change(text, { quoi, was = '', text: said = '', fini = '', fichiers = '
     return [...lines.slice(0, a.line), ...lines.slice(b.line, b.end), ...lines.slice(a.end, b.line), ...lines.slice(a.line, a.end), ...lines.slice(b.end)].join('\n');
   }
   if (quoi === 'modifier') {
-    const clean = flat(said, 200);
+    const clean = flat(said, STEP_MAX);
     if (!clean) throw new Error('Écris l’étape.');
     const indent = `${/^\s*/.exec(lines[step.line])[0]}  `;
+    if (steps.some((s) => s !== step && s.state !== 'faite' && key(s.text) === key(clean))) throw new Error('Une autre étape porte déjà ce nom.');
     const rest = lines.slice(step.line + 1, step.end).filter((l) => !DETAIL.test(l));
+    // The steps that wait for it keep waiting for it under its new name.
+    for (const s of steps) {
+      if (s === step || !s.attend.split(';').some((n) => key(n) === key(step.text))) continue;
+      const at = lines.findIndex((l, i) => i > s.line && i < s.end && /^attend$/i.test(DETAIL.exec(l)?.[1] || ''));
+      lines[at] = `${/^\s*/.exec(lines[at])[0]}- Attend : ${s.attend.split(';').map((n) => (key(n) === key(step.text) ? clean : n.trim())).join(' ; ')}`;
+    }
     const head = mark(text, { ...step, text: clean }, step.state, step.by).split('\n')[step.line];
-    lines.splice(step.line, step.end - step.line, head, ...details(fini, fichiers, indent), ...rest);
+    lines.splice(step.line, step.end - step.line, head, ...details({ fini, fichiers, attend, ia }, indent), ...rest);
     return lines.join('\n');
   }
   throw new Error('Action inconnue.');
 }
-const details = (fini, fichiers, indent = '  ') => [fini && `${indent}- Fini quand : ${flat(fini, 300)}`, fichiers && `${indent}- Fichiers : ${flat(fichiers, 300)}`].filter(Boolean);
+const details = ({ fini, fichiers, attend, ia }, indent = '  ') => [['Fini quand', fini], ['Fichiers', fichiers], ['Attend', attend], ['IA', ia]]
+  .filter(([, v]) => flat(v, 1000)).map(([name, v]) => `${indent}- ${name} : ${flat(v, 1000)}`);
 
 // Serialize Brique writers across processes. A crashed writer can leave a temporary file.
 // Readers only see the old or the new plan, even when Windows temporarily blocks rename.
@@ -213,4 +235,4 @@ function split(line) {
 }
 const ours = (line) => !line.trim() || line.trim() === EXTRA || NOTE.test(line) || Boolean(split(line)?.end);
 
-module.exports = { parse, find, again, mark, note, add, remove, change, edit, free, split, ours, key, flat, EXTRA };
+module.exports = { parse, find, before, again, mark, note, add, remove, change, edit, free, split, ours, key, flat, EXTRA };

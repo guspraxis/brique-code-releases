@@ -9,7 +9,7 @@
   const press = (kind, label) => [...document.querySelectorAll(kind)].find((t) => t.textContent.startsWith(label)).click();
   const text = () => document.querySelector('.memory')?.textContent || '';
   const type = (sel, value) => { const el = document.querySelector(sel); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
-  const open = async () => { press('.pane-menu [role=menuitem]', 'Mémoire'); await until(() => text().includes('Tes règles')); };
+  const open = async () => { press('.tab', 'Mémoire'); await until(() => text().includes('Tes règles')); };
 
   await b.openProject(await window.brique.projects.create({ name: 'Souvenir' }));
   const pid = b.state.project.id;

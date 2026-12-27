@@ -6,7 +6,6 @@ import { state, update, subscribe, liveSessions, vue, setVue } from './store.js'
 import { pauseAgents } from './agents.js';
 import { projectActions } from './project-head.js';
 import { showTeams } from './teams-ui.js';
-import { renderTasks } from './tasks.js';
 import { renderFiles } from './files.js';
 import { renderCarte } from './carte.js';
 import { renderMemory } from './memory.js';
@@ -19,44 +18,34 @@ import { renderHistory } from './history.js';
 import { gitBox } from './git-ui.js';
 import { sharedNotice } from './shared-game.js';
 
-// The five tabs of a project; « Historique » holds pages. The memory and the map are in « … ».
+// The tabs of a project. « Mémoire » and « Historique » hold pages.
 const PARENTS = [
   { id: 'swarm', label: 'Conversation' },
   { id: 'game', label: 'Plan' },
   { id: 'files', label: 'Fichiers', pc: true },
   { id: 'preview', label: 'Aperçu', pc: true },
+  { id: 'memoire', label: 'Mémoire', pc: true },
   { id: 'historique', label: 'Historique' },
 ].filter((p) => !p.pc || !window.brique.web);
 // Every page: state.tab is always one of these ids.
 export const PAGES = [
   { id: 'swarm', label: 'Conversation', icon: 'chat', render: renderSwarm },
   { id: 'compare', in: 'swarm', label: 'Comparaison', icon: 'swarm', render: renderCompare },
-  { id: 'game', label: 'Plan', icon: 'plan', render: (root) => renderPlan(root) },
-  { id: 'tasks', in: 'game', label: 'Tâches', icon: 'grid', render: (root) => renderPlan(root, true) },
+  { id: 'game', label: 'Plan', icon: 'plan', render: renderGame },
   { id: 'files', label: 'Fichiers', icon: 'folder', render: renderFiles, pc: true },
   { id: 'preview', label: 'Aperçu', icon: 'monitor', render: renderPreview, pc: true },
-  { id: 'memory', label: 'Mémoire', icon: 'book', render: renderMemory, pc: true },
-  { id: 'graph', label: 'Carte', icon: 'graph', render: renderCarte, pc: true },
-  { id: 'history', in: 'historique', label: 'Versions et tâches', icon: 'history', render: renderHistory },
+  { id: 'memory', in: 'memoire', label: 'Règles et fiches', icon: 'book', render: renderMemory, pc: true },
+  { id: 'graph', in: 'memoire', label: 'Carte', icon: 'graph', render: renderCarte, pc: true },
+  { id: 'history', in: 'historique', label: 'Versions et demandes', icon: 'history', render: renderHistory },
   { id: 'changes', in: 'historique', label: 'À valider', icon: 'check', render: renderChanges },
   { id: 'github', in: 'historique', label: 'GitHub', icon: 'branch', render: renderGithub, pc: true },
 ].filter((p) => !p.pc || !window.brique.web);
-const lastPages = new Map(); // project id -> the page last open in « Historique »
+const lastPages = new Map(); // project id + tab -> the page last open in it
 
 function renderGithub(root) {
   const box = gitBox(state.project.id);
-  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '1000px' } }, box)));
+  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap wide' }, box)));
   return () => box.dispose?.();
-}
-
-// The plan, then its tasks, on one page. toTasks: opened at the tasks.
-function renderPlan(root, toTasks = false) {
-  const plan = h('div');
-  const tasks = h('div');
-  clear(root).append(h('div', { class: 'plan-page' }, plan, tasks));
-  const offs = [renderGame(plan), renderTasks(tasks, toTasks)];
-  if (toTasks) tasks.scrollIntoView();
-  return () => offs.forEach((f) => f?.());
 }
 
 export function renderWorkspace(root, { top, share }) {
@@ -65,14 +54,11 @@ export function renderWorkspace(root, { top, share }) {
   const look = h('button', { class: 'top-btn look-btn', onclick: () => { setVue(vue() === 'terminal' ? 'conversation' : 'terminal'); update({ tab: 'swarm' }); } });
   const pc = !window.brique.web;
   const more = moreMenu([
-    pc && ['Cerveau', 'graph', 'Explorer la mémoire, les demandes et les versions', '', openIntelligence],
-    pc && ['Mémoire', 'book', 'Ce que tes IA savent du projet, et tes règles', '', () => update({ tab: 'memory' })],
-    pc && ['Carte', 'graph', 'Les fichiers et leurs liens, avec ce que chaque IA touche', '', () => update({ tab: 'graph' })],
     ['Pause', 'pause', 'Garde la conversation de chaque IA et les arrête : « Reprendre » les ramène, même demain', 'pause-item', pauseAgents],
     ['Équipes', 'swarm', 'Tes équipes d’IA enregistrées, relancées en un clic', '', showTeams],
     pc && ['La main partout', 'key', 'Laisser tes IA travailler dans tous tes dossiers et installer des programmes', 'everywhere', everywhere],
     pc && ['Partager ce projet', 'external', 'Un fichier .zip à envoyer, sans tes clés ni tes comptes', '', share],
-  ], 'Plus : mémoire, carte, pause, équipes, partager');
+  ], 'Plus : équipes, pause, partager');
   const pause = more.menu.querySelector('.pause-item');
   const actions = projectActions();
   const subtabs = h('div', { class: 'subtabs' });
@@ -91,11 +77,14 @@ export function renderWorkspace(root, { top, share }) {
   const count = (id) => (id === 'changes' && waiting() ? h('span', { class: 'count', title: 'Travaux à valider' }, waiting()) : null);
   const page = () => PAGES.find((p) => p.id === state.tab) || PAGES[0];
   const parentOf = (p) => p.in || p.id;
+  const pagesOf = (id) => PAGES.filter((p) => p.in === id && p.id !== 'compare');
+  const lastOf = (id) => `${state.project.id} ${id}`;
   function openParent(id) {
-    if (parentOf(page()) === id && !['tasks', 'compare'].includes(state.tab)) return;
-    if (id !== 'historique') { update({ tab: id }); return; }
-    update({ tab: waiting() ? 'changes' : lastPages.get(state.project.id) || 'history' });
+    if (parentOf(page()) === id && state.tab !== 'compare') return;
+    const pages = pagesOf(id);
+    update({ tab: !pages.length ? id : id === 'historique' && waiting() ? 'changes' : lastPages.get(lastOf(id)) || pages[0].id });
   }
+  const brain = h('button', { class: 'btn small subtle open-brain', title: 'La carte du projet, des fiches et des demandes, avec leurs liens', onclick: openIntelligence }, icon('graph'), 'Cerveau');
   function renderTabs() {
     const now = page();
     const parent = parentOf(now);
@@ -103,11 +92,12 @@ export function renderWorkspace(root, { top, share }) {
       class: `tab${parent === t.id ? ' on' : ''}`,
       onclick: () => openParent(t.id),
     }, t.label, t.id === 'historique' ? count('changes') : null)));
-    subtabs.hidden = now.in !== 'historique';
-    subtabs.replaceChildren(...PAGES.filter((p) => now.in === 'historique' && p.in === now.in).map((p) => h('button', {
+    const pages = pagesOf(parent);
+    subtabs.hidden = !pages.length;
+    subtabs.replaceChildren(...pages.map((p) => h('button', {
       class: `subtab${p === now ? ' on' : ''}`,
       onclick: () => update({ tab: p.id }),
-    }, p.label, count(p.id))));
+    }, p.label, count(p.id))), ...(parent === 'memoire' ? [h('span', { class: 'spacer' }), brain] : []));
   }
 
   function renderButtons() {
@@ -124,7 +114,7 @@ export function renderWorkspace(root, { top, share }) {
     cleanup = null;
     shown = state.tab;
     const now = page();
-    if (now.in === 'historique') lastPages.set(state.project.id, now.id);
+    if (pagesOf(now.in).length) lastPages.set(lastOf(now.in), now.id);
     cleanup = now.render(view) || null;
   }
 

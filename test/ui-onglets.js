@@ -1,4 +1,4 @@
-// UI test: five tabs, their pages, the last page kept per project, and Ctrl+K.
+// UI test: the tabs, their pages, the last page kept per project, and Ctrl+K.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(50); } return false; };
@@ -11,28 +11,27 @@
 
   const one = await window.brique.projects.create({ name: 'Un' });
   const two = await window.brique.projects.create({ name: 'Deux' });
-  const more = (label) => [...document.querySelectorAll('.pane-menu [role=menuitem]')].find((t) => t.textContent === label).click();
   await b.openProject(one);
-  check(names('.tab') === 'Conversation, Plan, Fichiers, Aperçu, Historique', `tabs: ${names('.tab')}`);
+  check(names('.tab') === 'Conversation, Plan, Fichiers, Aperçu, Mémoire, Historique', `tabs: ${names('.tab')}`);
   check(names('.subtab') === '' && on() === 'Conversation', 'no page under « Conversation »');
   press('.tab', 'Plan');
-  check(on() === 'Plan' && document.querySelector('.plan-editor') && document.querySelector('.task-columns'), `the plan and its tasks: ${on()}`);
+  check(on() === 'Plan' && document.querySelector('.step-list') && !names('.subtab'), `the plan, alone: ${on()}`);
   for (const [label, el] of [['Fichiers', '.files'], ['Aperçu', '.preview']]) {
     press('.tab', label);
     check(document.querySelector(el) && on() === label && !names('.subtab'), `${label}: ${on()}`);
   }
-  for (const [label, el] of [['Mémoire', '.memory'], ['Carte', '.graph-page']]) {
-    more(label);
-    check(document.querySelector(el) && on() === '', `${label}: ${on()}`);
-  }
+  press('.tab', 'Mémoire');
+  check(document.querySelector('.memory') && on() === 'Mémoire, Règles et fiches' && document.querySelector('.open-brain'), `memory: ${on()}`);
+  press('.subtab', 'Carte');
+  check(document.querySelector('.graph-page') && on() === 'Mémoire, Carte', `map: ${on()}`);
   press('.tab', 'Historique');
-  check(names('.subtab') === 'Versions et tâches, À valider, GitHub', `pages: ${names('.subtab')}`);
-  check(on() === 'Historique, Versions et tâches', `nothing to decide: ${on()}`);
+  check(names('.subtab') === 'Versions et demandes, À valider, GitHub', `pages: ${names('.subtab')}`);
+  check(on() === 'Historique, Versions et demandes', `nothing to decide: ${on()}`);
   press('.subtab', 'GitHub');
   check(await until(() => document.querySelector('.view .git-box')), 'the GitHub box');
   await b.openProject(two);
   press('.tab', 'Historique');
-  check(on() === 'Historique, Versions et tâches', `another project, its own last page: ${on()}`);
+  check(on() === 'Historique, Versions et demandes', `another project, its own last page: ${on()}`);
   await b.openProject(one);
   press('.tab', 'Plan');
   press('.tab', 'Historique');
@@ -41,7 +40,7 @@
   check(on() === 'Fichiers', `a page opens its tab: ${on()}`);
 
   // Nothing wider than the window, on every page.
-  for (const tab of ['swarm', 'game', 'tasks', 'files', 'preview', 'graph', 'changes', 'history', 'github']) {
+  for (const tab of ['swarm', 'game', 'files', 'preview', 'memory', 'graph', 'changes', 'history', 'github']) {
     b.update({ tab });
     await wait(150);
     const wide = [...document.querySelectorAll('.topbar, .hud, .subtabs, .content, .view')].filter((x) => x.scrollWidth > x.clientWidth + 1);
@@ -51,7 +50,7 @@
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
   check(await until(() => document.querySelector('.palette-item')), 'Ctrl+K');
   const items = [...document.querySelectorAll('.palette-item b')].map((x) => x.textContent);
-  for (const label of ['Conversation', 'Plan', 'Tâches', 'Fichiers', 'Aperçu', 'Mémoire', 'Carte', 'À valider', 'Versions et tâches', 'GitHub', 'Connexions', 'Clés API', 'Réglages', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
+  for (const label of ['Conversation', 'Plan', 'Fichiers', 'Aperçu', 'Règles et fiches', 'Carte', 'À valider', 'Versions et demandes', 'GitHub', 'Connexions', 'Clés API', 'Réglages', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
   const input = document.querySelector('.palette-input');
   input.value = 'carte';
   input.dispatchEvent(new Event('input', { bubbles: true }));

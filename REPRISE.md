@@ -1,4 +1,14 @@
-# Brique Code 0.36.0
+# Brique Code 0.37.0
+
+Une seule liste : memoire-ia/plan.md. `plan-etapes.js` lit et écrit les étapes (`Attend`, `IA`), `before` donne ce qu’une étape attend. `taches.js` ne garde dans taches.json que la mission et ses étapes (`etape` = le texte dans le plan) et écrit leur état dans le plan (`mark`). Avant chaque départ, `fit` relit le plan. Les tâches et missions d’avant sont versées dans le plan une fois (`adopt`).
+
+Un critère qui n’est qu’une commande entre accents graves (`pilot.command`) est lancé par Espaces.finish après les tests du projet. `pilot.handoff` donne à une étape le résumé et les fichiers de ses prérequis.
+
+Écrans : `game-view.js` (la page), `plan-list.js` (les étapes), `pilot.js` (Autopilot), `hud.js` (la ligne du bas).
+
+Tests : `node --test test/taches.test.js test/plan.test.js test/espaces.test.js`, puis `npm run test:ui -- autopilot` et `steps`.
+
+## Brique Code 0.36.0
 
 Critères d’Autopilot : `critere` dans taches.json, lu par pilot.prepare. Assemblage.finish le contrôle avant d’ajouter le travail (Taches.confirmed), avec un seul rappel. Une étape interrompue porte `cut` et reprend dans sa copie, avec son `slot` si la conversation existe encore.
 

@@ -122,7 +122,7 @@ export function renderChanges(root) {
       toggle('valider', 'Je valide chaque travail', 'Chaque nouvelle IA travaille dans une copie à valider. Relance les IA déjà ouvertes dans le projet pour les isoler.'));
   }
 
-  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '1000px' } },
+  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap wide' },
     h('div', { class: 'view-head' }, h('p', {}, 'Ce que chaque IA a fait dans sa copie. Brique le teste, puis l’ajoute au projet.')),
     h('div', { class: 'change-list' }, list, testBox, options))));
   draw();

@@ -124,7 +124,7 @@ function register(ctx) {
   handle('projects:getPlan', (id) => projects.readPlan(id));
   // « Le projet »: what the person typed, merged with what an agent changed since the window read the plan.
   handle('projects:etapes', (id) => etapes.parse(projects.readPlan(id)));
-  handle('projects:etape', (id, what) => { projects.changeStep(id, what || {}); return etapes.parse(projects.readPlan(id)); });
+  handle('projects:etape', (id, what) => { ctx.taches.step(id, what || {}); return etapes.parse(projects.readPlan(id)); });
   handle('projects:savePlan', (id, text, base, prefer) => projects.savePlan(id, text, base, prefer));
 
   // limit: the newest tasks only (« Historique » shows 200 at first: up to 5000 are kept, megabytes for a tablet).

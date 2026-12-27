@@ -85,7 +85,7 @@ export async function openTalk(projectId, id) {
 
 async function openMission(projectId) {
   await openTalk(projectId, null);
-  if (state.project?.id === projectId) update({ tab: 'tasks' });
+  if (state.project?.id === projectId) update({ tab: 'game' });
 }
 
 // « Partager »: shows what goes in the .zip before making it.

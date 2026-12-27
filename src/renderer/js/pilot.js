@@ -1,118 +1,73 @@
-import { h, modal, toast } from './ui.js';
-import { state, update, onGameLeft } from './store.js';
+// Autopilot: the free steps of the plan done one after the other, or side by side (main: taches.js).
+import { h, icon, modal, toast } from './ui.js';
+import { onGameLeft } from './store.js';
 
-const labels = { draft: 'Plan à valider', running: 'En cours', paused: 'En pause', stopped: 'Arrêtée', done: 'Terminée' };
-const button = (text, fn, primary = false) => h('button', { class: 'btn small ' + (primary ? 'primary' : 'subtle'), onclick: async (e) => {
+const MANY = 8;
+const LABELS = { running: 'En cours', paused: 'En pause', stopped: 'Arrêté', done: 'Terminé' };
+export const isOver = (m) => !m || ['done', 'stopped'].includes(m.status);
+export const progress = ({ mission, list }) => {
+  const its = list.filter((t) => t.mission === mission.id);
+  return { done: its.filter((t) => t.state === 'fini').length, all: its.length };
+};
+export const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
+
+const button = (name, text, fn, cls = 'subtle') => h('button', { class: `btn small ${cls}`, onclick: async (e) => {
   const b = e.currentTarget;
   b.disabled = true;
-  try { await fn(); } catch (err) { toast(err.message, 'error', 8000); }
-  finally { b.disabled = false; }
-} }, text);
+  try { await fn(); } catch (err) { toast(err.message, 'error', 8000); } finally { b.disabled = false; }
+} }, icon(name), text);
+const number = (label, value, min, max) => {
+  const input = h('input', { class: 'input', type: 'number', min, max, value });
+  return { el: h('label', { class: 'field' }, h('span', { class: 'label' }, label), input), get: () => input.valueAsNumber };
+};
 
-export async function planConversation(pid, goal, agentId, discussion) {
-  const id = await window.brique.taches.propose(pid, { goal, agentId, discussion });
-  if (state.project?.id === pid) update({ tab: 'swarm', nouvelle: false, focusedId: id });
-  return true;
+// steps: the free ones of the plan.
+export function launchDialog(pid, steps) {
+  const fields = { parallel: number('IA en même temps', 3, 1, 3), minutes: number('Minutes', 60, 1, 1440), retries: number('Corrections par étape', 3, 0, 3), budget: number('Tokens (0 = libre)', 0, 0, 1000000000) };
+  const vague = steps.filter((s) => !s.fini).length;
+  const m = modal({ title: 'Lancer avec Autopilot', body: [
+    h('p', {}, h('b', {}, steps.length > 1 ? `${steps.length} étapes` : 'Une étape'), ' à faire. Chaque IA travaille dans sa copie, en mode Auto. Son travail entre dans ton projet une fois les tests passés, puis l’étape est cochée.'),
+    vague ? h('p', { class: 'note' }, vague > 1 ? `${vague} étapes ne disent pas quand elles sont finies : leur IA en jugera seule.` : 'Une étape ne dit pas quand elle est finie : son IA en jugera seule.') : null,
+    steps.length > MANY ? h('p', { class: 'note many' }, 'Chaque étape démarre une nouvelle IA qui relit le projet. Regroupe les petites étapes pour dépenser moins.') : null,
+    h('details', { class: 'limits' }, h('summary', {}, 'Limites'), h('div', { class: 'fields' }, Object.values(fields).map((f) => f.el)),
+      h('p', { class: 'hint' }, 'À la limite, plus rien ne démarre, et ce qui est commencé se termine. Le temps ne compte pas quand Autopilot t’attend. Seuls les tokens que les IA donnent sont comptés.')),
+  ].filter(Boolean), footer: button('play', 'Lancer', async () => {
+    await window.brique.taches.mission(pid, 'launch', Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f.get()])));
+    m.close();
+  }, 'primary pilot-go'), onClose: () => off() });
+  const off = onGameLeft(pid, m.close);
 }
 
-export function editor(pid, initial = '', agentId = null) {
-  return new Promise((resolve) => {
-    const goal = h('textarea', { class: 'input', rows: 3, value: initial, placeholder: 'Que veux-tu construire ?' });
-    const plan = h('textarea', { class: 'input', rows: 7, placeholder: 'Créer le modèle de données\nCréer le formulaire | fini quand : un champ vide est refusé\n[1,2] Relier et tester les deux modules' });
-    const limits = {};
-    const field = (key, label, value, min, max) => {
-      const input = h('input', { class: 'input', type: 'number', min, max, value, style: { width: '100%' } });
-      limits[key] = input;
-      return h('label', {}, label, input);
-    };
-    const status = h('p', { class: 'muted', role: 'status' });
-    let planner = null;
-    let saved = false;
-    const generate = button('Proposer un plan avec une IA', async () => {
-      status.textContent = 'Démarrage du chef de projet…';
-      try {
-        planner = await window.brique.taches.propose(pid, { goal: goal.value, agentId, limit: limits.limit.valueAsNumber });
-        generate.hidden = true;
-        read.hidden = false;
-        view.hidden = false;
-        status.textContent = 'Plan en préparation. Récupère la réponse une fois prête ou consulte la conversation.';
-      } catch (err) { status.textContent = err.message; }
-    });
-    const view = button('Voir la conversation', () => {
-      m.close();
-      update({ tab: 'swarm', nouvelle: false, focusedId: planner });
-    });
-    const read = button('Récupérer la réponse', async () => {
-      if (state.sessions.get(planner)?.status === 'busy') { status.textContent = 'L’IA prépare encore le plan. Vérifie si elle attend une autorisation.'; return; }
-      const reply = await window.brique.fil.read(planner);
-      const answer = [...(reply.items || [])].reverse().find((x) => x.k === 'texte')?.text;
-      if (!answer) { status.textContent = 'Pas encore de réponse. Vérifie si l’IA attend une autorisation.'; return; }
-      plan.value = answer.trim().replace(/^```[^\n]*\n|\n```$/g, '');
-      status.textContent = 'Relis et modifie les étapes avant de préparer la mission.';
-    });
-    read.hidden = view.hidden = true;
-    const focused = state.focusedId;
-    const importLast = focused && state.sessions.get(focused)?.meta.projectId === pid ? button('Dernière réponse de la discussion', async () => {
-      const reply = await window.brique.fil.read(focused);
-      const answer = [...(reply.items || [])].reverse().find((x) => x.k === 'texte')?.text;
-      if (answer) plan.value = answer.trim();
-      else status.textContent = 'Aucune réponse à importer.';
-    }) : null;
-    const m = modal({ title: 'Autopilot · Préparer la mission', body: [
-      h('label', {}, 'Objectif', goal),
-      h('div', { class: 'row', style: { flexWrap: 'wrap' } }, generate, read, view, importLast), status,
-      h('label', {}, 'Étapes · une par ligne', plan),
-      h('p', { class: 'faint' }, 'Sans préfixe, les étapes sont indépendantes. [1,2] attend les deux premières. « | fini quand : … » donne le critère à vérifier avant d’ajouter le travail. La planification utilise une conversation séparée, hors budget.'),
-      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: '12px' } },
-        field('parallel', 'IA simultanées', 3, 1, 3), field('minutes', 'Minutes', 60, 1, 1440),
-        field('retries', 'Corrections par étape', 3, 0, 3), field('limit', 'Étapes max.', 20, 1, 50),
-        field('budget', 'Tokens · 0 = libre', 0, 0, 1000000000)),
-      h('p', { class: 'faint' }, 'Chaque IA travaille en mode Auto dans sa copie : elle te demande seulement ce qui est risqué. Le temps s’arrête quand la mission t’attend.'),
-      h('p', { class: 'faint' }, 'Les seuils suspendent les nouveaux départs et corrections. Les agents actifs peuvent finir. Seuls les tokens signalés par les IA sont comptés.'),
-    ], footer: button('Préparer sans lancer', async () => {
-      const options = Object.fromEntries(Object.entries(limits).map(([k, el]) => [k, el.valueAsNumber]));
-      await window.brique.taches.mission(pid, 'prepare', { goal: goal.value, plan: plan.value, ...options });
-      saved = true;
-      m.close();
-      if (state.project?.id === pid) update({ tab: 'tasks' });
-    }, true), onClose: () => { off(); resolve(saved); } });
-    const off = onGameLeft(pid, m.close);
-  });
+function adjust(pid, mission) {
+  const minutes = number('Minutes, temps déjà passé compris', mission.minutes, 1, 1440);
+  const budget = number('Tokens, déjà utilisés compris (0 = libre)', mission.budget, 0, 1000000000);
+  const m = modal({ title: 'Limites d’Autopilot', body: h('div', { class: 'fields' }, minutes.el, budget.el), footer: button('check', 'Enregistrer', async () => {
+    await window.brique.taches.mission(pid, 'limits', { id: mission.id, minutes: minutes.get(), budget: budget.get() });
+    m.close();
+  }, 'primary') });
 }
 
-export function missionPanel(pid, board) {
+function stop(pid, mission) {
+  const m = modal({ title: 'Arrêter Autopilot ?', body: h('p', {}, 'Les IA qui travaillent sur le plan seront fermées. Les étapes faites restent cochées. Un travail commencé reste dans Historique › À valider.'),
+    footer: button('stop', 'Arrêter', async () => { await window.brique.taches.mission(pid, 'stop', { id: mission.id }); m.close(); }, 'danger') });
+}
+
+// Where Autopilot is, above the plan. On a tablet: to read only.
+export function pilotStrip(pid, board) {
   const m = board.mission;
-  if (!m) return button('Nouvelle mission Autopilot', () => editor(pid));
-  const group = board.list.filter((x) => x.mission === m.id);
-  const completed = group.filter((x) => x.state === 'fini').length;
-  const closed = ['done', 'stopped'].includes(m.status);
+  if (!m) return null;
   const run = (action) => window.brique.taches.mission(pid, action, { id: m.id });
-  const adjust = () => {
-    const minutes = h('input', { class: 'input', type: 'number', min: 1, max: 1440, value: m.minutes });
-    const budget = h('input', { class: 'input', type: 'number', min: 0, value: m.budget });
-    const dialog = modal({ title: 'Limites totales de la mission', body: [
-      h('label', {}, 'Minutes, temps déjà utilisé compris', minutes),
-      h('label', {}, 'Tokens, consommation comprise (0 = libre)', budget),
-    ], footer: button('Enregistrer sans reprendre', async () => {
-      await window.brique.taches.mission(pid, 'limits', { id: m.id, minutes: minutes.valueAsNumber, budget: budget.valueAsNumber });
-      dialog.close();
-    }, true) });
-  };
-  const stop = () => {
-    const dialog = modal({ title: 'Arrêter la mission ?', body: 'Les agents de cette mission seront fermés. Vérifie les copies restantes dans Historique.',
-      footer: button('Arrêter les agents', async () => { await run('stop'); dialog.close(); }) });
-  };
-  return h('section', { class: 'form-card' },
-    h('b', {}, 'Autopilot · ' + (m.waiting ? 'T’attend' : labels[m.status]) + ' · ' + completed + '/' + group.length),
-    h('p', {}, m.goal),
-    h('progress', { max: group.length || 1, value: completed, style: { width: '100%' } }),
-    h('small', {}, m.parallel + ' IA max. · ' + Math.floor(m.elapsed / 60000) + '/' + m.minutes + ' min · ' + m.used.toLocaleString('fr-FR') + (m.budget ? ' / ' + m.budget : '') + ' tokens signalés'),
-    m.reason || m.waiting ? h('p', {}, m.reason || m.waiting) : null,
-    h('details', { open: closed }, h('summary', {}, 'Bilan de la mission'), group.map((x, i) =>
-      h('p', {}, (i + 1) + '. ' + x.text + ' · ' + (x.agent || x.agentId || 'Auto') + ' · ' + x.state +
-        ' · ' + (x.tokens || 0) + ' tokens · ' + (x.repairs || 0) + ' correction(s)' + (x.note ? ' · ' + x.note : '')))),
-    h('div', { class: 'row' }, closed ? button('Nouvelle mission', () => editor(pid)) :
-      [m.status === 'running' ? button('Pause', () => run('pause')) : button(m.status === 'draft' ? 'Valider et démarrer' : 'Reprendre', () => run('start'), true),
-        m.status === 'paused' ? button('Ajuster les limites', adjust) : null,
-        button('Arrêter', stop)]));
+  const { done, all } = progress(board);
+  const waits = Boolean(m.waiting);
+  const dot = waits ? 'yellow pulse' : { running: 'orange pulse', done: 'green', paused: 'yellow' }[m.status] || '';
+  const minutes = Math.floor(m.elapsed / 60000);
+  const facts = isOver(m) ? [`${minutes} min`, `${count(m.used)} tokens`] : [`${minutes} / ${m.minutes} min`, `${count(m.used)}${m.budget ? ` / ${count(m.budget)}` : ''} tokens`, `${m.parallel} IA au plus`];
+  const says = m.waiting || (m.status === 'done' ? null : m.reason);
+  return h('section', { class: `pilot ${m.status}` },
+    h('div', { class: 'pilot-line' }, h('span', { class: `dot ${dot}` }), h('b', {}, `Autopilot · ${waits ? 'T’attend' : LABELS[m.status]} · ${done}/${all}`), h('span', { class: 'faint' }, facts.join(' · ')), h('span', { class: 'spacer' }),
+      window.brique.web || isOver(m) ? null : [
+        m.status === 'running' ? button('pause', 'Pause', () => run('pause')) : button('play', 'Reprendre', () => run('start'), 'primary'),
+        m.status === 'paused' ? button('gear', 'Limites', () => adjust(pid, m)) : null,
+        button('stop', 'Arrêter', () => stop(pid, m))]),
+    says ? h('p', {}, says) : null);
 }

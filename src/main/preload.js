@@ -332,17 +332,12 @@ contextBridge.exposeInMainWorld('brique', {
     remove: (projectId) => call('site:remove', projectId),
     onStep: (fn) => on('site:step', fn),
   },
-  // « Tâches » (ipc/taches.js).
+  // Autopilot (ipc/taches.js).
   taches: {
     onOpen: (fn) => on('taches:open', fn),
     mission: (pid, action, options) => call('taches:mission', pid, action, options),
-    propose: (pid, options) => call('taches:propose', pid, options),
     list: (projectId) => call('taches:list', projectId),
-    add: (projectId, text, agentId) => call('taches:add', projectId, text, agentId),
     change: (projectId, id, changes) => call('taches:change', projectId, id, changes),
-    remove: (projectId, id) => call('taches:remove', projectId, id),
-    launch: (projectId, id) => call('taches:launch', projectId, id),
-    auto: (projectId, on) => call('taches:auto', projectId, on),
     onChanged: (fn) => on('taches:changed', fn),
   },
   // « Comparer » (ipc/comparer.js).

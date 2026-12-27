@@ -8,7 +8,7 @@
   const $ = (s) => document.querySelector(s);
   const cells = (id) => [...document.querySelectorAll(`.banc-table tr[data-id="${id}"] td`)].slice(1).map((td) => td.textContent.split(' ')[0]);
 
-  b.update({ view: 'accounts' });
+  b.update({ view: 'settings' });
   check(await until(() => $('.banc-run')), 'the button');
   $('.banc-ia').value = 'claude';
   $('.banc-run').click();

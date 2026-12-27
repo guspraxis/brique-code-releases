@@ -32,7 +32,7 @@
   const pages = (tab) => { b.update({ tab }); return [...document.querySelectorAll('.subtab')].map((x) => x.textContent).join(', '); };
   const tabs = [...document.querySelectorAll('.tab')].map((x) => x.textContent).join(', ');
   check(tabs === 'Conversation, Plan, Historique', `tabs: ${tabs}`);
-  check(pages('history') === 'Versions et tâches, À valider', `« Historique »: ${pages('history')}`);
+  check(pages('history') === 'Versions et demandes, À valider', `« Historique »: ${pages('history')}`);
   b.update({ tab: 'swarm' });
   await until(() => pane(chiefId)?.querySelector('.xterm-host'));
   // The PC has the agent's size: this pane says so and offers to take it.

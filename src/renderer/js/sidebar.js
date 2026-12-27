@@ -6,12 +6,12 @@ import { startAgent } from './agents.js';
 import { openPalette, showHelp } from './help.js';
 import { gameMenu, confirmForget } from './delete-game.js';
 import { lieuIcon, lieuText } from './lieu-ui.js';
-import { overview } from './overview.js';
 import { onAsks } from './cles-ui.js';
 
 const short = { claude: 'Claude' };
 const MAX = 12;
 const PROJECTS = 8;
+const FILTER_FROM = 6;
 
 export function initSidebar(el, { openProject, openTalk, openMission }) {
   const projects = h('div', { class: 'side-list side-projects' });
@@ -42,8 +42,7 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
     } }, 'Enregistrer') });
     title.focus();
   }
-  const tools = h('div', { class: 'side-tools' }, search,
-    window.brique.web ? null : h('button', { class: 'side-more', onclick: overview }, 'Suivi du projet'));
+  const tools = h('div', { class: 'side-tools' }, search);
   const accounts = item('open-accounts', 'plug', 'Connexions', () => update({ view: 'accounts' }));
   const skills = window.brique.web ? null : item('open-skills', 'bolt', 'Skills', () => update({ view: 'skills' }));
   const settings = item('open-settings', 'gear', 'Réglages', () => update({ view: 'settings' }));
@@ -119,6 +118,8 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
       const prefs = labels(c);
       return { ...c, pin: !!prefs.pin, label: (prefs.pin ? '★ ' : '') + (prefs.title || c.title) };
     });
+    // A filter is of use once the list is long.
+    tools.hidden = !query && open.length + past.length <= FILTER_FROM;
     const byTerm = new Map(decorated.map((c) => [c.terminal, c]));
     const live = open.filter((s) => !chiefOf(s));
     const here = state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle;
@@ -126,7 +127,7 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
       const mine = byTerm.get(s.id);
       const [dot, note] = says(s);
       const who = `${short[s.meta.agentId] || s.meta.name}${live.filter((x) => x.meta.agentId === s.meta.agentId).length > 1 ? ` #${s.meta.number}` : ''}`;
-      const title = mine?.label || s.meta.teamName || 'Nouvelle conversation';
+      const title = mine?.label || (/^tache-/.test(s.meta.teamName) ? 'Étape du plan' : s.meta.teamName) || 'Nouvelle conversation';
       if (!matches(title, who)) return [];
       const helpers = helpersOf(s).map((x) => h('button', {
         class: `side-row helper${here && x.id === state.focusedId ? ' on' : ''}`, title: `Aide lancée par ${who}`,

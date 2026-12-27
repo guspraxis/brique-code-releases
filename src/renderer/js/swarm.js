@@ -12,7 +12,7 @@ import { paneMenu, showTokens } from './pane-menu.js';
 import { chatView, readable, requestsOf } from './chat.js';
 import { filePicker, recall } from './input-help.js';
 import { regardView } from './regard.js';
-import { editor, planConversation } from './pilot.js';
+import { planAsk } from './plan-list.js';
 import { askCompare, compareLine } from './compare.js';
 import { savedRequests } from './saved-requests.js';
 import { lieuIcon, lieuText } from './lieu-ui.js';
@@ -89,11 +89,11 @@ export function renderSwarm(root) {
     if (attached.length < 10 && !attached.some((f) => f.file === file)) add([{ kind: 'reference', name: file, file }]);
   });
   const before = recall(input, () => requestsOf(state.nouvelle ? null : state.focusedId), () => { autosize(); saveDraft(); });
-  const mode = h('select', { title: 'Mode de travail', 'aria-label': 'Mode de travail', style: { maxWidth: '130px' } },
-    ...[['dev', 'Développement'], ['chat', 'Discussion'], ['plan', 'Plan'], ['pilot', 'Autopilot']].map(([value, name]) => h('option', { value }, name)));
-  const sendBar = h('div', { class: 'send-bar' }, files.el, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, window.brique.web ? null : mode, modele.el, droits.el, h('span', { class: 'spacer' }), micButton(input, { onSend: () => submit() }), sendBtn), picker);
+  const planBtn = h('button', { class: 'icon-btn plan-ask', title: 'En faire un plan : l’IA écrit les étapes dans « Plan », sans rien coder', onclick: () => submit(null, true) }, icon('plan'));
+  const sendBar = h('div', { class: 'send-bar' }, files.el, input, h('div', { class: 'send-tools' }, clipBtn, saved.el, target, modele.el, droits.el, h('span', { class: 'spacer' }), planBtn, micButton(input, { onSend: () => submit() }), sendBtn), picker);
   const chat = chatView({
     onPlan: async () => { const s = state.sessions.get(droitsOf); if (!s) return; await setDroits(s.id, 'auto'); await askAgent('Fais ce plan.', { sessionId: s.id }); },
+    onKeepPlan: async () => { const s = state.sessions.get(droitsOf); if (!s) return; await setDroits(s.id, 'auto'); await askAgent(planAsk('le plan que tu viens de proposer'), { sessionId: s.id }); },
     onTerminal: () => setVue('terminal'),
     onAgain: (text) => { input.value = text; saveDraft(); input.focus(); autosize(); },
     onTakenBack: (text) => { input.value = input.value.trim() ? `${text}\n${input.value}` : text; saveDraft(); input.focus(); autosize(); },
@@ -173,7 +173,7 @@ export function renderSwarm(root) {
   // One request per Enter: typing it into the agent takes a moment, a second Enter meanwhile would send it twice.
   let sending = false;
   // ready: a saved request, sent as it is; what is written in the box stays there.
-  async function submit(ready = null) {
+  async function submit(ready = null, asPlan = false) {
     if (sending) return;
     sending = true;
     sendBtn.disabled = true;
@@ -185,15 +185,11 @@ export function renderSwarm(root) {
       if (!ready) await settleDictation(input);
       text = ready || input.value.trim();
       sent = attached;
-      if (!text && !attached.length) return;
-      const request = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
-      if (mode.value !== 'dev' && !window.brique.web) {
-        const agent = state.sessions.get(target.value)?.meta.agentId || state.catalog.find((a) => a.id === target.value)?.id || null;
-        try {
-          ok = mode.value === 'pilot' ? await editor(projectId, request, agent) : await planConversation(projectId, request, agent, mode.value === 'chat');
-          if (ok) mode.value = 'dev';
-        } catch (err) { toast(err.message, 'error'); }
-      } else ok = target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle, copie: copyBox.checked });
+      if (!text && !attached.length) { if (asPlan) { toast('Écris d’abord ce que tu veux construire.'); input.focus(); } return; }
+      const said = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais pour le projet.', mention(sent)].filter(Boolean).join(' ');
+      // In « Plan », the AI changes no file: it answers with its plan, kept with one click (chat.js).
+      const request = asPlan && (state.sessions.get(target.value)?.meta.droits || nextDroits) !== 'plan' ? planAsk(said) : said;
+      ok = asPlan && [COMPARE, ALL].includes(target.value) ? await askAgent(request) : target.value === COMPARE ? await askCompare(request) : target.value === ALL ? await askAll(request) : await askAgent(request, state.sessions.has(target.value) ? { sessionId: target.value } : { agentId: target.value, fresh: state.nouvelle, copie: copyBox.checked });
     } finally {
       sending = false;
       sendBtn.disabled = false;

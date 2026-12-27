@@ -201,17 +201,19 @@ export function explorer(pid, refresh) {
       choices(part, modules);
       choices(tag, data.tags);
       if (opts.module !== part.value || opts.tag !== tag.value) return reset();
+      part.hidden = tree.hidden = !modules.length;
+      tag.hidden = !data.tags.length;
       budget.value = data.budget;
       start = data.start;
       folders();
       toolbar();
       const end = start + data.cards.length;
-      pages.replaceChildren(h('small', { class: 'faint' }, data.total ? `${start + 1}–${end} sur ${data.total}` : 'Aucun résultat'),
+      pages.replaceChildren(h('small', { class: 'faint' }, data.total ? `${start + 1}–${end} sur ${data.total}` : ''),
         h('div', { class: 'spacer' }));
       if (start) pages.append(btn('Précédent', () => { start -= 20; load(); }));
       if (end < data.total) pages.append(btn('Suivant', () => { start += 20; load(); }));
       found.replaceChildren(...data.cards.map(row));
-      if (!data.total) found.append(h('p', { class: 'faint' }, opts.query ? 'Rien trouvé.' : 'Aucune fiche dans cette sélection.'));
+      if (!data.total) found.append(h('p', { class: 'faint' }, opts.query ? 'Rien trouvé.' : modules.length ? 'Aucune fiche dans cette sélection.' : 'Pas encore de fiche. Les IA en écrivent une par partie du projet.'));
     } catch (e) { if (mine === turn) error(e); }
   }
   function reset() { selected.clear(); start = 0; load(); }
@@ -233,12 +235,13 @@ export function explorer(pid, refresh) {
         h('b', {}, n ? `${n} caractères · environ ${Math.ceil(n / 4)} tokens` : 'Aucun rappel pour cette demande.')) });
     } catch (e) { error(e); }
   }
+  const tree = h('details', { class: 'memory-tree' }, h('summary', {}, 'Modules · glisser une fiche pour la déplacer'), targets);
   const root = h('section', { class: 'memory-library' },
     h('div', { class: 'row memory-meta' }, h('h2', {}, 'Mémoire'), h('div', { class: 'spacer' }),
       btn('Reprendre le projet', resume, 'memory-resume'), btn('Contexte', usage, 'memory-usage'),
       h('button', { class: 'btn primary memory-new', onclick: () => edit({ module: part.value, tags: tag.value ? [tag.value] : [], kind: kind.value }, save, modules) }, icon('plus'), 'Nouvelle fiche')),
     search, h('div', { class: 'memory-filters' }, part, tag, kind, status), manage,
-    h('details', { class: 'memory-tree' }, h('summary', {}, 'Modules · glisser une fiche pour la déplacer'), targets),
+    tree,
     h('div', { class: 'row memory-meta' }, h('span', { class: 'faint' }, 'Rappels automatiques hors règles'), budget,
       btn('Voir ce que reçoit l’IA', preview, 'memory-preview')), actions, pages, found);
   return { root, load, stop: () => { closed = true; clearTimeout(timer); } };

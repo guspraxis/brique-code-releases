@@ -16,7 +16,7 @@
   await window.brique.projects.create({ name: 'Autre' });
   await b.openProject(project);
   check($('.head-path').textContent === project.dir, 'the folder is shown');
-  check($('.head-folder') && $('.head-run').textContent === 'Lancer' && $('.head-github'), 'open, run, GitHub');
+  check($('.hud .head-path') && $('.head-run').textContent === 'Lancer' && $('.head-github'), 'open, run, GitHub');
   check(await until(() => all('.side-row.project').length === 2), 'the projects on the left');
 
   await click('.agent-pick');

@@ -77,6 +77,24 @@ function resultsBox() {
     h('p', { class: 'hint' }, 'Tokens et durée : la demande du milieu, sans les tokens relus du cache. « Du premier coup » : le travail fait dans une copie, entré dans le projet sans correction. Avec peu de demandes, les écarts ne prouvent rien.'));
 }
 
+// The same request given to two AIs, kept once decided.
+function comparisonsBox() {
+  if (window.brique.web) return null;
+  const box = h('div', { class: 'compares' });
+  const tests = { ok: 'Tests réussis', non: 'Tests échoués' };
+  async function load() {
+    const pid = state.project.id;
+    try {
+      const [rows, active] = await Promise.all([window.brique.comparer.history(pid), window.brique.comparer.state(pid)]);
+      box.replaceChildren(...(rows.length ? rows.map((x) => h('details', {},
+        h('summary', {}, `${timeAgo(x.at)} · ${x.outcome || (active?.at === x.at ? 'En cours' : 'Interrompue')} · ${x.text.slice(0, 90)}`),
+        ...x.sides.map((s) => h('p', {}, h('b', {}, s.name), ' · ', [s.files == null ? null : `${s.files} fichiers`, s.ms == null ? null : duration(Math.round(s.ms / 1000)), tests[s.tests] || 'Tests non confirmés'].filter(Boolean).join(' · '),
+          h('br'), h('span', { class: 'faint' }, s.answer || 'Aucune réponse enregistrée'))))) : [h('p', { class: 'faint' }, 'Aucune. Choisis « Comparer deux IA… » à la place de l’IA, sous ta demande.')]));
+    } catch (err) { box.replaceChildren(h('span', { class: 'faint' }, `Comparaisons indisponibles : ${err.message}`)); }
+  }
+  return h('details', { class: 'totals-more compares-more', ontoggle: (e) => { if (e.target === e.currentTarget && e.currentTarget.open) load(); } }, h('summary', {}, 'Comparaisons'), box);
+}
+
 // The rows drawn at first, then « Voir plus » (a game keeps up to 5000 tasks).
 const PAGE = 200;
 export function renderHistory(root) {
@@ -129,13 +147,14 @@ export function renderHistory(root) {
 
   // « Versions du code » (versions-ui.js): every version, going back, « Corriger la version en ligne ».
   const versions = versionsBox();
-  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap', style: { maxWidth: '1000px' } },
+  clear(root).append(h('div', { class: 'content' }, h('div', { class: 'wrap wide' },
     summary,
     totalsBox,
     resultsBox(),
+    comparisonsBox(),
     versions,
     copiesBox(),
-    h('h3', { style: { margin: '20px 0 10px' } }, 'Tâches faites'),
+    h('h3', { style: { margin: '20px 0 10px' } }, 'Demandes faites'),
     list,
     h('p', { class: 'hint', style: { marginTop: '14px' } },
       'Tokens : le texte lu et écrit par l’IA. ',

@@ -8,7 +8,7 @@
   const line = (id) => document.querySelector(`.essai-line[data-id="${id}"]`);
   const installed = b.state.catalog.filter((a) => a.installed).map((a) => a.id);
 
-  b.update({ view: 'accounts' });
+  b.update({ view: 'settings' });
   check(await until(() => document.querySelector('.essai-run')), 'the button');
   document.querySelector('.essai-run').click();
   check(await until(() => document.querySelector('.essai-run').textContent === 'Arrêter le test'), 'running');

@@ -1,8 +1,6 @@
 // « Connexions › IA »: the AIs, with the person's own subscriptions.
 import { h, icon, clear, toast, modal, moreMenu, whenIs } from './ui.js';
 import { state, update } from './store.js';
-import { essaiBox } from './essai-ui.js';
-import { bancBox } from './banc-ui.js';
 import { localBox } from './local-ui.js';
 import { connect } from './connect.js';
 import { plug, geminiKey } from './brancher.js';
@@ -133,11 +131,9 @@ export function renderAccounts(root) {
     if (info.compte) comptes[id] = info.compte;
   }
 
-  const essai = window.brique.web ? null : essaiBox();
-  const banc = window.brique.web ? null : bancBox();
   clear(root).append(
     h('p', { class: 'muted' }, 'Tes propres abonnements. « Connecter » installe ce qu’il faut et ouvre la page de ton compte : une seule IA suffit pour commencer.'),
-    list, essai || '', banc || '',
+    list,
     window.brique.web ? '' : localBox({ installed: () => state.catalog.find((a) => a.id === 'opencode')?.installed, onChange: () => checkLogins() }));
   renderList();
   checkLogins();
@@ -147,7 +143,7 @@ export function renderAccounts(root) {
     applySignIn(c.agentId, { ok: c.ok, compte: c.compte, perdu: Boolean(c.perdu) });
     renderList();
   });
-  return () => { essai?.dispose(); banc?.dispose(); offLogin?.(); };
+  return () => { offLogin?.(); };
 
   async function signIn(a) {
     if (busy.has(a.id)) return;

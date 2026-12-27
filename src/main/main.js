@@ -553,6 +553,8 @@ app.whenReady().then(() => {
     onChange: (projectId) => boardLater(projectId),
     onBoard: (projectId, agents) => { const p = projects.get(projectId); if (p) memoire.refresh(p, agents); },
   });
+  equipe.pilots = (projectId, text) => ctx.taches.holds(projectId, text);
+
   const vigie = new Vigie({
     equipe,
     agents: (projectId) => equipe.team(projectId),

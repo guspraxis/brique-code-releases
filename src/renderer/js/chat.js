@@ -185,7 +185,7 @@ function summary(items, me) {
   return said.join(' · ') || (acts ? count(acts, 'action') : '');
 }
 
-export function chatView({ onTerminal, onFix, onAgain, onPlan, onTakenBack }) {
+export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTakenBack }) {
   const list = h('div', { class: 'chat-list' });
   const live = h('div', { class: 'chat-live' });
   const writing = h('div', { class: 'chat-writing', hidden: true });
@@ -459,7 +459,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onTakenBack }) {
     }
     // « Plan »: read, then done with one click.
     else if (s.meta.droits === 'plan' && s.status === 'ready' && !waiting.length && items.at(-1)?.k === 'texte') {
-      live.append(h('div', { class: 'chat-ask plan-ready' }, h('b', {}, 'Le plan te va ?'), h('div', { class: 'row' }, h('button', { class: 'btn primary small plan-go', onclick: (e) => { e.currentTarget.disabled = true; onPlan(); } }, icon('check'), 'Faire ce plan'), h('span', { class: 'faint' }, 'Sinon, écris ce qu’il faut changer. L’IA passe en Auto pour le faire.'))));
+      live.append(h('div', { class: 'chat-ask plan-ready' }, h('b', {}, 'Le plan te va ?'), h('div', { class: 'row' }, h('button', { class: 'btn primary small plan-go', onclick: (e) => { e.currentTarget.disabled = true; onPlan(); } }, icon('check'), 'Faire ce plan'), h('button', { class: 'btn small plan-keep', title: 'L’IA écrit ses étapes dans l’onglet Plan : à faire une par une, ou avec Autopilot', onclick: (e) => { e.currentTarget.disabled = true; onKeepPlan(); } }, icon('plan'), 'L’écrire dans Plan'), h('span', { class: 'faint' }, 'Sinon, écris ce qu’il faut changer. L’IA passe en Auto pour le faire.'))));
     }
     if (wasBusy && !working()) { draw(); loadVersions(); }
     if (stick) toEnd();

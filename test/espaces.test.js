@@ -332,3 +332,25 @@ test('Autopilot respects the correction cap and stops retries while paused', asy
   assert.equal(w.typed.length, 1);
   assert.deepEqual(results, ['tests', 'tests']);
 });
+
+test('Autopilot runs the command of a step itself: the work goes in only once it succeeds', async () => {
+  const read = (file) => fs.readFileSync(path.join(w.project.dir, file), 'utf8');
+  const w = world({ 'check.js': "process.exit(require('fs').readFileSync('a.txt','utf8').startsWith('bien')?0:1)" });
+  const dir = await w.espaces.open(w.project, 1);
+  const task = { critere: '`node check.js`' };
+  const results = [];
+  w.ctx.taches = { missionFor: () => ({ task, m: { retries: 1 } }), check: () => true, confirmed: () => { throw new Error('never asked'); }, done: (_, r) => results.push(r) };
+  await w.end('Rien'); // no change, and it does not succeed
+  assert.match(w.typed[0], /node check\.js/);
+  await w.end('Rien');
+  assert.deepStrictEqual([results[0].state, results[0].vide], ['tests', true]);
+  w.put(dir, 'a.txt', 'mal\n');
+  await w.end('Mal');
+  assert.strictEqual(results.length, 1);
+  assert.notStrictEqual(read('a.txt'), 'mal\n');
+  w.put(dir, 'a.txt', 'bien\n');
+  await w.end('Bien');
+  assert.deepStrictEqual([results[1].state, read('a.txt')], ['ajoute', 'bien\n']);
+  await w.end('Rien');
+  assert.deepStrictEqual([results[2].state, results[2].checked], ['rien', true]);
+});

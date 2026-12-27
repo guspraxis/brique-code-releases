@@ -45,11 +45,12 @@ test('the model of a request comes from the transcript of its AI', async () => {
     const meta = { kind: 'agent', projectId: 'p', agentId, name: agentId, number: 1, slot: id };
     log.noteRequest(id, 'x');
     log.onStatus(id, 'busy', meta);
+    await log.running.get(id).marks; // the sizes of the transcripts before this request
     if (agentId === 'claude') write(claude, [{ requestId: 'r', message: { model: 'claude-opus-5-5', usage: { input_tokens: 5, output_tokens: 7 } } }]);
     else write(codex, [{ type: 'session_meta', payload: { cwd: dir } }, { type: 'turn_context', payload: { model: 'gpt-x' } }, { type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 4, output_tokens: 2 } } } }]);
     log.onStatus(id, 'ready', meta);
   }
-  await new Promise((r) => setTimeout(r, 200));
+  for (let i = 0; i < 100 && log.list('p').filter((e) => e.usage).length < 2; i++) await new Promise((r) => setTimeout(r, 50));
   await log.idle();
   assert.deepEqual(log.list('p').map((e) => [e.agentId, e.modele, e.usage?.modele]).sort(), [['claude', 'claude-opus-5-5', undefined], ['codex', 'gpt-x', undefined]]);
 });

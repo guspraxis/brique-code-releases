@@ -489,17 +489,20 @@ async function importShared(source, root = projectsRoot()) {
 
 function readPlan(id, root = projectsRoot()) {
   const project = get(id, root);
-  if (!project) return '';
+  return project ? readPlanOf(project) : '';
+}
+function readPlanOf(project) {
   try { return fs.readFileSync(path.join(project.dir, memoire.PLAN), 'utf8'); } catch { return ''; }
 }
 
-// One step added, reworded, moved, ticked or removed in « Plan » (plan-etapes.js change).
-function changeStep(id, what, root = projectsRoot()) {
-  const project = get(id, root);
-  if (!project) throw new Error('Projet introuvable.');
+// The plan of a project, made when it has none, then changed by change(text).
+function editPlan(project, change) {
   const file = path.join(project.dir, memoire.PLAN);
-  if (!fs.existsSync(file)) fs.writeFileSync(file, planFile(project));
-  etapes.edit(file, (text) => etapes.change(text, what));
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, planFile(project));
+  }
+  return etapes.edit(file, change);
 }
 
 // « Le projet » saves the plan the person typed over `base` (plan.md as the window read it). An agent may have changed
@@ -521,7 +524,7 @@ function savePlan(id, text, base, prefer = null, root = projectsRoot()) {
 }
 
 module.exports = {
-  changeStep, importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
+  editPlan, readPlanOf, importShared, untrustedImport, MCP_TOOL_TIMEOUT_MS, AUTO_COMPACT_TOKENS, slugify, list, get, create, update, open, openFolder,
   briqueServer, BRIQUE_TOOLS, BRIQUE_LOOK_TOOLS, BRIQUE_TOOL_TIMEOUT_MS, scriptRunner, hooks, liveHooks, costsDir,
   readPlan, savePlan, writeAgentFiles, claudeMdExcludes, importClaudeMemory, rewriteOwnFiles,
 };

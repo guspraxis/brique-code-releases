@@ -85,6 +85,7 @@ function planFile(project) {
 - [ ] Titre court
   - Fini quand : ce qu'on peut voir ou essayer
   - Fichiers : src/panier
+  - Attend : rien (ou le titre de l'étape à attendre ; sans cette ligne, toutes celles au-dessus)
 -->
 
 ## Étapes
@@ -104,7 +105,8 @@ Tu es l'IA générale : tu planifies, tu poses la base commune, tu délègues, p
 ## Avant de déléguer
 
 1. Écris dans \`memoire-ia/plan.md\` les étapes et qui fait quoi.
-   Chaque étape dit \`Fini quand :\` (ce qu'on peut essayer) et \`Fichiers :\`.
+   Chaque étape dit \`Fini quand :\` (ce qu'on peut essayer) et \`Fichiers :\`, et \`Attend : rien\` si elle
+   peut se faire en même temps que les autres.
 2. Écris toi-même ce que tout le monde utilise : dossiers, noms des fonctions, formats des données.
 3. Donne à chaque aide des dossiers ou fichiers qu'aucune autre ne touche. Deux tâches très liées : une seule aide.
 

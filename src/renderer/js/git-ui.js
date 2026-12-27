@@ -230,13 +230,13 @@ export function gitBox(pid) {
         const issues = async () => {
           const items = await api.collab(pid, 'issues');
           result.replaceChildren(...(items.length ? items.map((x) => row(h('span', {}, '#' + x.number + ' ' + x.title),
-            action('Préparer une tâche', () => {
+            action('Mettre dans le plan', () => {
               const input = h('textarea', { class: 'input', rows: 4, value: '#' + x.number + ' ' + x.title.replace(/[\r\n]+/g, ' ') });
-              const m = modal({ title: 'Vérifier la demande GitHub', body: [input, h('p', {}, 'Relis le texte avant de l’ajouter. Si Tout lancer est actif, une IA pourra commencer immédiatement.')],
-                footer: action('Ajouter aux tâches', async () => {
-                  await window.brique.taches.add(pid, input.value.replace(/[\r\n]+/g, ' '));
+              const m = modal({ title: 'Vérifier la demande GitHub', body: [input, h('p', {}, 'Relis le texte avant de l’ajouter au plan. Rien ne démarre tout seul.')],
+                footer: action('Ajouter au plan', async () => {
+                  await window.brique.projects.step(pid, { quoi: 'ajouter', text: input.value.replace(/[\r\n]+/g, ' '), attend: 'rien' });
                   m.close();
-                  toast('Tâche ajoutée au plan.', 'ok');
+                  toast('Étape ajoutée au plan.', 'ok');
                 }) });
             }))) : ['Aucune issue ouverte.']));
         };

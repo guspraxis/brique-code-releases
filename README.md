@@ -12,7 +12,7 @@ Ensuite, l'appli se met à jour toute seule.
 
 ## Cerveau · 0.35.0
 
-Sur le PC, ouvre **Cerveau** dans le menu du projet : la carte des fichiers, des fiches de mémoire et des demandes, avec leurs liens. **Comprendre le projet** liste les parties du projet et les fichiers les plus reliés. **Contexte**, **Diagnostic** et **Historique** montrent ce que les IA reçoivent, les fiches à relire et les versions. Le dessin du cerveau est un décor : seuls les points sélectionnables viennent de ton projet. [Détails](docs/0.35.md)
+Sur le PC, ouvre **Cerveau** dans l’onglet **Mémoire** : la carte des fichiers, des fiches de mémoire et des demandes, avec leurs liens. **Comprendre le projet** liste les parties du projet et les fichiers les plus reliés. **Contexte**, **Diagnostic** et **Historique** montrent ce que les IA reçoivent, les fiches à relire et les versions. Le dessin du cerveau est un décor : seuls les points sélectionnables viennent de ton projet. [Détails](docs/0.35.md)
 
 ## Studio · 0.33.0
 
@@ -22,39 +22,34 @@ Sur le PC, dans **Aperçu**, lance ton site puis choisis **Studio · Modifier en
 
 La prévisualisation peut être limitée par les styles prioritaires du site. Pour joindre une capture annotée, utilise **Montrer**.
 
-## Autopilot · 0.32.0
+## Plan et Autopilot · 0.37.0
 
-Sur le PC, choisis **Autopilot** dans la barre de discussion ou **Plan › Tâches › Nouvelle mission Autopilot**. Décris ton objectif. Écris une étape par ligne ou demande une proposition à Claude, Codex ou Gemini. La planification consulte la synthèse de mémoire dans une conversation séparée. Clique sur **Récupérer la réponse** une fois le plan prêt.
-
-Exemple de plan à relire avant lancement :
+L’onglet **Plan** contient une seule liste d’étapes. Écris-les une par ligne, ou clique **Faire le plan par l’IA** : elle lit le projet et n’écrit que le plan. Dans la conversation, le bouton Plan sous ta demande fait la même chose. Le plan est un fichier du projet, `memoire-ia/plan.md` :
 
 ```text
-Créer la validation du formulaire | fini quand : un champ vide est refusé
-Écrire les tests du calcul des prix
-[1,2] Intégrer le formulaire et exécuter les tests du projet
+- [ ] Créer la validation du formulaire
+  - Fini quand : un champ vide est refusé
+- [ ] Écrire les tests du calcul des prix
+  - Fini quand : `npm test`
+  - Attend : rien
+- [ ] Intégrer le formulaire
 ```
 
-Les deux premières étapes peuvent démarrer ensemble. La troisième attend les deux premières. **Préparer sans lancer** ajoute les étapes au tableau. Double-clique sur une étape pour modifier son texte. Clique sur sa priorité pour changer l’IA ou les prérequis. **Valider et démarrer** lance uniquement cette mission. Chaque IA travaille en mode **Auto** dans sa copie : elle te demande seulement ce qui est risqué. Une étape de vérification sans modification se termine seule si l’IA confirme que tout est bon. Sinon la mission affiche **T’attend** avec la raison, et son temps s’arrête jusqu’à ta réponse.
+**Faire** donne une étape à l’IA de la conversation. **Lancer avec Autopilot** (sur le PC) les fait toutes : chaque IA travaille en mode **Auto** dans sa copie, et l’étape est cochée quand son travail est dans le projet.
 
-**« fini quand : … »** donne le critère de réussite d’une étape. L’IA doit confirmer qu’il est rempli avant que son travail entre dans le projet. Sinon Brique le lui redemande une fois, puis te laisse décider dans **Historique › À valider**. Si une IA s’arrête ou si Brique est fermé, **Reprendre** continue l’étape dans la même copie, et dans la même conversation quand c’est possible.
+Une étape attend celles au-dessus, sauf si elle dit **Attend : rien** (en même temps que les autres) ou nomme les étapes à attendre. Elle peut aussi demander une IA précise.
 
-Le PC ne se met pas en veille pendant qu’une IA de la mission travaille. Brique te prévient quand la mission t’attend, se met en pause ou se termine.
+**Fini quand** donne le critère de réussite. L’IA doit confirmer qu’il est rempli avant que son travail entre dans le projet. Sinon Brique le lui redemande une fois, puis te laisse décider dans **Historique › À valider**. Un critère écrit comme `` `npm test` `` est une commande : Brique la lance lui-même, et le travail n’entre que si elle réussit.
 
-Par défaut, trois agents au maximum travaillent dans des copies distinctes, avec 20 étapes, 60 minutes et trois corrections automatiques par étape. Brique utilise les vérifications disponibles dans le projet. Un travail terminé ne garantit pas que le projet possède des tests. La publication GitHub reste une action séparée.
+**T’attend** : Autopilot a besoin de ton avis, et son temps s’arrête. **Pause** laisse finir les IA déjà lancées. **Reprendre** continue une étape interrompue dans la même copie, et dans la même conversation quand c’est possible. **Arrêter** ferme les IA, sans annuler ce qui est déjà dans le projet.
 
-**Pause** suspend les nouveaux départs et les nouvelles corrections. Les agents déjà lancés peuvent finir. Les limites sont indicatives car les compteurs dépendent des fournisseurs et arrivent parfois après une étape. La planification est hors budget. En pause, ajuste les plafonds totaux ou reprends la mission. **Arrêter** ferme les agents en cours sans annuler les modifications déjà intégrées.
-
-Après une interruption, rouvre le tableau, vérifie les copies dans Historique, puis reprends explicitement. Les étapes, compteurs et états sont enregistrés dans `.brique/taches.json`. Le bilan récapitule la dernière mission du projet.
-
-Les autres modes de la barre sont **Développement** pour les demandes habituelles, **Discussion** pour une question en mode plan et **Plan** pour obtenir une proposition sans lancer la mission.
+Par défaut : trois IA à la fois, 60 minutes et trois corrections par étape. Les limites sont indicatives, car certaines IA donnent leurs tokens après coup, ou pas du tout. Le PC reste éveillé tant qu’une IA travaille. La publication sur GitHub reste une action séparée.
 
 ## Nouveautés de la 0.31.0
 
 Dans **GitHub**, ouvre **Choisir les fichiers** pour décocher les changements à laisser sur le PC. Sans rien décocher, tout part. **Commit local** enregistre les fichiers sélectionnés sans publication. **Envoyer sur GitHub** envoie aussi les commits précédents de la branche. Pour un nouveau projet, initialise Git avant de sélectionner les fichiers. La liste présente les 500 premiers chemins modifiés : si tu en décoches un, les autres fichiers non affichés restent sur le PC. Une suppression et une création représentent un renommage, coche les deux.
 
-Sous **Branche**, consulte les 25 derniers commits, crée ou ouvre une branche locale sur un dépôt propre. Après envoi de la branche, indique la branche cible et le titre pour créer une pull request. **GitHub Actions** charge les 15 dernières exécutions de la branche. **Issues ouvertes** affiche les tickets parmi les 100 derniers éléments ouverts. Relis le titre du ticket dans le formulaire avant de créer la tâche.
-
-Dans **Plan › Tâches**, clique sur la priorité pour choisir une IA et les prérequis. **Tout lancer** démarre en priorité les tâches disponibles les plus urgentes. La progression compte les tâches terminées du tableau. Une tâche à relire attend ta validation.
+Sous **Branche**, consulte les 25 derniers commits, crée ou ouvre une branche locale sur un dépôt propre. Après envoi de la branche, indique la branche cible et le titre pour créer une pull request. **GitHub Actions** charge les 15 dernières exécutions de la branche. **Issues ouvertes** affiche les tickets parmi les 100 derniers éléments ouverts. Relis le titre du ticket avant de l’ajouter au plan.
 
 Sur PC, **Activité** regroupe les demandes en attente et les 60 derniers événements de la session. Les notifications système apparaissent quand Brique est en arrière-plan.
 
@@ -64,7 +59,7 @@ Sur le PC, tape `@` puis choisis un fichier. Son nom reste dans ta phrase et le 
 
 Dans la barre latérale, filtre les conversations par titre ou par IA. Le crayon permet de renommer ou d’épingler une conversation enregistrée sur cet appareil.
 
-**Suivi du projet** affiche les tokens des sessions ouvertes et permet de vérifier les connexions. Les 30 dernières comparaisons, tous projets confondus, sont résumées dans `comparaisons.json` dans les données locales de l’application. Ce fichier contient des extraits de demandes et de réponses. Après redémarrage, les résumés sont en lecture seule et les copies restent à examiner dans **À valider**.
+Dans **Historique**, **Comparaisons** montre les demandes données à deux IA. Les 30 dernières, tous projets confondus, sont résumées dans `comparaisons.json` dans les données locales de l’application. Ce fichier contient des extraits de demandes et de réponses. Après redémarrage, les résumés sont en lecture seule et les copies restent à examiner dans **À valider**.
 
 ## Mémoire du projet
 
@@ -104,7 +99,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.36.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.37.0](REPRISE.md)
 
 ## Lancer
 

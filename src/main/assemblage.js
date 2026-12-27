@@ -102,9 +102,10 @@ class Assemblage {
     this.ctx.send('espaces:state', { projectId: project.id, id, state: 'assemble' });
     let before = this.asks.get(id);
     try {
-      // A step of Autopilot with a criterion: nothing goes in the project before its AI says that it is met.
+      // A step of Autopilot with a criterion: nothing goes in the project before its command succeeds, or its AI says that it is met.
       const step = this.ctx.taches?.missionFor?.(id);
-      const met = !step?.task.critere || meta.droits === 'plan' || before?.met || await this.ctx.taches.confirmed(id);
+      const check = pilot.command(step?.task);
+      const met = !step?.task.critere || check || meta.droits === 'plan' || before?.met || await this.ctx.taches.confirmed(id);
       const unmet = !met;
       if (step?.task.critere) before = { count: 0, message: label(entry, meta), ...before, met: !unmet };
       if (met === false && !before.reminded && this.ctx.taches.check(project.id) && this.ctx.delivery.push(id, pilot.remind(step.task), { quiet: true }) !== false) {
@@ -112,7 +113,7 @@ class Assemblage {
         state = 'encore';
         return state;
       }
-      const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { manual: this.manual() || meta.droits === 'plan' || unmet, meta, review: meta.droits !== 'plan' && this.reads() && !before?.read && !meta.taille });
+      const done = await this.add(project, meta.espace, before?.message || label(entry, meta), { check, manual: this.manual() || meta.droits === 'plan' || unmet, meta, review: meta.droits !== 'plan' && this.reads() && !before?.read && !meta.taille });
       state = done.state;
       this.ctx.taskLog?.bilan?.(project.id, entry, done.state, { suite: Boolean(before?.count), copie: meta.espace });
       if (done.state === 'ajoute') this.ctx.taskLog?.files?.(project.id, entry.id, done.files);
@@ -122,7 +123,7 @@ class Assemblage {
       const retries = meta.droits === 'plan' ? 0 : mission ? (this.ctx.taches.check(project.id) ? mission.m.retries : 0) : MAX_ASKS;
       if (mission) mission.task.repairs = Math.min(before?.count || 0, mission.m.retries);
       if (ask && count <= retries && this.ctx.delivery.push(id, ask, { quiet: true }) !== false) { this.asks.set(id, { ...before, count, message: done.message, read: before?.read || done.state === 'relecture' }); state = 'encore'; }
-      else { this.asks.delete(id); this.tell(id, outcome(done)); this.ctx.taches?.done(id, { ...done, unmet }, project.id, meta.espace); }
+      else { this.asks.delete(id); this.tell(id, outcome(done)); this.ctx.taches?.done(id, { ...done, unmet, entry: entry.id }, project.id, meta.espace); }
     } catch (err) {
       this.asks.delete(id);
       log.warn('espaces', { jeu: project.id, message: err.message });
@@ -139,10 +140,10 @@ class Assemblage {
   }
 
   // Also « Ajouter au projet » (force).
-  async add(project, n, message, { manual = false, force = false, meta = null, review = false } = {}) {
+  async add(project, n, message, { manual = false, force = false, meta = null, review = false, check = null } = {}) {
     const trusted = !projects.untrustedImport(project);
     const done = await this.espaces.finish(project, n, message, {
-      manual, force, test: trusted, by: meta?.slot ? `${meta.slot} ${Date.now().toString(36)}` : null, review: review && trusted && meta ? (changes, task) => this.read(project, n, meta, changes, task) : null,
+      manual, force, check: trusted ? check : null, test: trusted, by: meta?.slot ? `${meta.slot} ${Date.now().toString(36)}` : null, review: review && trusted && meta ? (changes, task) => this.read(project, n, meta, changes, task) : null,
     });
     if (done.state === 'ajoute') {
       this.ctx.send('versions:changed', { projectId: project.id });

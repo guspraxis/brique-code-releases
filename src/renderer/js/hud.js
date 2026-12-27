@@ -1,31 +1,55 @@
-// The line at the bottom: what the AIs are doing, the project's folder, how much of each subscription is left.
+// The line at the bottom: what the AIs are doing, Autopilot, what waits for a yes, the project's folder and GitHub, how
+// much of each subscription is left.
 import { h, icon, toast, whenIs, whileShown } from './ui.js';
 import { state, update, subscribe } from './store.js';
+import { toDecide } from './changes.js';
+import { progress, isOver } from './pilot.js';
 
 export function initHud(el) {
-  const status = h('button', { class: 'hud-item', id: 'titlebar-status', title: 'Voir les IA', onclick: () => state.project && update({ view: 'workspace', tab: 'swarm' }) });
-  const folder = h('span', { class: 'hud-folder' });
-  const usages = h('button', { class: 'hud-item hud-usages', onclick: () => update({ view: 'accounts', branche: 'ia' }) });
+  const go = (tab) => () => state.project && update({ view: 'workspace', tab });
+  const item = (props, ...what) => h('button', { ...props, class: `hud-item ${props.class || ''}` }, ...what);
+  const status = item({ id: 'titlebar-status', title: 'Voir les IA', onclick: go('swarm') });
+  const pilot = item({ class: 'hud-pilot', title: 'Voir le plan', onclick: go('game') });
+  const review = item({ class: 'hud-review due', title: 'Voir ce que les IA ont fait, puis l’ajouter ou le refuser', onclick: go('changes') });
+  const place = h('span', { class: 'hud-place' });
+  const usages = item({ class: 'hud-usages', onclick: () => update({ view: 'accounts', branche: 'ia' }) });
   const big = h('button', { class: 'icon-btn', id: 'big-screen', title: 'Grand écran : rien que le travail (pratique sur tablette)' }, icon('expand'));
-  el.replaceChildren(status, folder, h('span', { class: 'spacer' }), usages, big);
+  el.replaceChildren(status, pilot, review, h('span', { class: 'spacer' }), place, usages, big);
 
   function drawStatus() {
     const all = [...state.sessions.values()].filter((x) => x.meta.kind === 'agent' && x.status !== 'exited');
     // An AI that asks the person something waits for them: said first, from any page.
     const asking = all.filter((x) => x.asking).length;
     const busy = all.filter((x) => x.status === 'busy' && !x.asking).length;
-    status.hidden = !asking && !busy;
-    status.classList.toggle('waits', asking > 0);
-    status.replaceChildren(h('span', { class: `dot ${asking ? 'yellow pulse' : 'orange pulse'}` }),
-      asking ? `${asking} IA attend${asking > 1 ? 'ent' : ''} ta réponse` : `${busy} IA au travail`);
+    status.hidden = !state.project;
+    status.classList.toggle('due', asking > 0);
+    const [dot, text] = asking ? ['yellow pulse', `${asking} IA attend${asking > 1 ? 'ent' : ''} ta réponse`] : busy ? ['orange pulse', `${busy} IA au travail`]
+      : all.length ? ['green', all.length > 1 ? `${all.length} IA prêtes` : 'IA prête'] : ['', 'Aucune IA ouverte'];
+    status.replaceChildren(h('span', { class: `dot ${dot}` }), text);
   }
 
-  function drawFolder() {
+  const boards = new Map(); // project id -> its plan as Autopilot does it
+  function drawPilot() {
+    const b = boards.get(state.project?.id);
+    const n = state.view === 'workspace' ? state.copies.filter(toDecide).length : 0;
+    review.hidden = !n;
+    review.replaceChildren(icon('check'), n > 1 ? `${n} travaux à valider` : 'Un travail à valider');
+    pilot.hidden = !b?.mission || isOver(b.mission);
+    if (pilot.hidden) return;
+    const { done, all } = progress(b);
+    pilot.classList.toggle('due', Boolean(b.mission.waiting) || b.mission.status === 'paused');
+    pilot.replaceChildren(icon('rocket'), `Autopilot ${done}/${all}${b.mission.waiting ? ' · t’attend' : b.mission.status === 'paused' ? ' · en pause' : ''}`);
+  }
+  window.brique.taches.onChanged((b) => { boards.set(b.projectId, b); drawPilot(); });
+
+  function drawPlace() {
     const p = state.view === 'workspace' ? state.project : null;
-    folder.replaceChildren(...(p ? [
-      window.brique.web ? h('span', { class: 'head-path' }, p.dir)
-        : h('button', { class: 'hud-item head-path', title: 'Ouvrir ce dossier', onclick: () => window.brique.projects.reveal(p.id).catch((err) => toast(err.message, 'error')) }, p.dir),
+    const web = window.brique.web;
+    place.replaceChildren(...(p ? [
+      web ? h('span', { class: 'hud-item head-path' }, p.dir)
+        : item({ class: 'head-path', title: `Ouvrir le dossier ${p.dir}`, onclick: () => window.brique.projects.reveal(p.id).catch((err) => toast(err.message, 'error')) }, icon('folder'), h('span', { class: 'hud-path' }, h('bdi', {}, p.dir))),
       h('button', { class: 'icon-btn', title: 'Copier le chemin du dossier', onclick: () => navigator.clipboard.writeText(p.dir).then(() => toast('Chemin copié.', 'ok', 1500), () => {}) }, icon('copy')),
+      ...(web ? [] : [item({ class: 'head-github', title: p.depot ? `Dépôt ${p.depot} : ce qui n’est pas encore envoyé` : 'Mettre ce projet sur GitHub', onclick: go('github') }, icon('branch'), h('span', {}, p.depot || 'GitHub'))]),
     ] : []));
   }
 
@@ -44,13 +68,19 @@ export function initHud(el) {
   }
 
   drawStatus();
-  drawFolder();
+  drawPilot();
+  drawPlace();
   drawUsages();
   whileShown(el, drawUsages, 60000);
   window.brique.term.onFinished(() => setTimeout(drawUsages, 1500));
   subscribe((_s, changes) => {
     if ('sessions' in changes || 'project' in changes) drawStatus();
-    if ('project' in changes || 'view' in changes) drawFolder();
+    if ('project' in changes || 'view' in changes) drawPlace();
+    if ('project' in changes || 'view' in changes || 'copies' in changes) drawPilot();
+    const pid = state.project?.id;
+    if ('project' in changes && pid && !boards.has(pid)) {
+      window.brique.taches.list(pid).then((b) => { if (!boards.has(pid)) { boards.set(pid, b); drawPilot(); } }, () => {});
+    }
   });
   bigScreen(big);
 }

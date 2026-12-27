@@ -122,7 +122,7 @@ export function renderSkills(root) {
 
   const addRule = async () => { if (add.value.trim() && await run(api.rule(add.value))) add.value = ''; };
   add.addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
-  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap', style: { maxWidth: '820px' } },
+  clear(root).append(h('div', { class: 'page' }, h('div', { class: 'wrap' },
     h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, 'Skills'), h('p', {}, 'Des façons de faire, écrites une fois. Toutes tes IA les ont, dans tous tes projets, et s’en servent quand il faut.'))),
     h('div', { class: 'row skill-new' }, h('button', { class: 'btn primary skill-write', onclick: () => edit() }, icon('plus'), 'Écrire un skill'), h('button', { class: 'btn skill-github', onclick: github }, icon('download'), 'Prendre sur GitHub'),
       h('button', { class: 'btn skill-folder', onclick: () => run(api.folder()).then((p) => p?.done?.length && toast(`Ajouté. ${LATER}`, 'ok', 6000)) }, icon('folder'), 'Depuis un dossier'), verify), seen,

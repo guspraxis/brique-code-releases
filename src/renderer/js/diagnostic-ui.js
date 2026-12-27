@@ -1,4 +1,4 @@
-// « Ça marche pas ? »: one button that checks and repairs what it can (main diagnostic.js).
+// « Vérifier et réparer »: one button that checks and repairs what it can (main diagnostic.js).
 import { h, icon, toast } from './ui.js';
 import { state } from './store.js';
 
@@ -6,7 +6,7 @@ const COLORS = { ok: 'green', warn: 'yellow', bad: 'red' };
 
 export function diagnosticBox({ compact = false } = {}) {
   const result = h('div', { class: 'diagnostic-result', style: { display: 'grid', gap: '6px' } });
-  const button = h('button', { class: 'btn small primary diagnostic-run', onclick: runIt }, icon('refresh'), 'Vérifier et réparer');
+  const button = h('button', { class: 'btn small diagnostic-run', onclick: runIt }, icon('refresh'), 'Vérifier');
   async function runIt() {
     button.disabled = true;
     result.replaceChildren(h('span', { class: 'faint' }, 'Brique vérifie tout (jusqu’à 20 secondes)…'));
@@ -24,7 +24,7 @@ export function diagnosticBox({ compact = false } = {}) {
     } finally { button.disabled = false; }
   }
   return h('div', { class: 'form-card diagnostic', style: compact ? {} : { marginTop: '18px' } },
-    h('b', {}, 'Ça marche pas ?'),
+    h('b', {}, 'Vérifier et réparer'),
     h('p', { class: 'faint', style: { margin: 0 } }, 'Brique vérifie tes IA, internet, la place sur le disque et le dossier du projet. Il répare ce qu’il peut tout seul et te dit le reste.'),
     h('div', {}, button),
     result);

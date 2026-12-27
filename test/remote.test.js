@@ -27,7 +27,7 @@ test('remote: Tailscale addresses only, codes, PC-only channels, bytes and undef
   assert.deepStrictEqual(tailscaleAddresses({ Wifi: [{ family: 'IPv4', address: '192.168.1.4' }], Tailscale: [{ family: 'IPv4', address: '100.88.1.2' }, { family: 'IPv6', address: 'fd7a::1' }] }), ['100.88.1.2']);
   assert.match(newCode(), /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   // A device never reads the PC's clipboard nor writes over it (it copies on itself), nor clears a game's history.
-  for (const c of ['taches:mission', 'taches:propose', 'secrets:setAnthropic', 'clipboard:read', 'clipboard:write', 'remote:enable', 'projects:export', 'agents:locate', 'app:openExternal', 'history:clear']) assert.ok(pcOnly(c), c);
+  for (const c of ['taches:mission', 'secrets:setAnthropic', 'clipboard:read', 'clipboard:write', 'remote:enable', 'projects:export', 'agents:locate', 'app:openExternal', 'history:clear']) assert.ok(pcOnly(c), c);
   for (const c of ['projects:list', 'term:send', 'history:list']) assert.ok(!pcOnly(c), c);
   const back = decode(encode({ a: undefined, b: Buffer.from('hé'), c: [1, undefined] }));
   assert.ok('a' in back === false || back.a === undefined);

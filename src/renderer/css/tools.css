@@ -71,7 +71,7 @@
 .graph-empty { position: absolute; inset: 0; pointer-events: none; }
 
 .graph-page, .graph-inner { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.graph-views { padding: 10px 10px 0; }
+.graph-views { padding: 6px 14px 0; }
 .graph-views { gap: 4px; }
 .graph-views .btn.on { background: var(--panel-2); color: var(--text); }
 .parts { height: 100%; overflow: auto; }
@@ -110,56 +110,53 @@
 .memory-wrong { color: var(--yellow); }
 .memory-note:hover { background: var(--panel); }
 
-/* The plan, then its tasks */
-.plan-page { flex: 1; min-width: 0; overflow: auto; }
-.plan-page .content { overflow: visible; }
-.plan-page > :first-child .wrap { padding-bottom: 0; }
-.plan-page .plan-editor { min-height: 260px; }
-.plan-page .form-card { padding: 0 0 24px; border: 0; }
-.plan-page .link-btn { margin-top: 14px; }
-.plan-progress { height: 4px; margin-bottom: 10px; border-radius: 2px; background: var(--panel-2); overflow: hidden; }
+/* The plan */
+.plan-page .plan-editor { min-height: 420px; }
+.plan-about { margin-bottom: 26px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.plan-about summary { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.plan-about summary > .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-about .textarea { margin-top: 10px; }
+.plan-progress { height: 4px; margin-bottom: 14px; border-radius: 2px; background: var(--panel-2); overflow: hidden; }
 .plan-progress i { display: block; height: 100%; background: var(--green); }
+.pilot { margin-bottom: 14px; padding: 10px 10px 10px 14px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--panel); }
+.pilot.done, .pilot.stopped { background: none; border-color: var(--border); }
+.pilot-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 29px; }
+.pilot p { margin: 4px 0 2px 17px; color: var(--muted); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.limits .fields { margin: 12px 0; }
+.limits summary { color: var(--muted); }
+.modal-body > p { margin: 0; }
+.note { padding: 9px 12px; border-radius: var(--radius-sm); background: var(--yellow-soft); }
 .plan-steps h3 { margin: 18px 0 2px; color: var(--muted); font-size: 13px; }
-.step { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.step-box { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; padding: 0; border: 1.5px solid var(--border-2); border-radius: 5px; background: none; color: var(--bg); }
+.step { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.step > .btn, .step > .more { margin-top: -3px; }
+.step-box { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; padding: 0; border: 1.5px solid var(--border-2); border-radius: 5px; background: none; color: var(--bg); }
 .step-box:hover { border-color: var(--text); }
 .step-box svg { width: 13px; height: 13px; stroke-width: 3; }
 .step.faite .step-box { border-color: var(--green); background: var(--green); }
-.step.en-cours .step-box { border-color: var(--accent, var(--text)); }
+.step.en-cours .step-box { border-color: var(--accent); }
+.step.a-relire .step-box, .step.prete .step-box { border-color: var(--yellow); }
 .step-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.step-title { color: var(--text); }
-.step.faite .step-title { color: var(--muted); }
+.step-title { color: var(--text); font-weight: 550; }
+.step.faite .step-title { color: var(--muted); font-weight: 400; }
 .step-line { margin-top: 3px; color: var(--muted); font-size: 13px; }
 .step-line span { margin-right: 6px; color: var(--faint); }
-.step-who { flex: none; max-width: 40%; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
-.step-who.on { color: var(--text); }
+.step-line code { padding: 1px 5px; border-radius: 4px; background: var(--panel-2); font: 12px var(--mono); }
+.step-review { flex-wrap: wrap; margin-top: 8px; }
+.step-who { flex: none; max-width: 40%; margin-top: 1px; color: var(--muted); font-size: 12.5px; }
+.step-who.on { color: var(--accent-2); }
+.step.a-relire .step-who, .step.prete .step-who { color: var(--yellow); }
 .step-form { display: grid; gap: 7px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .step-new { border-bottom: 0; }
 .steps-vague { gap: 12px; margin-bottom: 8px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--panel); color: var(--muted); }
 .steps-vague span { flex: 1; }
 .steps-done summary { padding: 12px 0; color: var(--muted); cursor: pointer; }
-.tasks-fold { margin-top: 20px; }
-.tasks-fold summary { cursor: pointer; }
-.tasks-fold summary h2 { display: inline; }
-.tasks-fold summary p { margin: 4px 0 12px; color: var(--muted); }
-.tasks-auto { margin-bottom: 8px; }
-.task-new { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 18px; }
-.task-new textarea { flex: 1; min-width: 0; min-height: 34px; resize: vertical; }
-.task-new .btn { flex: none; }
-.task-who { width: 200px; height: 34px; }
-.task-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.task-column { display: grid; gap: 7px; }
-.task-column h3 { display: flex; gap: 7px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.task-column h3 small { color: var(--faint); font-size: 13px; font-weight: 400; }
-.task-order { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--faint); font: inherit; font-size: 12px; text-align: left; }
-.task-order:hover { color: var(--text); }
-.task-choice .task-who { display: block; width: 100%; }
-.task { display: grid; gap: 6px; padding: 10px; border-radius: var(--radius-sm); background: var(--panel); }
-.task-said { overflow-wrap: anywhere; white-space: pre-wrap; }
-.task .row { gap: 0; }
-.task .btn { width: 26px; height: 26px; padding: 0; }
-.task-by { font-size: 12px; }
-@media (max-width: 900px) { .task-columns { grid-template-columns: 1fr; } .task-new { flex-wrap: wrap; } }
+.step-text { resize: none; overflow: hidden; }
+.step-more { display: grid; gap: 7px; }
+.step-more .row { flex-wrap: wrap; }
+.step-more select { width: auto; max-width: 260px; height: 29px; padding: 0 8px; font-size: 13px; }
+.step-new:not(:focus-within):has(.step-text:placeholder-shown) .step-more { display: none; }
+@media (max-width: 700px) { .step { flex-wrap: wrap; } .step-body { flex-basis: 70%; } .step-who { max-width: none; } }
 
 /* « Tester mes IA » */
 .essai-lines { display: grid; gap: 10px; }

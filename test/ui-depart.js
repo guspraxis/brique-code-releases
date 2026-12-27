@@ -30,6 +30,21 @@
   // The plan is accepted: the same AI goes on in Auto.
   await click('.plan-go');
   check(await until(() => all('.me').some((x) => x.textContent.includes('Fais ce plan.')) && agent()?.meta.droits === 'auto' && shows('Auto')), 'the plan is done in Auto');
+  // Another plan, kept as steps this time; then a request made into steps right away.
+  const asked = (text) => until(() => all('.me').at(-1)?.textContent.includes(text));
+  await until(() => agent()?.status === 'ready');
+  await mode('plan');
+  await until(() => agent()?.meta.droits === 'plan');
+  $('.send-bar textarea').value = 'et des avis';
+  $('.send-bar .btn.primary').click();
+  await until(() => agent()?.status === 'busy');
+  await until(() => agent()?.status === 'ready');
+  await click('.plan-keep');
+  check(await asked('memoire-ia/plan.md') && agent()?.meta.droits === 'auto', 'its steps are written in the plan');
+  await until(() => agent()?.status === 'ready');
+  $('.send-bar textarea').value = 'un forum';
+  await click('.plan-ask');
+  check(await asked('Ce que je veux : un forum'), `a request made into steps: ${all('.me').at(-1)?.textContent}`);
   await mode('bypass');
   check(agent()?.meta.droits === 'auto' && $('.bypass-yes'), 'Bypass asks first');
   await click('.bypass-yes');

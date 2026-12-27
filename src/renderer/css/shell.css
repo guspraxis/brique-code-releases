@@ -57,18 +57,23 @@
 .top-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); white-space: nowrap; }
 .top-btn svg { width: 15px; height: 15px; }
 .top-btn:hover { background: var(--panel-2); color: var(--text); }
-@media (max-width: 1330px) { .top-btn span { display: none; } }
+@media (max-width: 1080px) { .top-btn span { display: none; } }
 @media (max-width: 1060px) { .head-name { display: none; } }
 
-.hud { display: flex; align-items: center; gap: 4px; height: 28px; flex: none; padding: 0 8px; border-top: 1px solid var(--border); background: var(--bg-2); color: var(--faint); font-size: 12px; }
+.hud { display: flex; align-items: center; gap: 2px; height: 28px; flex: none; padding: 0 6px; border-top: 1px solid var(--border); background: var(--bg-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .hud-item { display: inline-flex; align-items: center; gap: 7px; height: 22px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--muted); white-space: nowrap; }
 button.hud-item:hover { background: var(--panel-2); color: var(--text); }
-.hud-item.waits { color: var(--yellow); font-weight: 600; }
-.hud-folder { display: flex; align-items: center; min-width: 0; }
-.hud-folder .head-path { display: block; min-width: 0; overflow: hidden; color: var(--faint); font: 12px var(--mono); text-overflow: ellipsis; user-select: text; }
-.hud .icon-btn { width: 24px; height: 22px; color: var(--faint); }
-.hud .icon-btn svg { width: 13px; height: 13px; }
+.hud svg { width: 13px; height: 13px; }
+.hud-item.due { color: var(--yellow); font-weight: 600; }
+.hud-place { display: flex; align-items: center; min-width: 0; }
+.hud-place .head-path { flex: 0 1 auto; min-width: 0; max-width: 420px; }
+/* The end of a long path says more than its start. */
+.hud-path { overflow: hidden; direction: rtl; text-align: left; text-overflow: ellipsis; }
+.hud-place .icon-btn { opacity: 0; }
+.hud-place:hover .icon-btn, .hud-place .icon-btn:focus-visible { opacity: 1; }
+.hud .icon-btn { width: 24px; height: 22px; color: var(--muted); }
 .hud-usages { gap: 16px; }
+@media (max-width: 1060px) { .hud-place .head-path { max-width: 200px; } }
 
 html.grand-ecran .topbar, html.grand-ecran .sidebar, html.grand-ecran .hud { display: none; }
 .big-exit { position: fixed; right: 12px; bottom: 12px; z-index: 60; display: none; }
@@ -111,7 +116,7 @@ html.grand-ecran .big-exit { display: inline-flex; }
 /* A project's page */
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view { flex: 1; min-height: 0; display: flex; }
-.subtabs { display: flex; gap: 2px; flex: none; padding: 8px 14px 0; }
+.subtabs { display: flex; align-items: center; gap: 2px; flex: none; padding: 6px 14px; border-bottom: 1px solid var(--border); }
 .subtab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); }
 .subtab:hover { color: var(--text); }
 .subtab.on { background: var(--panel-2); color: var(--text); font-weight: 600; }

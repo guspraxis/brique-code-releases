@@ -11,7 +11,7 @@ import { folderWindow, readFolders } from './lieu-ui.js';
 const GLOSSARY = [
   ['IA', 'Claude Code, Codex, Antigravity… Chacune travaille dans ton projet avec ton abonnement. Une IA peut en lancer d’autres pour l’aider : ses aides.'],
   ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Terminaux », en haut, les montre toutes côte à côte.'],
-  ['Mémoire commune', '« … » › Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
+  ['Mémoire commune', 'Onglet Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
   ['Clé API', 'Le mot de passe d’un service (ElevenLabs, OpenAI…) pour ton projet. Rangée dans Connexions › Clés : ton projet s’en sert, tes IA ne la voient pas.'],
   ['MCP', 'Le « câble » qui laisse tes IA parler à Brique : savoir qui fait quoi, te poser une question.'],
@@ -97,7 +97,7 @@ export async function openPalette() {
   try { games = await window.brique.projects.list(); } catch { /* none */ }
   const go = (changes) => () => update(changes);
   const items = [
-    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ game: 'Plan · ', historique: 'Historique · ' }[p.in] || ''}${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
+    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ memoire: 'Mémoire · ', historique: 'Historique · ' }[p.in] || ''}${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
     ...games.map((g) => ({ label: g.name, hint: 'Ouvrir ce projet', icon: 'folder', run: () => window.__brique.openProject(g) })),
     { label: 'Accueil', hint: 'Tes projets', icon: 'home', run: go({ view: 'home' }) },
     { label: 'Connexions', hint: 'Tes IA, GitHub, tes services, tes clés', icon: 'plug', run: go({ view: 'accounts' }) },

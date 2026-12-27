@@ -7,7 +7,7 @@ const DOT = { ok: 'green', warn: 'yellow', bad: 'red', cours: 'orange pulse', at
 export function essaiBox() {
   const api = window.brique.essai;
   let now = { on: false, lines: [] };
-  const button = h('button', { class: 'btn small primary essai-run', onclick: () => (now.on ? api.stop() : api.start()).catch((err) => toast(err.message, 'error')) });
+  const button = h('button', { class: 'btn small essai-run', onclick: () => (now.on ? api.stop() : api.start()).catch((err) => toast(err.message, 'error')) });
   const copy = h('button', { class: 'btn small essai-copy', onclick: () => window.brique.clipboard.write(asText()).then(() => toast('Résultat copié : colle-le dans ton message.', 'ok'), (err) => toast(err.message, 'error')) }, icon('copy'), 'Copier le résultat');
   const result = h('div', { class: 'essai-lines' });
   const when = h('span', { class: 'faint' });

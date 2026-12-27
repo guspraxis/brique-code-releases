@@ -14,9 +14,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   commande des tests. « Retirer de Brique » l'enlève de la liste ; coche la case pour mettre aussi le dossier à la Corbeille.
 - **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » (Ctrl+N) : écris
   ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime. En bas, « Connexions », « Skills », « Réglages » et « Aide ». Un point jaune sur « Connexions » : quelque chose t'y attend.
-- **En haut** : le nom du projet et ses onglets. « Dossier » l'ouvre dans l'explorateur, « Lancer » démarre le site ou
-  l'app, « GitHub » envoie son code.
-- **Tout en bas** : ce que font tes IA, le chemin du dossier (à copier), et ce qu'il reste de chaque abonnement.
+- **En haut** : le nom du projet et ses onglets. « Lancer » démarre le site ou l'app.
+- **Tout en bas** : ce que font tes IA, où en est Autopilot, ce qui attend ton avis, le dossier du projet (un clic l'ouvre),
+  GitHub, et ce qu'il reste de chaque abonnement. Chaque élément se clique.
 - **Conversation** : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
   modifiés, avec « Voir les changements », « Corriger » et « Annuler ». Sa réponse s'affiche pendant qu'elle l'écrit. Si elle
   te pose une question, les boutons sont là, et tu peux dire non avec un mot : elle le lit.
@@ -28,18 +28,16 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   cherche les erreurs du dernier travail, sans rien changer.
 - **Demandes enregistrées** (l'éclair sous ta demande) : tes demandes habituelles, dans tous tes projets. Un clic en envoie
   une. « Enregistrer ce que j'ai écrit » ajoute la tienne.
-- **Plan** : la description que chaque IA lit en premier, et les étapes. Chaque étape dit quand elle est finie : une IA ne la
-  coche qu'après l'avoir essayé. Tu vois qui s'occupe de quoi. « Faire » donne une étape à une IA, « … » la modifie, la monte
-  ou l'enlève. « Faire le plan par l'IA » l'écrit, « Faire l'étape suivante » lance la prochaine. « Modifier le texte »
-  montre le fichier. Dessous, les **tâches en parallèle** : une par ligne, « Tout lancer » les donne aux IA, 3 en
-  même temps, chacune dans sa copie. Brique prend l'IA à qui il reste le plus d'abonnement, ou celle que tu choisis. À la
-  fin, la tâche passe dans Fini, ou dans À relire si c'est à toi de décider.
-- **Autopilot** (sur le PC, dans Plan ou à côté de la demande) : tu donnes un objectif et des étapes, ou une IA propose le
-  plan. Tu valides, puis les étapes s'enchaînent, chaque IA dans sa copie, avec une limite de temps. « T'attend » : la
-  mission a besoin de toi, et son temps s'arrête. « fini quand : … » après une étape : le travail n'entre dans le projet que
-  si l'IA confirme ce critère. Après un arrêt, « Reprendre » continue l'étape là où elle en était.
-  Brique prévient quand la mission t'attend ou se termine, et garde le PC éveillé pendant qu'une IA y travaille.
-- **Cerveau** (sur le PC, menu du projet) : la carte des fichiers, des fiches de mémoire et des demandes, avec leurs liens.
+- **Plan** : la description que chaque IA lit en premier, et les étapes, dans une seule liste. « Faire le plan par l'IA »
+  l'écrit, ou tu ajoutes tes étapes toi-même (une par ligne). Chaque étape dit quand elle est finie, et si elle attend les
+  autres ou peut se faire en même temps. « Faire » donne une étape à une IA, « … » la modifie, la monte ou l'enlève.
+  « Modifier le texte » montre le fichier. Sous ta demande, le bouton Plan demande à l'IA d'en faire des étapes.
+- **Lancer avec Autopilot** (sur le PC, dans Plan) : des IA font les étapes libres dans l'ordre, chacune dans sa copie, 3 en
+  même temps au plus, et les cochent quand leur travail est dans le projet. Brique prend l'IA à qui il reste le plus
+  d'abonnement, ou celle que l'étape demande. « T'attend » : Autopilot a besoin de toi, et son temps s'arrête. Si l'étape
+  dit « Fini quand », le travail n'entre dans le projet que si l'IA le confirme. Une commande seule entre accents graves est
+  lancée par Brique lui-même. Après un arrêt, « Reprendre » continue l'étape là où elle en était. Brique prévient quand il
+  t'attend ou a fini, et garde le PC éveillé pendant ce temps.
 - **Fichiers** : lire, chercher et modifier (Ctrl+S enregistre). « Demander à une IA » envoie ta question avec les lignes
   choisies.
 - **IA prête d'avance** : quand tu ouvres un projet, ta dernière IA (Claude ou Codex) démarre toute seule. Ton premier
@@ -54,14 +52,16 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   fenêtre cachée à elles. Une app Electron se teste pareil. Un autre programme : elles voient sa fenêtre (sous Windows) et ce
   qu'il dit, sans cliquer.
 - **Historique** : trois pages. Le nombre sur l'onglet, c'est le travail qui attend ton avis.
-  - **Versions et tâches** : les versions du code, les tâches faites, les tokens et les copies du jour. « Résultats par
-    IA » compare tes IA et leurs modèles.
+  - **Versions et demandes** : les versions du code, les demandes faites, les tokens et les copies du jour. « Résultats
+    par IA » compare tes IA et leurs modèles, « Comparaisons » garde les demandes données à deux IA.
   - **À valider** : ce que chaque IA a fait dans sa copie, à voir, ajouter ou refuser, et le bouton des tests.
   - **GitHub** : mettre ton projet en ligne.
-- **« … » à droite des onglets** : la mémoire, la carte, la pause, les équipes, « La main partout », le partage.
+- **« … » à droite des onglets** : la pause, les équipes, « La main partout », le partage.
+- **Mémoire** : tes règles et les fiches des IA, puis la carte du projet.
   - **Carte** : les parties du projet et qui a besoin de qui, avec les IA qui y travaillent. Clique sur une partie pour voir
     ses fichiers et sa fiche. En rouge : deux IA sur le même fichier. « Fichiers » montre tout le détail : molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
+  - **Cerveau** (sur le PC) : les fichiers, les fiches et les demandes sur une seule carte, avec leurs liens.
 - **Tokens** : ce qu'une commande affiche pour rien (tests réussis, barres de progression) est raccourci avant d'aller à Claude. Les
   erreurs et les fichiers restent entiers.
 - **Skills** : une façon de faire, écrite une fois, que toutes tes IA ont dans tous tes projets. Écris-la, prends-la sur GitHub ou
@@ -70,8 +70,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   ouverte voit un nouveau skill après « Relancer ». Tu peux aussi dire à une IA « fais-en un skill ».
 - **Connexions** : tout ce qui se branche, sur une page.
   - **IA** : « Connecter » installe ce qu'il faut et ouvre la page de ton compte : accepte, et Brique le voit tout seul. Le reste
-    (changer de compte, clé API) est dans « … ». « Tester mes IA » essaie chaque IA et GitHub pour de vrai, et donne l'erreur exacte.
-    « Avec ou sans Brique » donne cinq mêmes demandes à une IA dans Brique et toute seule, puis compare le résultat, le temps et l'usage (ça prend une part de ton abonnement).
+    (changer de compte, clé API) est dans « … ».
   - **GitHub** : ton compte, une fois pour toutes.
   - **Services** : branche un service une fois (Supabase, Notion, Figma, ElevenLabs, Higgsfield, Obsidian…), et toutes tes
     IA s'en servent. Elles te demandent avant d'effacer ou d'envoyer. Un service payé avec tes crédits demande un seul oui.
@@ -82,6 +81,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
     Une clé collée dans la conversation, ou déjà dans un fichier .env : Brique propose de la ranger. Une clé écrite dans le code :
     rien ne part sur GitHub. Pour un site en ligne ailleurs, « … » › « Copier » la donne à ton hébergeur.
 - **Réglages** : les mises à jour, la tablette, le journal, « Ça marche pas ? », ce que Brique fait tout seul.
+  « Tester mes IA » essaie chaque IA et GitHub pour de vrai, et donne l'erreur exacte. « Avec ou sans Brique » (réglages
+  avancés) donne cinq mêmes demandes à une IA dans Brique et toute seule, puis compare (ça prend une part de ton abonnement).
 - **Rechercher** (Ctrl+K) : un projet, une page, un fichier ou un mot dans le projet ouvert, un dossier du PC, ou une phrase dite
   dans une conversation avec Claude ou Codex, dans n'importe quel projet : un clic l'ouvre.
 
@@ -134,7 +135,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   plus ». Tu peux modifier le plan quand tu veux.
 - **Entre elles** : les IA peuvent s'envoyer de courts messages et se demander un avis. Elles ne reçoivent d'ordres que de
   toi.
-- **Mémoire commune** (« … » › Mémoire) : la même pour toutes les IA, en direct.
+- **Mémoire commune** (onglet Mémoire) : la même pour toutes les IA, en direct.
   - **Tes règles** : ce que tes IA doivent toujours faire, ou jamais. Écris-les là, ou dis-le à une IA : elle la note.
     Si tu dis « toujours », « jamais » ou « arrête de… », Brique te propose d'en faire une règle. Rien n'est gardé sans toi.
   - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger. Brique signale

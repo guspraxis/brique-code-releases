@@ -327,6 +327,7 @@ class Equipe {
     e.edit(this.plan(dir), (text) => {
       let out = text;
       for (const s of e.parse(text)) {
+        if (this.pilots?.(projectId, s.text)) continue;
         const held = s.state === 'en-cours' ? keep.some((p) => p.agent === s.by) : s.state === 'prete' ? ready.some((r) => r.agent === s.by) : true;
         if (!held) out = e.mark(out, s, 'libre');
       }

@@ -103,6 +103,19 @@ test('les étapes : ce qui les précise, l’ajout, l’ordre, et rien de lu dan
   const moved = change(text, { quoi: 'deplacer', was: 'Panier', vers: 1 });
   assert.deepStrictEqual(parse(moved).map((s) => [s.text, s.fini]), [['Menu', ''], ['Panier', 'le total est bon']]);
   assert.strictEqual(change(moved, { quoi: 'deplacer', was: 'Panier', vers: 1 }), moved);
-  assert.strictEqual(parse(change('# Plan\n', { quoi: 'ajouter', text: 'Un\n- [x] deux' }))[0].text, 'Un - [x] deux');
+  assert.deepStrictEqual(parse(change('# Plan\n', { quoi: 'ajouter', text: '1. Un\n\n- [x] deux', attend: 'rien' })).map((s) => [s.text, s.state, s.attend]), [['Un', 'libre', 'rien'], ['deux', 'libre', 'rien']]);
+  assert.throws(() => change(text, { quoi: 'ajouter', text: 'Avis\npanier' }), /déjà dans le plan/);
   assert.throws(() => change(text, { quoi: 'cocher', was: 'Absente' }), /a changé/);
+});
+
+test('ce qu’une étape attend : tout ce qui est au-dessus, rien, ou celles qu’elle nomme', () => {
+  const { parse, change, before } = require('../src/main/plan-etapes');
+  const text = '## Étapes\n- [ ] A\n- [ ] B\n  - Attend : rien\n  - IA : Codex\n- [ ] C\n- [ ] D\n  - Attend : a ; B\n- [ ] E\n  - Attend : Z\n\n## Demandes en plus\n\n- [ ] X\n';
+  const waits = (t) => { const steps = parse(t); return steps.slice(0, 5).map((s) => before(steps, s).map((x) => x.text).join('')); };
+  assert.deepStrictEqual(waits(text), ['', '', 'AB', 'AB', 'ABCD']); // an unknown name: everything above, never too early
+  assert.strictEqual(parse(text)[1].ia, 'Codex');
+  const renamed = change(text, { quoi: 'modifier', was: 'B', text: 'Menu', attend: 'rien', ia: 'Codex' });
+  assert.strictEqual(parse(renamed)[3].attend, 'a ; Menu');
+  assert.deepStrictEqual(waits(renamed), ['', '', 'AMenu', 'AMenu', 'AMenuCD']);
+  assert.throws(() => change(text, { quoi: 'modifier', was: 'B', text: 'C' }), /porte déjà ce nom/);
 });
