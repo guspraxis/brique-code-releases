@@ -1,8 +1,9 @@
-// The « … » menu of a project (pinned on top, renamed, its folder, deleted) and « Vider l’historique ». What goes is moved to
+// The « … » menu of a project (pinned on top, renamed, its colour, put away, its folder, deleted) and « Vider l’historique ». What goes is moved to
 // the Windows Recycle Bin, so the person can get it back (src/main/delete-game.js).
 import { h, icon, toast, modal } from './ui.js';
 import { state, update } from './store.js';
 import { disposeTerm } from './xterms.js';
+import { COLORS, colorOf } from './tile.js';
 
 const DOTS = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 const ON_PC = 'Pour supprimer un projet, fais-le sur le PC : il part dans la Corbeille de Windows, d’où tu peux le récupérer.';
@@ -45,7 +46,9 @@ function toggleMenu(anchor, project) {
   const menu = h('div', { class: 'game-menu', role: 'menu' },
     act('pin', on ? 'Ne plus épingler' : 'Épingler en haut', () => pin(project.id, !on)),
     act('pencil', 'Renommer', () => rename(project)),
+    act('box', project.range ? 'Sortir du rangement' : 'Ranger', () => putAway(project, !project.range)),
     window.brique.web ? null : act('folder', 'Ouvrir le dossier', () => window.brique.projects.reveal(project.id).catch((err) => toast(err.message, 'error'))),
+    h('div', { class: 'menu-colors', role: 'group', 'aria-label': 'Couleur du projet' }, Object.entries(COLORS).map(([name, c]) => h('button', { class: colorOf(project) === name ? 'on' : '', style: { '--c': c }, title: `Couleur : ${name}`, 'aria-label': `Couleur ${name}`, 'data-color': name, onclick: () => { close(); change(project, { couleur: name }); } }))),
     h('hr'),
     h('button', { class: 'danger', role: 'menuitem', onclick: () => { close(); confirmRemove(project); } }, icon('trash'), project.linked ? 'Retirer de Brique' : 'Supprimer ce projet'));
   document.body.append(menu);
@@ -73,6 +76,18 @@ function pin(id, on) {
   update({ projets: true });
 }
 
+async function change(project, changes) {
+  try {
+    const now = await window.brique.projects.update(project.id, changes);
+    update({ projets: true, ...(state.project?.id === now.id ? { project: { ...state.project, name: now.name, couleur: now.couleur, range: now.range } } : {}) });
+    return true;
+  } catch (err) { toast(err.message, 'error'); return false; }
+}
+// Out of the lists, nothing else changes: its files, its memory and its conversations stay.
+async function putAway(project, range) {
+  if (await change(project, { range })) toast(range ? `« ${project.name} » est rangé. Tu le retrouves dans Projets › Rangés.` : `« ${project.name} » est de retour dans tes projets.`, 'ok');
+}
+
 function rename(project) {
   const name = h('input', { class: 'input', value: project.name, maxlength: 60, 'aria-label': 'Nom du projet', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
   const m = modal({
@@ -81,11 +96,7 @@ function rename(project) {
   });
   name.select();
   async function save() {
-    try {
-      const now = await window.brique.projects.update(project.id, { name: name.value });
-      m.close();
-      update({ projets: true, ...(state.project?.id === now.id ? { project: { ...state.project, name: now.name } } : {}) });
-    } catch (err) { toast(err.message, 'error'); }
+    if (await change(project, { name: name.value })) m.close();
   }
 }
 

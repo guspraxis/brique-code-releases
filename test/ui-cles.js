@@ -11,7 +11,7 @@
   const row = () => document.querySelector('.keys .account');
   const KEY = 'cle-de-test-0123456789';
 
-  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }), { tab: 'swarm' });
   const pid = b.state.project.id;
   const write = async (file, text) => window.brique.files.write(pid, file, text, (await window.brique.files.read(pid, file)).at);
   check(await until(() => modal().includes('Il faut ta clé Truc')), 'the AI asks');

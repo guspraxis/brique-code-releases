@@ -23,11 +23,11 @@
     return undo(s).textContent === label && undo(s).disabled === (label === 'Rien à annuler');
   }, 30000);
 
-  await b.openProject(await window.brique.projects.create({ name: 'Annuler' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Annuler' }), { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents().length === 2 && agents()[1].status === 'ready'), 'second ready');
   const [chief, second] = agents();
   check(await open(chief, 'Rien à annuler'), 'nothing to undo yet');

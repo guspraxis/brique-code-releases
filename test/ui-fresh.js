@@ -50,7 +50,7 @@
 
   // 2. A Claude agent gets its terminal id (BRIQUE_TERM_ID).
   const project = await window.brique.projects.create({ name: 'Longue ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   check(await until(() => document.querySelector('.agent-pick')), 'agent picks');
   document.querySelector('.agent-pick')?.click();
   check(await until(() => agents()[0]?.status === 'ready'), 'agent ready');
@@ -61,8 +61,8 @@
   // 3. A flag left with the next terminal's id (an earlier Brique run) is removed when that terminal starts.
   const nextId = `t${Number(chief.id.slice(1)) + 1}`;
   await say(chief.id, flag(nextId, { etape: 'pret' }));
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents().length === 2 && agents().every((s) => s.status === 'ready')), 'second agent ready');
   const second = agents().find((s) => s.id !== chief.id);
   check(second?.id === nextId, `second terminal ${second?.id}, expected ${nextId}`);

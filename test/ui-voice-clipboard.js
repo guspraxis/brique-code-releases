@@ -8,9 +8,9 @@
   const key = (target, k, opts = {}) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts }));
 
   const project = await window.brique.projects.create({ name: 'Voix ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   await wait(300);
-  const add = (i = 0) => { document.querySelector('.side-new').click(); document.querySelectorAll('.agent-pick')[i].click(); };
+  const add = (i = 0) => { document.querySelector('.add-ai').click(); document.querySelectorAll('.pane-menu [data-ia]')[i].click(); };
   add(0); await wait(400); add(0);
   const sessions = () => [...b.state.sessions.values()].filter((s) => s.meta.kind === 'agent');
   check(await until(() => sessions().length === 2 && sessions().every((s) => s.status === 'ready')), 'two agents ready');

@@ -27,13 +27,13 @@ export function teamLine() {
     const chief = s ? chiefOf(s) : null;
     el.hidden = !helpers.length && !chief;
     if (chief) {
-      el.replaceChildren(h('span', { class: 'muted' }, `Aide « ${s.meta.teamName} », tâche ${TAILLE[s.meta.taille].toLowerCase()}`), h('span', { class: 'spacer' }),
-        h('button', { class: 'btn small', onclick: () => open(chief.id) }, 'Revenir au chef'));
+      el.replaceChildren(h('span', { class: 'muted' }, `Sous-agent « ${s.meta.teamName} », tâche ${TAILLE[s.meta.taille].toLowerCase()}`), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn small', onclick: () => open(chief.id) }, 'Revenir à son agent'));
     } else if (helpers.length) {
       const ask = helpers.filter((x) => hasTrustPrompt(x.id));
       el.replaceChildren(...helpers.map((x) => {
         const [dot, says] = helperSays(x);
-        return h('button', { class: 'team-one', title: 'Voir ce que fait cette aide', 'data-id': x.id, onclick: () => open(x.id) },
+        return h('button', { class: 'team-one', title: 'Voir ce que fait ce sous-agent', 'data-id': x.id, onclick: () => open(x.id) },
           h('span', { class: `dot ${dot}` }), h('b', {}, x.meta.teamName), h('span', { class: 'muted' }, `${TAILLE[x.meta.taille]} · ${x.meta.modeleNom} · ${says}`));
       }), ask.length ? h('button', { class: 'btn primary small', title: 'Chaque aide travaille dans sa copie du projet. Elle demande une fois si tu lui fais confiance.', onclick: () => { for (const x of ask) answerTrust(x.id, x.meta.agentId); show(last); } }, 'Oui, je fais confiance') : '');
     }

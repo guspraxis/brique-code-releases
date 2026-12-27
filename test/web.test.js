@@ -38,23 +38,23 @@ function fake(texts) {
 
 test('a long page is cut, a step says only what is new, the same page is not loaded twice', async () => {
   const { page, went } = fake({ 'https://93.184.216.34/': Array.from({ length: 2000 }, (_, i) => `Ligne ${i}`).join('\n') });
-  const sent = [];
-  const web = new Web({ open: async () => page, keep: () => 'ia-photo', send: (...a) => sent.push(a) });
+  const web = new Web({ open: async () => page, keep: () => 'ia-photo' });
   const place = { id: 'p/claude-1', projectId: 'p' };
-  const first = await web.use(place, { page: 'https://93.184.216.34' }, 't');
+  const first = await web.use(place, { page: 'https://93.184.216.34' });
   assert.ok(first.text.length < 4400 && /Coupé à 4000/.test(first.text) && first.jpeg === null);
-  assert.match((await web.use(place, { suite: 4000 }, 't')).text, /Coupé à 8000/);
-  assert.ok((await web.use(place, { page: 'https://93.184.216.34', trouver: 'ligne 1234' }, 't')).text.length < 400);
+  assert.match((await web.use(place, { suite: 4000 })).text, /Coupé à 8000/);
+  assert.ok((await web.use(place, { page: 'https://93.184.216.34', trouver: 'ligne 1234' })).text.length < 400);
   assert.strictEqual(went.length, 1);
-  const after = await web.use(place, { etapes: [{ action: 'cliquer', quoi: 'Prix' }] }, 't');
+  const after = await web.use(place, { etapes: [{ action: 'cliquer', quoi: 'Prix' }] });
   assert.ok(after.text.includes('Nouveau prix : 12') && !after.text.includes('Ligne'));
-  assert.ok((await web.use(place, { photo: true }, 't')).jpeg);
-  assert.strictEqual(sent[0][1].photo, 'ia-photo');
-  assert.strictEqual((await web.use(place, { etapes: [{ action: 'effacer' }] }, 't')).failed, true);
-  await assert.rejects(web.use(place, { page: 'http://192.168.1.1' }, 't'), /pas sur Internet/);
+  const seen = await web.use(place, { photo: true });
+  assert.ok(seen.jpeg);
+  assert.match(seen.text, /Photo ia-photo\./);
+  assert.strictEqual((await web.use(place, { etapes: [{ action: 'effacer' }] })).failed, true);
+  await assert.rejects(web.use(place, { page: 'http://192.168.1.1' }), /pas sur Internet/);
   web.leave(place.id);
   assert.ok(page.closed);
-  await assert.rejects(web.use(place, {}, 't'), /Aucune page/);
+  await assert.rejects(web.use(place, {}), /Aucune page/);
 });
 
 test('not for a project of somebody else', async () => {

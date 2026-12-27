@@ -36,7 +36,7 @@
   check(document.querySelectorAll('.skills-ideas .account').length === 7, 'the ones to add');
   $('.skill-verify').click();
   check(await until(() => /dans son dossier/.test($('.skill-seen[data-id="agy"]')?.textContent)), `every AI has them: ${$('.skills-seen')?.textContent}`);
-  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }), { tab: 'swarm' });
   await wait(1500);
   $('#open-skills').click();
   await until(() => rows().length === 2);

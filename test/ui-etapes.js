@@ -9,7 +9,7 @@
   const steps = (state) => [...document.querySelectorAll(`.step.${state} .step-title`)].map((x) => x.textContent);
   const names = async () => (await window.brique.versions.list(b.state.project.id)).versions.map((v) => v.message);
 
-  await b.openProject(await window.brique.projects.create({ name: 'Etapes' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Etapes' }), { tab: 'swarm' });
   b.update({ tab: 'game' });
   const form = document.querySelector('.step-new');
   form.querySelector('.step-text').value = '- FICHIER src/a.js un\n- FICHIER src/b.js deux\n- réponds seulement';

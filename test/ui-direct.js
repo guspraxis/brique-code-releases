@@ -11,7 +11,7 @@
   const last = () => all('.turn .md').pop()?.textContent || '';
   const button = (text) => all('.chat-ask button').find((x) => x.textContent.startsWith(text));
 
-  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }), { tab: 'swarm' });
   if (await until(() => $('.agent-pick'))) $('.agent-pick').click();
   await send('DIRECT commande');
   check(await until(() => $('.chat-writing')?.textContent.includes('formulaire') && !$('.chat-writing').textContent.includes('horaires')), 'the answer while it is written');

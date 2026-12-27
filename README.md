@@ -10,6 +10,16 @@ Tu écris ta demande, tu vois ce que l'IA fait, sa réponse et les fichiers chan
 Pour Windows : prends le fichier `.exe` de la [dernière version](https://github.com/guspraxis/brique-code-releases/releases/latest).
 Ensuite, l'appli se met à jour toute seule.
 
+## Un projet, plusieurs agents · 0.40.0
+
+Une conversation, c’est un agent. Clique un projet : tu arrives sur sa page. Écris ce que l’agent doit faire, **Lancer**, et recommence pour le suivant. Chaque agent a sa carte, avec ce qu’il fait en ce moment, sa dernière capture et ses sous-agents. À droite : les tâches, GitHub et les dernières conversations.
+
+**Tâches** remplace Plan : À faire, En cours, Fini. **Lancer un agent** sur une tâche, elle avance toute seule.
+
+Les captures de ton site et les images que l’IA regarde sont dans la conversation.
+
+Chaque projet a sa couleur. **Ranger** sort un projet des listes sans rien effacer.
+
 ## Tous tes projets, en même temps · 0.39.0
 
 **Projets** montre une fiche par projet : ses conversations ouvertes, où en est son plan, et celui qui attend ta réponse en premier. Le menu « … » l’épingle, le renomme ou ouvre son dossier.
@@ -18,7 +28,7 @@ Dans un projet, les conversations sont **côte à côte**, chacune avec sa zone 
 
 ## Cerveau · 0.39.0
 
-L’onglet **Cerveau** (sur le PC) réunit tout ce que Brique sait du projet : les fichiers, les fiches de mémoire et les demandes avec leurs liens, la carte des parties, tes règles et les contrôles. **Ctrl+B** le garde à côté de n’importe quelle page. Clique un élément puis **En parler à l’IA** : c’est écrit dans ta demande.
+L’onglet **Cerveau** (sur le PC) réunit tout ce que Brique sait du projet : les fichiers, les fiches de mémoire et les demandes avec leurs liens, la carte des parties, tes règles et les contrôles. Il est en 3D : tourne-le, zoome, entre dedans, et vois où travaille chaque agent. **Ctrl+B** le garde à côté de n’importe quelle page. Clique un élément ou une partie puis **Demander à un agent**.
 
 ## Studio · 0.33.0
 
@@ -34,9 +44,9 @@ Les IA cherchent sur Internet et y ouvrent des pages, dans une fenêtre cachée 
 
 Aucun compte n’est connecté dans cette fenêtre, les mots de passe y sont refusés, et ton réseau (box, imprimante, autres programmes) reste fermé. Un projet reçu d’une autre personne attend que tu l’aies regardé.
 
-## Plan et Autopilot · 0.37.0
+## Tâches et Autopilot
 
-L’onglet **Plan** contient une seule liste d’étapes. Écris-les une par ligne, ou clique **Faire le plan par l’IA** : elle lit le projet et n’écrit que le plan. Dans la conversation, le bouton Plan sous ta demande fait la même chose. Le plan est un fichier du projet, `memoire-ia/plan.md` :
+L’onglet **Tâches** montre le plan du projet. Écris les tâches une par ligne, ou clique **Demander des idées à l’IA** : elle lit le projet et n’écrit que le plan. Dans la conversation, le bouton Plan sous ta demande fait la même chose. Le plan est un fichier du projet, `memoire-ia/plan.md` :
 
 ```text
 - [ ] Créer la validation du formulaire
@@ -47,7 +57,7 @@ L’onglet **Plan** contient une seule liste d’étapes. Écris-les une par lig
 - [ ] Intégrer le formulaire
 ```
 
-**Faire** donne une étape à l’IA de la conversation. **Lancer avec Autopilot** (sur le PC) les fait toutes : chaque IA travaille en mode **Auto** dans sa copie, et l’étape est cochée quand son travail est dans le projet.
+**Lancer un agent** donne une tâche à un nouvel agent. **Tout faire avec Autopilot** (sur le PC) les fait toutes : chaque IA travaille en mode **Auto** dans sa copie, et l’étape est cochée quand son travail est dans le projet.
 
 Une étape attend celles au-dessus, sauf si elle dit **Attend : rien** (en même temps que les autres) ou nomme les étapes à attendre. Elle peut aussi demander une IA précise.
 
@@ -111,7 +121,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.39.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.40.0](REPRISE.md)
 
 ## Lancer
 

@@ -23,7 +23,7 @@
   const tablet = async () => (await window.brique.projects.list()).find((p) => p.id === project.id)?.description || '';
   const tabletSays = (step, ms = 60000) => until(async () => (await tablet()).startsWith(`${step} `), ms);
 
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready', 20000), 'chief ready');
   const chief = agents()[0];

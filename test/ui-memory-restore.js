@@ -11,7 +11,7 @@
     }
     throw new Error('Délai dépassé : ' + String(fn));
   };
-  await b.openProject(await api.projects.create({ name: 'Retour mémoire' }));
+  await b.openProject(await api.projects.create({ name: 'Retour mémoire' }), { tab: 'swarm' });
   const pid = b.state.project.id;
   await api.versions.list(pid);
   const write = async (file, value) => api.files.write(pid, file, value, await api.files.read(pid, file).then((f) => f.at, () => null));

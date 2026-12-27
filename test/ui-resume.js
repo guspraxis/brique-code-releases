@@ -20,7 +20,7 @@
   // Pressed twice, and by the tablet at the same time (its call reaches the same main process): each agent once.
   const donjon = (await window.brique.projects.list()).find((p) => p.id === 'donjon');
   check(Boolean(donjon), 'test game found');
-  await b.openProject(donjon);
+  await b.openProject(donjon, { tab: 'swarm' });
   check(await until(() => resumeButton() && resumeButton().style.display !== 'none'), '« Reprendre » shown');
   resumeButton()?.click();
   resumeButton()?.click();
@@ -54,8 +54,8 @@
   check(agents().filter((s) => s.meta.role === 'main').length === 1, 'one chief');
 
   // 3. A new agent gets a new conversation of its own; closed, it leaves the game's list.
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents().length === 3 && agents().every((s) => s.status === 'ready')), 'third agent ready');
   const third = agents().find((s) => s.id !== chief?.id && s.id !== again?.id);
   check(third?.meta.role === 'helper', `new agent is a helper: ${third?.meta.role}`);
@@ -76,7 +76,7 @@
   b.update({ view: 'home' });
   await wait(300);
   const ancien = (await window.brique.projects.list()).find((p) => p.id === 'ancien');
-  await b.openProject(ancien);
+  await b.openProject(ancien, { tab: 'swarm' });
   check(await until(() => resumeButton() && resumeButton().style.display !== 'none'), '« Reprendre » shown for the old game');
   resumeButton()?.click();
   resumeButton()?.click();

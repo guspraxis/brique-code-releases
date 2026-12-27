@@ -299,17 +299,17 @@ async function programPhoto(pid) {
 
 class Yeux {
   // dir: where the last photos are kept, for the conversation.
-  constructor({ apercu, dir, send = () => {} }) {
-    Object.assign(this, { apercu, dir, send });
+  constructor({ apercu, dir }) {
+    Object.assign(this, { apercu, dir });
     this.pages = new Map(); // place id -> its page
     this.jobs = new Map(); // one call at a time for a place
     this.started = new Set(); // the places an AI started: the person's own site is not an AI's to stop
     this.idle = new Map();
   }
 
-  use(place, args, who) {
+  use(place, args) {
     clearTimeout(this.idle.get(place.id));
-    const job = (this.jobs.get(place.id) || Promise.resolve()).then(() => this.now(place, args || {}, who)).finally(() => {
+    const job = (this.jobs.get(place.id) || Promise.resolve()).then(() => this.now(place, args || {})).finally(() => {
       this.idle.set(place.id, setTimeout(() => this.close(place.id), IDLE_MS).unref());
     });
     this.jobs.set(place.id, job.catch(() => {}));
@@ -331,26 +331,22 @@ class Yeux {
 
   closeAll() { for (const id of [...this.pages.keys()]) this.close(id); }
 
-  // place: { id, dir, projectId }. who: the terminal of the AI, for the page that shows its photos.
-  async now(place, { etapes = [], photo = true }, who) {
+  // place: { id, dir, projectId }.
+  async now(place, { etapes = [], photo = true }) {
     if (!Array.isArray(etapes) || etapes.length > MAX_STEPS) throw new Error(`"etapes" : une liste de ${MAX_STEPS} au plus.`);
-    const tell = (text, more = {}) => this.send('apercu:ia', { projectId: place.projectId, who, text, ...more });
     if (etapes.some((s) => s?.action === 'arreter')) {
       this.close(place.id);
       if (this.started.delete(place.id)) this.apercu.stop(place.id);
-      tell('Fermé');
       return { text: 'Fermé.' };
     }
     if (etapes[0]?.action === 'relancer') { this.close(place.id); this.apercu.stop(place.id); etapes = etapes.slice(1); }
-    tell('Ouvre le projet…');
     const page = await this.open(place);
-    if (!page) return this.program(place, tell);
+    if (!page) return this.program(place);
 
     const did = [];
     let failed = null;
     const { url } = this.apercu.state(place.id);
     for (const s of etapes) {
-      tell(`${{ cliquer: 'Clique', ecrire: 'Écrit', touche: 'Appuie', aller: 'Va', taille: 'Change la taille' }[s?.action] || 'Regarde'}${s?.quoi ? ` : ${short(s.quoi, 60)}` : ''}`);
       try { did.push(await page.step(s || {}, { own: page.go ? url : null, go: page.go })); } catch (err) { failed = `${s?.action || '?'} : ${err.message}`; break; }
       await page.calm();
     }
@@ -360,7 +356,6 @@ class Yeux {
     const name = jpeg ? this.keep(jpeg) : null;
     const errors = page.errors.splice(0);
     const notes = page.notes.splice(0);
-    tell(failed ? `Raté, ${failed}` : did.length ? did.join(', ') : 'Regarde', { photo: name, errors });
     const text = [
       `Page ${seen.page}${seen.title ? ` (${short(seen.title, 80)})` : ''}, taille ${page.size}.${name ? ` Photo ${name}.` : ''}`,
       did.length ? `Fait : ${did.join(' ; ')}.` : '',
@@ -396,11 +391,10 @@ class Yeux {
   }
 
   // No page to drive: what it prints, and its window.
-  async program(place, tell) {
+  async program(place) {
     const s = this.apercu.state(place.id);
     const jpeg = s.on ? await programPhoto(s.pid).catch(() => null) : null;
     const name = jpeg ? this.keep(jpeg) : null;
-    tell(s.on ? 'Regarde le programme' : 'Le programme s’est arrêté', { photo: name });
     return {
       jpeg, failed: !s.on && s.code !== 0,
       text: [`\`${s.command}\` ${s.on ? 'tourne' : `s’est arrêté (code ${s.code})`}.${name ? ` Photo de sa fenêtre : ${name}.` : ' Pas de page ni de fenêtre à montrer.'}`,

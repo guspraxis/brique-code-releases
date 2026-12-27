@@ -1,0 +1,73 @@
+/* The page of a project */
+.projet-in { max-width: 1240px; margin: 0 auto; padding: 26px 28px 50px; }
+.projet-head { display: flex; align-items: center; gap: 14px; }
+.projet-head .tile { width: 42px; height: 42px; border-radius: 10px; font-size: 17px; }
+.projet-head > div { min-width: 0; }
+.projet-head h1 { font-size: 23px; overflow-wrap: anywhere; }
+.projet-head p { display: flex; align-items: center; gap: 7px; margin: 2px 0 0; font-size: 12.5px; }
+.projet-head p svg { width: 13px; height: 13px; }
+.projet-about { display: block; max-width: 100%; margin: 12px 0 0 -8px; padding: 4px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.projet-about.empty { color: var(--faint); text-decoration: underline; }
+.projet-about:hover { background: var(--panel); color: var(--text); }
+.launch { margin: 14px 0 26px; }
+.launch .send-bar { padding: 14px; }
+.launch .send-bar textarea { min-height: 50px; font-size: 16px; }
+.launch-more { display: flex; align-items: flex-start; gap: 16px; padding: 9px 6px 0; }
+.launch .send-btn { width: auto; height: 34px; padding: 0 16px 0 12px; }
+.projet-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; align-items: start; }
+.projet-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+.projet-title h2, .side-card h2 { display: flex; align-items: baseline; gap: 9px; font-size: 16px; }
+.projet-title h2 small, .side-card h2 small { color: var(--muted); font: 400 13px var(--font); }
+.agent-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-bottom: 30px; }
+.agents-none { grid-column: 1 / -1; margin: 0; padding: 26px 20px; border: 1px dashed var(--border-2); border-radius: 12px; text-align: center; }
+.agent-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.agent-card.busy { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.agent-card.due { border-color: var(--yellow); }
+.agent-card.soon { opacity: .65; }
+.agent-card .ai-badge .dot { outline-color: var(--panel); }
+.agent-top { display: flex; align-items: flex-start; gap: 11px; }
+.agent-top .ai-badge { width: 30px; height: 30px; font-size: 13px; }
+.agent-open { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+.agent-open b { display: -webkit-box; font-weight: 600; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+button.agent-open:hover b { color: var(--accent-2); }
+.agent-open small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.agent-close { width: 24px; height: 24px; margin: -3px -4px 0 0; opacity: 0; }
+.agent-card:hover .agent-close, .agent-close:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .agent-close { opacity: 1; } }
+.agent-now { display: flex; gap: 9px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-2); color: var(--muted); font-size: 13px; }
+.agent-now svg { width: 14px; height: 14px; margin-top: 2px; }
+.agent-now span { min-width: 0; display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.agent-now b { color: var(--text); font: 12.5px var(--mono); }
+.agent-card.busy .agent-now, .agent-card.due .agent-now { color: var(--text); }
+.agent-now .plus { color: var(--green); }
+.agent-now .minus { color: var(--red); }
+.agent-shot:empty, .agent-subs:empty { display: none; }
+.agent-shot .shot { width: 100%; height: 130px; }
+.agent-subs { display: grid; gap: 1px; margin-left: 14px; padding-left: 10px; border-left: 1px solid var(--border-2); }
+.agent-sub { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 3px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font-size: 13px; text-align: left; }
+button.agent-sub:hover { background: var(--panel-2); color: var(--text); }
+.agent-sub span:not(.dot) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-sub small { color: var(--faint); }
+.projet-cols aside { display: grid; gap: 14px; }
+.side-card { display: grid; gap: 10px; min-width: 0; padding: 14px 15px; border: 1px solid var(--border); border-radius: 12px; }
+.side-card-head { display: flex; align-items: baseline; justify-content: space-between; }
+.todo-list { display: grid; gap: 2px; }
+.todo-list p { margin: 0; }
+.todo { display: flex; align-items: center; gap: 9px; min-height: 30px; color: var(--muted); }
+.todo span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.todo small { flex: none; color: var(--accent-2); font-size: 12px; }
+.todo-box { width: 9px; height: 9px; flex: none; border: 1.5px solid var(--faint); border-radius: 50%; }
+.todo:not(.libre) .todo-box { border-color: var(--accent); background: var(--accent); }
+.todo-go { color: var(--accent-2); }
+.git-now { display: grid; justify-items: start; gap: 5px; }
+.git-says { display: flex; align-items: center; gap: 9px; }
+.git-says b { font-weight: 600; }
+.git-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-now .btn { margin-top: 6px; }
+.last-talks { display: grid; }
+.last-talk { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 7px 8px; margin: 0 -8px; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; }
+.last-talk:hover { background: var(--panel); }
+.last-talk span:not(.ai-badge) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.last-talk small { color: var(--faint); font-size: 12px; }
+@media (max-width: 1130px) { .projet-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .projet-in { padding: 18px 14px 40px; } }

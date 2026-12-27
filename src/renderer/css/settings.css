@@ -51,6 +51,10 @@
 .game-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); text-align: left; }
 .game-menu button:hover, .game-menu button:focus-visible { background: var(--panel-3); outline: none; }
 .game-menu button.danger { color: var(--red); }
+.game-menu hr { margin: 5px 0; border: 0; border-top: 1px solid var(--border-2); }
+.game-menu .menu-colors { display: flex; gap: 2px; padding: 6px 7px; }
+.game-menu .menu-colors button { width: 22px; height: 22px; padding: 2px; border: 2px solid transparent; border-radius: 50%; background: var(--c); background-clip: content-box; }
+.game-menu .menu-colors button.on, .game-menu .menu-colors button:hover { border-color: var(--text); background: var(--c); background-clip: content-box; }
 .remove-body { display: flex; flex-direction: column; gap: 10px; }
 .remove-body p { margin: 0; }
 .remove-list { display: grid; gap: 4px; margin: 0; padding-left: 20px; }

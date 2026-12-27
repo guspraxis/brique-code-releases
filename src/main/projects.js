@@ -416,7 +416,7 @@ function openFolder(folder, root = projectsRoot(), home = os.homedir()) {
 function update(id, changes, root = projectsRoot()) {
   const project = get(id, root);
   if (!project) throw new Error('Projet introuvable.');
-  for (const key of ['name', 'description', 'agents', 'openedAt', 'surGithub']) if (key in changes) project[key] = changes[key];
+  for (const key of ['name', 'description', 'agents', 'openedAt', 'surGithub', 'couleur', 'range']) if (key in changes) project[key] = changes[key];
   // « J’ai regardé ce projet, mes IA peuvent agir seules »: a shared game becomes like any other (only ever turned on).
   const trusted = changes.importTrusted === true && untrustedImport(project);
   if (trusted) {

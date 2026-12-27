@@ -113,6 +113,53 @@ function signInHere() {
   });
 }
 
+// Where the project stands with GitHub, in a few words. to: what to do about it.
+export async function gitNews(pid) {
+  const [g, a] = await Promise.all([api.info(pid), api.account()]);
+  const sent = g.total + (g.remote ? g.ahead : 0);
+  const [dot, text, to] = !a.login ? ['', g.remote ? 'Relié à un dépôt, mais ton compte n’est pas connecté' : 'Pas connecté', 'connecter']
+    : !g.remote ? ['yellow', 'Ce projet n’est pas encore sur GitHub', 'relier']
+      : g.behind ? ['yellow', `${g.behind} changement${s(g.behind)} à récupérer`, 'recuperer']
+        : sent ? ['yellow', g.total ? `${g.total} fichier${s(g.total)} à envoyer` : `${g.ahead} changement${s(g.ahead)} à envoyer`, 'envoyer']
+          : ['green', 'À jour', null];
+  return { g, a, dot, text, to };
+}
+
+// On the project's page: connected or not, up to date or not, and the one button that goes with it.
+export function gitCard(pid) {
+  const body = h('div', { class: 'git-now' }, h('span', { class: 'faint' }, 'Lecture…'));
+  const el = h('section', { class: 'side-card git-card' }, h('div', { class: 'side-card-head' }, h('h2', {}, 'GitHub'), h('button', { class: 'link-btn', onclick: () => update({ tab: 'github' }) }, 'Détails')), body);
+  const act = button(draw);
+  // Everything, but what looks like a key.
+  async function send(g) {
+    const files = g.files.filter((f) => !f.sensitive).map((f) => f.file);
+    if (g.total && !files.length) throw new Error('Il ne reste que des fichiers qui ressemblent à des clés : ouvre « Détails » pour choisir.');
+    return api.send(pid, g.total ? await api.suggest(pid) : '', null, files.length === g.files.length ? null : files);
+  }
+  let drawn = 0;
+  async function draw() {
+    const turn = drawn += 1;
+    const now = await gitNews(pid).catch((err) => ({ text: err.message }));
+    if (turn !== drawn) return;
+    const { g, a, dot, text, to } = now;
+    const name = g?.page?.replace(/^https:\/\/[^/]+\//, '');
+    const go = {
+      connecter: () => act('Connecter mon compte', 'key', signInHere, null, 'primary git-connect'),
+      relier: () => h('button', { class: 'btn small primary git-relier', onclick: () => update({ tab: 'github' }) }, icon('branch'), 'Mettre sur GitHub'),
+      recuperer: () => act('Récupérer', 'download', () => api.pull(pid), () => 'À jour avec GitHub.', 'primary git-pull'),
+      envoyer: () => act('Envoyer', 'send', () => send(g), () => `Envoyé sur ${name || 'GitHub'}.`, 'primary git-push'),
+    }[to];
+    body.replaceChildren(...[
+      h('div', { class: 'git-says' }, h('span', { class: `dot ${dot || ''}` }), h('b', {}, text)),
+      a?.login ? h('small', { class: 'muted' }, `Connecté en tant que ${a.login}`) : null,
+      name ? h('button', { class: 'link-btn git-name', title: 'Ouvrir sur GitHub', onclick: () => open(g.page) }, name) : null,
+      go?.() || null,
+    ].filter(Boolean));
+  }
+  follow(el, draw);
+  return { el, draw };
+}
+
 export function gitBox(pid) {
   const box = h('div', { class: 'form-card git-box' }, h('b', {}, 'GitHub'));
   let typed = null; // the message being written, kept when the box is drawn again

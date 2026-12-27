@@ -16,7 +16,7 @@
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   };
 
-  await b.openProject(await window.brique.projects.create({ name: 'Graphe' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Graphe' }), { tab: 'swarm' });
   const pid = b.state.project.id;
   await window.brique.espaces.settings({ valider: true });
   const write = (name, text) => window.brique.files.write(pid, name, text, null);
@@ -41,10 +41,10 @@
   document.querySelector('.graph-open').click();
   check(await until(() => document.querySelector('.file-text')?.value.includes('# Achat')), 'opened in « Fichiers »');
 
-  press('.tab', 'Conversation');
+  press('.tab', 'Agents');
   for (let i = 0; i < 3; i++) {
-    document.querySelector('.side-new').click();
-    document.querySelector('.agent-pick').click();
+    document.querySelector('.add-ai').click();
+    document.querySelector('.pane-menu [data-ia=claude]').click();
     check(await until(() => agents().length === i + 1 && agents()[i].status === 'ready'), `agent ${i + 1} ready`);
   }
   for (const s of agents().slice(1)) await window.brique.term.send(s.id, `FICHIER prix.js par ${s.id}`);

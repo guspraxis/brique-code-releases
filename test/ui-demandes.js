@@ -18,7 +18,7 @@
 
   const project = await window.brique.projects.create({ name: 'Mon site de guitare' });
   const other = await window.brique.projects.create({ name: 'Autre' });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   await click('.agent-pick');
   check(await ready(), 'ready');
 
@@ -102,7 +102,7 @@
   check(await until(() => agent()?.status === 'busy'), 'still working');
 
   // Another project meanwhile.
-  await b.openProject(other);
+  await b.openProject(other, { tab: 'swarm' });
   const now = (words) => all('.side-now .side-row').find((x) => x.textContent.endsWith(words))?.textContent || '';
   check(await until(() => now('travaille').includes('Mon site de guitare')), `on the left: ${$('.side-now').textContent}`);
   check(await until(() => now('a fini').includes('Mon site de guitare'), 30000), `done: ${$('.side-now').textContent}`);
@@ -114,26 +114,24 @@
   check(texts.includes('à garder') && !texts.includes('à jeter') && !texts.includes('à changer'), `sent: ${texts}`);
   send('DEMANDER');
   check(await until(() => agent()?.asking), 'it asks');
-  await b.openProject(other);
+  await b.openProject(other, { tab: 'swarm' });
   check(await until(() => now('attend ta réponse').includes('Mon site de guitare')), `asks on the left: ${$('.side-now').textContent}`);
   $('.side-now .side-row').click();
   await click('.chat-choices .btn');
   await ready();
 
   // A second AI, in its own copy.
-  check($('.copy-offer').hidden, 'one AI: nothing offered');
-  await click('.side-new');
-  check(await until(() => !$('.copy-offer').hidden), 'a copy is offered');
+  b.update({ tab: 'projet' });
+  const launch = (text) => { $('.launch textarea').value = text; $('.launch .send-btn').click(); };
+  const named = (text) => [...b.state.sessions.values()].find((s) => all('.agent-card').some((c) => c.dataset.id === s.id && c.textContent.includes(text)));
+  check(await until(() => $('.copy-offer') && !$('.copy-offer').hidden), 'a copy is offered');
   $('.copy-offer input').click();
-  const one = agent().id;
-  send('la page contact');
-  check(await until(() => b.state.sessions.size === 2 && agent()?.id !== one), 'a second AI');
-  check(agent()?.meta.espace > 0, `in its copy: ${agent()?.meta.espace}`);
-  check(await until(() => all('.me').some((x) => x.textContent === 'la page contact')), 'with the request');
-  await click('.side-new');
-  await until(() => b.state.nouvelle);
-  send('sans copie');
-  check(await until(() => b.state.sessions.size === 3), 'a third one');
-  check(!agent()?.meta.espace, 'not ticked: in the project');
+  launch('la page contact');
+  check(await until(() => b.state.sessions.size === 2 && named('la page contact')?.status === 'ready'), 'a second AI');
+  check(named('la page contact')?.meta.espace > 0, `in its copy: ${named('la page contact')?.meta.espace}`);
+  $('.copy-offer input').click();
+  launch('sans copie');
+  check(await until(() => b.state.sessions.size === 3 && named('sans copie')), 'a third one');
+  check(!named('sans copie')?.meta.espace, 'not ticked: in the project');
   return { ok: errors.length === 0, errors };
 })()

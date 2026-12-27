@@ -1,9 +1,9 @@
 // « Cerveau »: the files, the notes and the requests of a project as one brain, with their links and what the AIs touch
 // now. A page of the project, or a panel kept beside any other page (compact).
 import { h, icon, clear, toast, timeAgo, whileShown } from './ui.js';
-import { state, update, agentInfo } from './store.js';
+import { state, update, agentInfo, newAgent } from './store.js';
 import { openInFiles } from './files.js';
-import { writeTo } from './composer.js';
+import { keepDraft, writeTo } from './composer.js';
 import { projectGraph, understand, runningFiles, relation } from './brain-data.js';
 import { cortex } from './cortex.js';
 
@@ -39,10 +39,12 @@ export function brainView({ compact = false, onClose = null } = {}) {
   let kind = '';
   let linked = false;
   let selected = null;
+  let area = ''; // the part of the project looked at
   let running = new Map();
   let gone = false;
 
-  const canvas = h('canvas', { 'aria-label': 'Le cerveau du projet. La recherche permet de choisir un élément.' });
+  const back = h('canvas', { class: 'brain-volume', 'aria-hidden': 'true' });
+  const canvas = h('canvas', { title: '', 'aria-label': 'Le cerveau du projet. La recherche permet de choisir un élément.' });
   const tip = h('div', { class: 'brain-tip', hidden: true });
   const search = h('input', { type: 'search', class: 'input', placeholder: 'Un fichier, une fiche, une demande', 'aria-label': 'Chercher dans le cerveau' });
   const results = h('div', { class: 'brain-results', hidden: true });
@@ -55,12 +57,12 @@ export function brainView({ compact = false, onClose = null } = {}) {
   const el = h('div', { class: `brain${compact ? ' compact' : ''}` },
     compact ? h('div', { class: 'brain-head' }, icon('brain'), h('b', {}, 'Cerveau'), h('span', { class: 'spacer' }),
       tool('expand', 'Ouvrir en grand', () => update({ tab: 'brain' })), tool('x', 'Fermer (Ctrl+B)', onClose)) : null,
-    h('div', { class: 'brain-stage' }, canvas, tip,
+    h('div', { class: 'brain-stage' }, back, canvas, tip,
       h('div', { class: 'brain-search' }, icon('search'), search, results), says,
-      h('div', { class: 'brain-tools' }, compact ? null : [pauseBtn, linkedBtn], h('span', { class: 'spacer' }), level,
+      h('div', { class: 'brain-tools' }, compact ? null : [pauseBtn, linkedBtn, h('small', { class: 'brain-how' }, 'Glisser : tourner · Molette : entrer dedans · Clic droit : déplacer')], h('span', { class: 'spacer' }), level,
         tool('minus', 'Réduire', () => graph.zoom(1 / 1.2)), tool('plus', 'Agrandir', () => graph.zoom(1.2)), tool('shrink', 'Recentrer', () => graph.zoom(0)))),
     side);
-  const graph = cortex(canvas, tip, { onPick: (n) => pick(n), onZoom: (n) => { level.textContent = `${n} %`; }, quiet: compact });
+  const graph = cortex(back, canvas, tip, { onPick: (n) => pick(n), onArea: (name) => showArea(name), onZoom: (n) => { level.textContent = `${n} %`; }, quiet: compact });
   function drawPause() {
     pauseBtn.replaceChildren(icon(graph.paused ? 'play' : 'pause'));
     pauseBtn.title = graph.paused ? 'Animer' : 'Suspendre l’animation';
@@ -81,6 +83,7 @@ export function brainView({ compact = false, onClose = null } = {}) {
 
   function pick(n) {
     selected = n || null;
+    area = '';
     if (n && !shown.slice(0, 2000).includes(n)) load(); else graph.select(n?.id);
     drawSide();
     side.scrollTop = 0;
@@ -92,21 +95,46 @@ export function brainView({ compact = false, onClose = null } = {}) {
 
   function drawSide() {
     if (!data) return;
-    side.replaceChildren(...(selected ? focus(selected) : summary()).filter(Boolean));
+    side.replaceChildren(...(selected ? focus(selected) : area ? region() : summary()).filter(Boolean));
+  }
+
+  function showArea(name) {
+    graph.select(null);
+    selected = null;
+    area = name;
+    graph.goTo(name);
+    drawSide();
+    side.scrollTop = 0;
+  }
+
+  // Beside a conversation: in its box. Else a new agent, its request begun for the person.
+  const talk = (text) => { if (compact && state.tab === 'swarm') { writeTo(pid, text); return; } keepDraft(pid, text); newAgent(); };
+  const partOf = (name) => data.report.areas.find((a) => a.name === name);
+  const busyIn = (items) => [...new Set(items.flatMap((n) => [...(running.get(n.id) || [])]))];
+
+  function region() {
+    const items = partOf(area)?.items || [];
+    const who = busyIn(items);
+    return [
+      h('div', { class: 'brain-focus' }, h('small', {}, 'Une partie du projet'), h('h2', {}, area),
+        h('div', { class: 'row' }, h('button', { class: 'btn small primary brain-ask', onclick: () => talk(`Sur la partie « ${area} » (${items.slice(0, 6).map((n) => n.path).join(', ')}${items.length > 6 ? '…' : ''}) : `) }, icon('play'), 'Demander à un agent'),
+          h('span', { class: 'spacer' }), tool('x', 'Revenir au résumé', () => { area = ''; drawSide(); }))),
+      who.length ? part('', h('p', { class: 'brain-now' }, h('span', { class: 'dot orange pulse' }), `${who.join(', ')} y travaille${who.length > 1 ? 'nt' : ''}`)) : null,
+      part(many(items.length, 'fichier'), ...items.slice(0, 60).map((n) => row(n, running.has(n.id) ? [...running.get(n.id)].join(', ') : n.degree ? many(n.degree, 'lien') : n.group)), items.length > 60 ? h('small', { class: 'faint' }, `et ${items.length - 60} autres`) : null),
+    ];
   }
 
   function focus(n) {
-    const talk = (text) => writeTo(pid, text);
     const near = [...n.near];
     return [
       h('div', { class: 'brain-focus' }, h('small', {}, n.group, n.at ? ` · ${timeAgo(n.at)}` : ''), h('h2', {}, n.name), n.said && n.said !== n.name ? h('p', {}, n.said) : null,
         h('div', { class: 'row' },
-          h('button', { class: 'btn small primary brain-ask', onclick: () => talk(n.task ? `À propos de ta demande « ${n.name.slice(0, 200)} » : ` : `À propos de ${n.path || n.name} : `) }, icon('chat'), 'En parler à l’IA'),
+          h('button', { class: 'btn small primary brain-ask', onclick: () => talk(n.task ? `À propos de ta demande « ${n.name.slice(0, 200)} » : ` : `À propos de ${n.path || n.name} : `) }, icon('play'), 'Demander à un agent'),
           n.path ? h('button', { class: 'btn small brain-open', onclick: () => openInFiles(n.path) }, icon('file'), 'Ouvrir') : null,
           h('span', { class: 'spacer' }), tool('x', 'Revenir au résumé', () => pick(null)))),
       running.get(n.id) ? part('', h('p', { class: 'brain-now' }, h('span', { class: 'dot orange pulse' }), `${[...running.get(n.id)].join(', ')} y travaille`)) : null,
       part(near.length ? `Relié à ${many(near.length, 'élément')}` : 'Aucun lien connu', ...near.slice(0, 60).map((x) => h('div', { class: 'brain-edge' }, row(x, relation(n, x, data.links)),
-        tool('help', 'Demander à l’IA d’expliquer ce lien', () => talk(`Explique ce lien en vérifiant les sources du projet. Cite les fichiers concernés et précise ce qui reste incertain. Ne modifie rien.\n${relation(n, x, data.links)}`)))),
+        tool('help', 'Demander à un agent d’expliquer ce lien', () => talk(`Explique ce lien en vérifiant les sources du projet. Cite les fichiers concernés et précise ce qui reste incertain. Ne modifie rien.\n${relation(n, x, data.links)}`)))),
       near.length > 60 ? h('small', { class: 'faint' }, `et ${near.length - 60} autres`) : null),
     ];
   }
@@ -121,6 +149,8 @@ export function brainView({ compact = false, onClose = null } = {}) {
       compact ? null : part('', h('div', { class: 'brain-totals' }, ...[[report.files.length, 'fichier'], [memory.fiches.length, 'fiche'], [tasks.length, 'demande'], [links.length, 'lien']].map(([n, word]) => h('div', {}, h('b', {}, num(n)), h('small', {}, `${word}${n > 1 ? 's' : ''}`)))),
         report.tech.length ? h('small', { class: 'faint' }, report.tech.join(' · ')) : null),
       here.length ? part('En ce moment', ...here.slice(0, 6).map((n) => row(n, [...running.get(n.id)].join(', '))), here.length > 6 ? h('small', { class: 'faint' }, `et ${here.length - 6} autres`) : null) : null,
+      report.areas.length > 1 ? part('Les parties du projet', h('div', { class: 'brain-kinds' }, ...report.areas.slice(0, compact ? 6 : 12).map((a) => h('button', { class: `brain-kind brain-area${busyIn(a.items).length ? ' busy' : ''}`, title: 'La voir sur le cerveau', onclick: () => showArea(a.name) },
+        busyIn(a.items).length ? h('span', { class: 'dot orange pulse' }) : null, a.name, h('small', {}, num(a.items.length)))))) : null,
       part('Ce qu’il contient', h('div', { class: 'brain-kinds' }, ...KINDS.map(([name, color]) => [name, color, nodes.filter((n) => n.group === name).length]).filter(([,, n]) => n)
         .map(([name, color, n]) => h('button', { class: `brain-kind${kind === name ? ' on' : ''}`, 'aria-pressed': String(kind === name), title: kind === name ? 'Tout revoir' : `Ne montrer que : ${name}`, onclick: () => { kind = kind === name ? '' : name; load(); drawSide(); } },
           h('i', { style: { background: color } }), name, h('small', {}, num(n)))))),

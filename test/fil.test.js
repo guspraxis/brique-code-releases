@@ -183,3 +183,10 @@ test('a phrase is found in the conversations of a folder, whatever the accents',
   assert.deepStrictEqual(found.map((c) => [c.title, c.me, c.text]), [['ajoute un calendrier', false, 'Le bouton Réserver marche.']]);
   assert.deepStrictEqual(await search(dir, 're', { home }), [], 'too short');
 });
+
+test('the conversation of a task has the name of the task', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'brique-tache-')), 'a.jsonl');
+  const text = 'Fais cette tâche du plan : « Paiement ». Elle est finie quand : un achat passe.';
+  fs.writeFileSync(file, `${JSON.stringify({ type: 'user', cwd: '/x', message: { role: 'user', content: text } })}\n`);
+  assert.equal(await require('../src/main/fil').titleOf(file, 'claude'), 'Paiement');
+});

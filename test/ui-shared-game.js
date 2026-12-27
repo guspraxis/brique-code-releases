@@ -39,15 +39,16 @@
   }
 
   // 3. A Claude agent asks the person: « Attend ta réponse », and Brique's note waits for the answer.
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  b.update({ tab: 'swarm' });
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'agent ready');
   const agent = agents()[0];
   const label = () => document.querySelector(`.pane[data-id="${agent?.id}"] .state`)?.textContent || '';
   await window.brique.term.send(agent.id, 'DEMANDER');
   check(await until(() => label().includes('Attend ta réponse')), `asking label: ${label()}`);
   const chip = () => document.getElementById('titlebar-status')?.textContent || '';
-  check(chip().includes('1 IA attend ta réponse'), `top bar: ${chip()}`);
+  check(chip().includes('1 agent attend ta réponse'), `top bar: ${chip()}`);
   await window.brique.term.tell(projectId, agent.meta.tag, 'NOTE pendant la question');
   check(await until(() => label().includes('1 en attente')), `note waiting: ${label()}`);
   await wait(2500);
@@ -68,7 +69,7 @@
     await window.brique.term.kill(s.id);
   } catch (err) { errors.push(`Antigravity after the yes: ${err.message}`); }
   // Opened again: no bar.
-  await b.openProject({ id: projectId });
+  await b.openProject({ id: projectId }, { tab: 'swarm' });
   await wait(300);
   check(b.state.project?.untrustedImport === false && !barShown(), 'no bar once looked at');
   return { ok: errors.length === 0, errors, projectId };

@@ -8,38 +8,47 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   mon installation » sur l'accueil.
 - **Projets** (l'accueil) : écris ta demande et envoie. Au-dessus, choisis où l'IA travaille : « Nouveau dossier » (créé à ton premier
   message, pas avant), « Dossier du PC » ou « Dépôt GitHub ». L'IA sait toujours où elle est.
+  Sous le texte, choisis l'IA qui le fait. Un projet s'ouvre avec ce premier agent.
 - **Dossier du PC** : pour un projet que tu as déjà. Brique trouve tout seul les projets de code de ton PC, le dernier
   utilisé en premier : tape un bout du nom, ou « Parcourir ». Tu peux aussi déposer un dossier sur l'accueil. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste ; coche la case pour mettre aussi le dossier à la Corbeille.
-- **Mes projets**, dessous : une fiche par projet, avec ses conversations ouvertes, où en est son plan et un bouton vers son
-  cerveau. Celui qui attend ta réponse passe devant. « … » l'épingle en haut, le renomme, ouvre son dossier ou le supprime.
+- **Mes projets**, dessous : une fiche par projet, avec ses agents ouverts, où en sont ses tâches et un bouton vers son
+  cerveau. Celui qui attend ta réponse passe devant. Un clic ouvre la page du projet, « Nouvel agent » aussi, prêt à écrire.
+  « … » l'épingle en haut, le renomme, change sa couleur, ouvre son dossier ou le supprime. « Ranger » le sort des listes sans
+  rien effacer : il est dans « Rangés ».
 - **En direct** : les conversations de tous tes projets, côte à côte. Tu lis et tu réponds sans changer de page.
-- **À gauche** : « Nouvelle conversation » (Ctrl+N), la recherche, « Projets » et « En direct », avec dessous les IA des autres
-  projets qui t'attendent, travaillent ou ont fini. Puis tes projets récents, et sous celui qui est ouvert ses conversations.
-  Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime.
+- **À gauche** : « Nouvel agent » (Ctrl+N), la recherche, « Projets » et « En direct », avec dessous les agents des autres
+  projets qui t'attendent, travaillent ou ont fini. Puis tes projets récents : un clic sur l'un ouvre sa page, et ses conversations
+  sont dessous. Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime.
   En bas, « Connexions », « Skills », « Réglages » et « Aide ». Un point jaune sur « Connexions » : quelque chose t'y attend.
-- **En haut** : le nom du projet et ses onglets. À droite, dans « Conversation », trois affichages : toutes côte à côte, une
-  seule, ou les vrais terminaux. Le bouton cerveau (Ctrl+B) garde le cerveau à côté de ton travail. « Lancer » démarre le site ou l'app.
+- **En haut** : le nom du projet (un clic ramène à sa page) et ses onglets. Le bouton cerveau (Ctrl+B) garde le cerveau à côté de
+  ton travail. « Essayer » démarre le site ou l'app.
+- **Projet** : la page du projet. Écris ce que l'agent doit faire, « Lancer » : il part et la zone se vide pour le suivant.
+  Une conversation, c'est un agent. Un agent peut lancer ses propres sous-agents, montrés sous lui. Chaque agent a sa carte : ce
+  qu'il fait en ce moment, sa dernière capture ; un clic ouvre sa conversation, la croix la ferme. À droite : les tâches à faire,
+  où en est GitHub, et les dernières conversations. Sous le nom, ce qu'est le projet : chaque IA le lit en premier.
+  « Dans sa copie » (proposé quand un agent est déjà là) évite que deux agents touchent les mêmes fichiers.
+- **La barre des agents**, dans « Agents » : ceux qui sont ouverts et ce qu'ils font, un clic va à l'un. « Nouvel agent » en ouvre
+  un autre tout de suite. Dans « … » : écrire à tous, ou « Comparer » (deux IA font la même demande, chacune dans sa copie, tu
+  gardes la meilleure). À droite, trois affichages : tous côte à côte, un seul, ou les vrais terminaux.
 - **Tout en bas** : ce que font tes IA, où en est Autopilot, ce qui attend ton avis, le dossier du projet (un clic l'ouvre),
   GitHub, ce qu'il reste de chaque abonnement, et « Activité » : ce qui s'est passé depuis l'ouverture. Chaque élément se clique.
-- **Conversation** : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
+- **Agents** : les conversations côte à côte. Dans chacune : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
   modifiés, avec « Voir les changements », « Corriger » et « Annuler ». Sa réponse s'affiche pendant qu'elle l'écrit. Si elle
   te pose une question, les boutons sont là, et tu peux dire non avec un mot : elle le lit.
   « Arrêter » l'interrompt. Pour Claude, Codex, Antigravity et OpenCode ; Gemini montre son terminal.
-  Dès qu'un projet a deux conversations, elles sont côte à côte, chacune avec sa zone d'écriture, son modèle et ses droits.
-  Le « + » à droite en ouvre une autre. Les flèches en haut d'une colonne la mettent seule, en grand.
-  Quand l'IA ouvre ton site pour l'essayer, **« Ce que voit l'IA »** s'affiche à droite : la photo, ce qu'elle a fait et les
-  erreurs. Un clic agrandit la photo.
+  Chaque colonne a sa zone d'écriture, son modèle et ses droits. Les flèches en haut d'une colonne la mettent seule, en grand.
+  Quand l'IA essaie ton site ou regarde une image, la capture est dans la conversation. Un clic l'agrandit.
   Sous la réponse, clique la durée pour voir où le temps est passé. Dans « … » : « Faire relire par une autre IA »
   cherche les erreurs du dernier travail, sans rien changer.
 - **Demandes enregistrées** (l'éclair sous ta demande) : tes demandes habituelles, dans tous tes projets. Un clic en envoie
   une. « Enregistrer ce que j'ai écrit » ajoute la tienne.
-- **Plan** : la description que chaque IA lit en premier, et les étapes, dans une seule liste. « Faire le plan par l'IA »
-  l'écrit, ou tu ajoutes tes étapes toi-même (une par ligne). Chaque étape dit quand elle est finie, et si elle attend les
-  autres ou peut se faire en même temps. « Faire » donne une étape à une IA, « … » la modifie, la monte ou l'enlève.
-  « Modifier le texte » montre le fichier. Sous ta demande, le bouton Plan demande à l'IA d'en faire des étapes.
-- **Lancer avec Autopilot** (sur le PC, dans Plan) : des IA font les étapes libres dans l'ordre, chacune dans sa copie, 3 en
+- **Tâches** : trois colonnes, À faire, En cours et Fini. « + Tâche » en ajoute (une par ligne), « Demander des idées à l'IA » les
+  fait écrire. « Lancer un agent » sur une tâche : il la prend, elle passe dans En cours, puis dans Fini quand il a terminé.
+  « … » sur une tâche la modifie, la monte ou l'enlève ; elle peut dire quand elle est finie et ce qu'elle attend.
+  Le « … » en haut montre le texte (memoire-ia/plan.md). Sous ta demande, le bouton Plan demande à l'IA d'en faire des tâches.
+- **Tout faire avec Autopilot** (sur le PC, dans Tâches) : des IA font les étapes libres dans l'ordre, chacune dans sa copie, 3 en
   même temps au plus, et les cochent quand leur travail est dans le projet. Brique prend l'IA à qui il reste le plus
   d'abonnement, ou celle que l'étape demande. « T'attend » : Autopilot a besoin de toi, et son temps s'arrête. Si l'étape
   dit « Fini quand », le travail n'entre dans le projet que si l'IA le confirme. Une commande seule entre accents graves est
@@ -70,7 +79,9 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 - **« … » à droite des onglets** : la pause, les équipes, « La main partout », le partage.
 - **Cerveau** (sur le PC) : tout ce que Brique sait du projet.
   - **Vue d'ensemble** : les fichiers, les fiches et les demandes, avec leurs liens et ce que les IA touchent en ce moment.
-    Clique un point, ou cherche-le : tu vois à quoi il est relié, et « En parler à l'IA » l'écrit dans ta demande.
+    Il est en trois dimensions : glisse pour le tourner, clic droit pour le déplacer, molette pour zoomer jusqu'à entrer dedans,
+    la touche Début ou les boutons en bas pour revenir. Un halo et un nom montrent où travaille chaque agent. À droite, les parties du projet.
+    Clique un point, ou cherche-le : tu vois à quoi il est relié, et « Demander à un agent » l'écrit dans ta demande.
   - **Carte** : les parties du projet et qui a besoin de qui, avec les IA qui y travaillent. Clique sur une partie pour voir
     ses fichiers et sa fiche. En rouge : deux IA sur le même fichier. « Fichiers » montre tout le détail : molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
@@ -103,8 +114,8 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 ## Travailler à plusieurs IA
 
-- **Lancer une IA** : « Nouvelle conversation », à gauche. Tu peux en lancer plusieurs, de marques différentes. Le mieux :
-  2 ou 3, chacune sur une partie différente du projet.
+- **Lancer un agent** : sur la page du projet, écris et « Lancer ». Recommence pour un autre, de n'importe quelle marque. Le mieux :
+  2 ou 3, chacun sur une partie différente du projet.
 - **Le modèle et l'effort** : le bouton sous ta demande (« Opus · Élevé »). La liste est celle de ton compte. « Comme dans ton
   compte » garde ton réglage à toi. Un effort plus haut réfléchit plus longtemps et use plus de ton abonnement. Ton choix
   reste pour les conversations suivantes de cette IA. Il se change en pleine conversation, quand l'IA a fini (Codex et
@@ -141,7 +152,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   qui n'a pas suivi la conversation : une autre marque si elle est prête, sinon la même dans une conversation neuve. Elle
   cherche les bugs, les tests affaiblis et le code en trop. Une seule fois, et seulement les changements.
 - **Je valide chaque travail** (À valider) : chaque nouvelle IA, chef compris, démarre dans une copie à valider, même si les copies sont désactivées. Relance les IA déjà ouvertes directement dans le projet. Si la copie échoue, le lancement est bloqué.
-- **Comparer deux IA** : écris ta demande, puis choisis « Comparer deux IA » dans le menu sous ta demande. Chacune la fait dans sa
+- **Comparer deux IA** : ajoute une deuxième IA au-dessus de ta demande et choisis « Comparer » (ou « Comparer deux IA » dans le menu dessous). Chacune la fait dans sa
   copie. Tu vois les réponses, les changements et les deux sites côte à côte, et tu gardes le meilleur en un clic : l'autre
   disparaît. Ça utilise l'abonnement des deux.
 - **Plan commun** : chaque IA note dans le plan l'étape qu'elle prend : « en cours », puis « prête », puis cochée quand son

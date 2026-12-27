@@ -10,20 +10,16 @@
   const columns = () => [...document.querySelectorAll('.compare-column')];
   const states = () => columns().map((c) => c.querySelector('.compare-state').textContent.split(' · ')[0]);
   const compare = async (text) => {
-    b.update({ tab: 'swarm' });
-    const select = document.querySelector('.send-tools select');
-    check(await until(() => [...select.options].some((o) => o.value === '__comparer')), 'the choice is there');
-    select.value = '__comparer';
-    select.dispatchEvent(new Event('change'));
-    const input = document.querySelector('.send-bar textarea');
+    b.update({ tab: 'projet' });
+    const input = document.querySelector('.launch textarea');
     input.value = text;
-    document.querySelector('.send-btn').click();
+    document.querySelector('.to-compare').click();
     check(await until(() => document.querySelector('.compare-go')), 'asked which AIs');
     document.querySelector('.compare-go').click();
     check(await until(() => columns().length === 2), 'two columns');
   };
 
-  await b.openProject(await window.brique.projects.create({ name: 'Comparer' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Comparer' }), { tab: 'swarm' });
   await compare('FICHIER index.html <h1>Bonjour</h1>');
   check(await until(() => states().every((s) => s === 'Fini')), `both done: ${states()}`);
   check(agents().length === 2 && agents().every((s) => s.meta.espace && s.meta.role !== 'main'), 'each in its copy, no chief');

@@ -1,5 +1,6 @@
 // The conversation of an agent, for the « Conversation » screen (../fil.js).
 const fs = require('fs');
+const path = require('path');
 const projects = require('../projects');
 const records = require('../agent-records');
 const { placeOf } = require('../espaces');
@@ -11,6 +12,7 @@ const { startAgent, closeAgent } = require('./terminals');
 const { codexWriting, inside } = require('../direct');
 const { toRecycleBin } = require('../delete-game');
 const { recycleBin } = require('./delete-game');
+const { preview } = require('./files');
 
 const READS = ['claude', 'codex'];
 const QUIET_MS = 5 * 60 * 1000;
@@ -81,6 +83,13 @@ function register(ctx) {
       perdue: !asking && Boolean(ctx.perdues?.has(id)), quiet: snap.quiet > QUIET_MS ? Math.round(snap.quiet / 60000) : 0,
     };
   };
+  // An image this AI looked at, as its conversation names it.
+  ctx.handle('fil:image', (id, file) => {
+    agent(id);
+    const { fil } = open.get(id) || {};
+    if (!fil?.items.some((x) => x.kind === 'lire' && x.what === file)) throw new Error('Cette image n’est pas dans la conversation.');
+    return preview(path.resolve(fil.dir, file), 1280);
+  });
   ctx.handle('fil:lire', (id, had) => ctx.conversation(id, had));
 
   // The choice of the person in a question of the CLI, if it is still the one on its screen.

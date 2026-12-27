@@ -1,4 +1,22 @@
-# Brique Code 0.39.0
+# Brique Code 0.40.0
+
+Page du projet : `projet.js` (onglet `projet`, celui par défaut). Une conversation est un agent : `launchAgent` (agents.js) en ouvre un avec sa demande, dans une copie si `copie`, sur une tâche si `step`. `agentPick` et `addAgent` sont dans `crew.js`, la barre des agents dans `swarm.js` (`drawStrip`), « à tous » et « Comparer » dans son menu. `beside` garde l’IA prête d’avance au lieu de la remplacer (ipc/terminals.js).
+
+Tâches : `game-view.js` et `plan-list.js`, toujours sur `memoire-ia/plan.md`. L’agent coche sa tâche avec l’outil du plan (`stepRequest`).
+
+Captures : `regard.js` (`pictureOf`, `shot`), dans la conversation et sur les cartes. `fil:image` ne donne que les images que l’agent a ouvertes.
+
+GitHub : `gitCard` (git-ui.js) dit l’état et propose une seule action.
+
+Cerveau : `brain-shape.js` fait le volume, `cortex.js` le dessine en WebGL2 (points et textes sur un second canvas). Sans WebGL, les points seuls.
+
+Projets : `couleur` et `range` sont dans brique.json, `tile.js` dessine la couleur et les initiales.
+
+Listes : les `select` ont le style de l’appli par `appearance: base-select` (styles.css).
+
+Tests : `npm run test:ui -- crew`, `tasks`, `brain`, `eyes` et `compare`.
+
+## Brique Code 0.39.0
 
 Affichage des IA : `vue()` (store.js) vaut `cote`, `conversation` ou `terminal`. `swarm.js` choisit, `talk.js` fait une colonne (`columnsView`), `composer.js` la zone d’écriture (une par colonne, son brouillon par projet et `slot`). `direct.js` reprend les mêmes colonnes pour tous les projets.
 

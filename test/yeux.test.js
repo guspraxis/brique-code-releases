@@ -13,12 +13,12 @@ test('an AI in its own copy tests its copy, the others the project', async () =>
   const asked = [];
   const bridge = new McpBridge({
     projects: { get: () => project, untrustedImport: (p) => p.shared }, file: path.join(tmpDir('brique-yeux-'), 'pont.json'),
-    agentDir: (_p, tag) => (tag === 'codex-2' ? '/copies/1' : null), terminalOf: (_p, tag) => `t-${tag}`,
-    yeux: { use: async (place, args, who) => { asked.push([place, who]); return { text: 'Page /', jpeg: Buffer.from('x'), failed: Boolean(args.bad) }; } },
+    agentDir: (_p, tag) => (tag === 'codex-2' ? '/copies/1' : null),
+    yeux: { use: async (place, args) => { asked.push(place); return { text: 'Page /', jpeg: Buffer.from('x'), failed: Boolean(args.bad) }; } },
   });
   const answer = await bridge.call('apercu', { jeu: 'site', agent: 'codex-2', args: {} });
   await bridge.call('apercu', { jeu: 'site', agent: 'claude-1', args: { bad: 1 } });
-  assert.deepStrictEqual(asked, [[{ id: 'site/codex-2', dir: '/copies/1', projectId: 'site' }, 't-codex-2'], [{ id: 'site', dir: '/p/site', projectId: 'site' }, 't-claude-1']]);
+  assert.deepStrictEqual(asked, [{ id: 'site/codex-2', dir: '/copies/1', projectId: 'site' }, { id: 'site', dir: '/p/site', projectId: 'site' }]);
   assert.deepStrictEqual(answer.content[1], { type: 'image', data: 'eA==', mimeType: 'image/jpeg' });
   project.shared = true;
   await assert.rejects(bridge.call('apercu', { jeu: 'site', args: {} }), /autre personne/);
@@ -33,7 +33,7 @@ test('a program without a page: what it says, and nothing left when its AI goes'
     start: async () => { on = true; }, stop: (id) => stopped.push(id),
   };
   const yeux = new Yeux({ apercu, dir: tmpDir('brique-photos-') });
-  const res = await yeux.use({ id: 'site/claude-1', dir: '/x', projectId: 'site' }, {}, 't');
+  const res = await yeux.use({ id: 'site/claude-1', dir: '/x', projectId: 'site' }, {});
   assert.ok(res.failed);
   assert.match(res.text, /code 1[\s\S]*Error: panne/);
   yeux.leave('site/claude-1');

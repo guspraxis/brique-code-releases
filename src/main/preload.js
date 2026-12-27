@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('brique', {
     update: (id, changes) => call('projects:update', id, changes),
     reveal: (id) => call('projects:reveal', id),
     steps: (id) => call('projects:etapes', id),
+    give: (id, terminal, step) => call('projects:confier', id, terminal, step),
     progress: () => call('projects:avances'),
     step: (id, what) => call('projects:etape', id, what),
     getPlan: (id) => call('projects:getPlan', id),
@@ -159,6 +160,7 @@ contextBridge.exposeInMainWorld('brique', {
     answer: (id, n, text) => call('fil:repondre', id, n, text),
     choose: (id, key, choice) => call('fil:choisir', id, key, choice),
     again: (id) => call('fil:renvoyer', id),
+    image: (id, file) => call('fil:image', id, file),
     list: (projectId) => call('fil:liste', projectId),
     remove: (projectId, id) => call('fil:supprimer', projectId, id),
     before: (id, i) => call('fil:avant', id, i),
@@ -234,7 +236,6 @@ contextBridge.exposeInMainWorld('brique', {
     onChanged: (fn) => on('apercu:changed', fn),
     photo: (name) => call('apercu:photo', name),
     everywhere: (yes) => call('apercu:partout', yes),
-    onSeen: (fn) => on('apercu:ia', fn),
   },
   memoire: {
     read: (projectId) => call('memoire:lire', projectId),

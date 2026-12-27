@@ -399,7 +399,8 @@ function register(ctx) {
   const startOne = (opts) => {
     const asked = Date.now();
     const spare = [...ctx.pretes.keys()].map((id) => ctx.agentSessions(opts?.projectId).find((s) => s.id === id)).find(Boolean);
-    if (spare) {
+    if (spare && opts.beside) used(ctx, spare.id);
+    else if (spare) {
       // The same AI, nothing else asked: that one.
       if (spare.meta.agentId === opts.agentId && spare.status !== 'exited' && !opts.team && !opts.resume && !opts.conversation && !opts.reglage) return { ...view(ctx, spare), reused: true };
       return putAway(ctx, (meta) => meta.projectId === opts.projectId).then(() => startOne(opts));

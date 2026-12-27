@@ -64,34 +64,38 @@ export function understand(nodes,links,memory) {
   return {areas,tech:[...tech].sort(),files,duplicates,isolated:files.filter(n=>!n.degree),imports:links.filter(e=>e.type==='code').length};
 }
 
-// Place the most connected files first. Each subsequent point seeks a free position
-// near its neighbours or its module, without drawing any inferred edges.
+// Place the most connected files first: each one near its neighbours and its part of the project, on a free point of
+// the surface. No link is drawn that is not known.
 export function positions(data,surface,rand){
   const pool=surface.slice(),placed=new Map(),centers=new Map();
   const ordered=data.slice(0,2000).sort((a,b)=>b.degree-a.degree||String(a.id).localeCompare(String(b.id)));
+  const spread=.16+Math.min(.34,ordered.length/2500);
+  const far=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2;
+  // The parts stand as far from each other as they can.
+  const anchor=()=>{
+    const taken=[...centers.values()];
+    if(!taken.length)return pool[Math.floor(rand()*pool.length)];
+    let best=null,room=-1;
+    for(let i=0;i<90;i++){
+      const p=pool[Math.floor(rand()*pool.length)],d=Math.min(...taken.map(c=>far(c,p)));
+      if(d>room){room=d;best=p;}
+    }
+    return best;
+  };
   for(const n of ordered){
     const key=n.area||n.group;
-    let target=centers.get(key);
-    if(!target){
-      // Spread module anchors before fitting their members to the available surface.
-      const angle=centers.size*2.39996;
-      const radius=centers.size ? .84 : .42;
-      target={x:450+radius*340*Math.cos(angle),y:279+radius*228*Math.sin(angle)};
-      centers.set(key,target);
+    if(!centers.has(key))centers.set(key,anchor());
+    const center=centers.get(key),near=[...n.near].map(o=>placed.get(o.id)).filter(Boolean);
+    const weight=near.length ? .25 : 0;
+    const wish={};
+    for(const k of ['x','y','z']){
+      const mean=near.reduce((sum,p)=>sum+p[k],0)/Math.max(1,near.length);
+      wish[k]=center[k]*(1-weight)+mean*weight+(rand()-.5)*2*spread;
     }
-    let x=0,y=0,count=0;
-    for(const other of n.near){
-      const p=placed.get(other.id);
-      if(p){x+=p.x;y+=p.y;count++;}
-    }
-    const weight=count ? .35 : 0;
-    x=target.x*(1-weight)+x/Math.max(1,count)*weight+(rand()-.5)*345;
-    y=target.y*(1-weight)+y/Math.max(1,count)*weight+(rand()-.5)*275;
     let best=Infinity,index=0;
-    for(let i=0;i<32;i++){
-      const j=Math.floor(rand()*pool.length),p=pool[j];
-      const distance=(x-p.x)**2+(y-p.y)**2;
-      if(distance<best){best=distance;index=j;}
+    for(let i=0;i<150;i++){
+      const j=Math.floor(rand()*pool.length),d=far(wish,pool[j]);
+      if(d<best){best=d;index=j;}
     }
     placed.set(n.id,pool[index]);
     pool[index]=pool[pool.length-1];pool.pop();

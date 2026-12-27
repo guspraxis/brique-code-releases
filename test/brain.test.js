@@ -44,7 +44,7 @@ test('0.35 · une explication conserve le sens du lien sans inventer de relation
 });
 test('0.35 · placement déterministe, sensible aux liens, sans collision',async()=>{
   const {positions}=await import('../src/renderer/js/brain-data.js');
-  const points=Array.from({length:3400},(_,i)=>({x:i%80*10,y:Math.floor(i/80)*12}));
+  const points=Array.from({length:3400},(_,i)=>({x:i%80/40-1,y:Math.floor(i/80)/21-1,z:i%7/7}));
   const nodes=Array.from({length:2100},(_,id)=>({id,degree:2100-id,area:id%5,near:new Set()}));
   function run(){
     let seed=42;
@@ -55,4 +55,18 @@ test('0.35 · placement déterministe, sensible aux liens, sans collision',async
   assert.deepEqual(result,run());
   for(const n of nodes.slice(1,100))n.near.add(nodes[0]);
   assert.notDeepEqual(result,run());
+});
+
+test('Cerveau · la forme : lisse, fermée, avec de la place dessus et rien entre les deux moitiés', async () => {
+  const { brainShape } = await import('../src/renderer/js/brain-shape.js');
+  const { points, normals, folds, faces, surface } = brainShape();
+  const count = points.length / 3;
+  assert.equal(normals.length, points.length);
+  assert.equal(folds.length, count);
+  assert.ok([...points, ...normals].every(Number.isFinite));
+  assert.ok(faces.every((i) => i < count));
+  assert.ok(surface.length > 3000);
+  assert.ok(surface.every((p) => Math.abs(Math.hypot(p.nx, p.ny, p.nz) - 1) < 1e-6 && Math.hypot(p.x, p.y, p.z) < 2));
+  assert.ok(surface.some((p) => p.z > 0.2) && surface.some((p) => p.z < -0.2));
+  assert.equal(brainShape().points, points);
 });

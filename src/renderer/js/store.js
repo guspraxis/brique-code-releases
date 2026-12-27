@@ -6,12 +6,11 @@ export const state = {
   view: 'home', // home | direct | workspace | accounts | settings | skills | setup
   branche: 'ia', // the open tab of « Connexions »
   project: null,
-  tab: 'swarm',
+  tab: 'projet',
   catalog: [],
   sessions: new Map(), // terminal id -> { id, status, meta }
   copies: [], // the agents' own copies of the open project (changes.js)
   focusedId: null,
-  nouvelle: false, // the page of a new conversation is shown, before its AI starts (newTalk)
   maximizedId: null, // agent pane shown alone, big (button on its head, or swipe between agents)
 };
 
@@ -28,7 +27,6 @@ export function setVue(value) {
 }
 
 export function update(changes) {
-  if (state.nouvelle && !('nouvelle' in changes) && (changes.focusedId || 'project' in changes)) changes = { ...changes, nouvelle: false };
   Object.assign(state, changes);
   for (const fn of listeners) { try { fn(state, changes); } catch (err) { console.error(err); } }
 }
@@ -61,9 +59,10 @@ export function liveSessions() {
 // The AI started ahead, alone and not used yet: another one can still be picked.
 export function spare() { const live = liveSessions(); return live.length === 1 && live[0].meta.prete ? live[0] : null; }
 
-export function newTalk() {
+// « Nouvel agent »: the page of the project, ready to write.
+export function newAgent() {
   if (!state.project) { update({ view: 'home' }); return; }
-  update({ view: 'workspace', tab: 'swarm', maximizedId: null, nouvelle: !spare() });
+  update({ view: 'workspace', tab: 'projet' });
   document.querySelector('.send-bar textarea')?.focus();
 }
 

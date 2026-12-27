@@ -358,7 +358,7 @@ async function head(file, agentId) {
     }
   } finally { await handle.close(); }
   const first = fil.items.find((x) => x.k === 'toi');
-  return { cwd, robot, title: first ? cut(first.text.replace(/\s+/g, ' '), 90) : '' };
+  return { cwd, robot, title: first ? cut(first.text.replace(/\s+/g, ' ').replace(/^Fais cette tâche du plan : « (.+?) »\. .*/, '$1'), 90) : '' };
 }
 
 const heads = new Map(); // file -> its head, which never changes once it has a title

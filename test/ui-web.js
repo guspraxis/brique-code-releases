@@ -8,7 +8,7 @@
   const $ = (s) => document.querySelector(s);
   const agent = () => b.state.sessions.get(b.state.focusedId);
 
-  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }), { tab: 'swarm' });
   if (!await until(() => $('.agent-pick'))) return { ok: false, errors: ['no AI'] };
   $('.agent-pick').click();
   check(await until(() => agent()?.status === 'ready'), 'ready');
@@ -44,8 +44,8 @@
   check(said.includes('210 euros'), `back: ${said.slice(0, 300)}`);
   said = await web({ page: 'http://127.0.0.1:9/' });
   check(said.includes('pas sur Internet'), `this PC: ${said}`);
-  check($('.seen').hidden, 'no photo by itself');
+  check(!$('.shot'), 'no photo by itself');
   await web({ page: `${SITE}/tarifs`, photo: true });
-  check(await until(() => !$('.seen').hidden && $('.seen-photo img').src.startsWith('data:image/jpeg')), 'a photo when asked');
+  check(await until(() => $('.chat .shot img')?.src.startsWith('data:image/jpeg')), 'a photo when asked');
   return { ok: errors.length === 0, errors };
 })()

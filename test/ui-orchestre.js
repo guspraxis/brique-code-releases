@@ -15,7 +15,7 @@
   const who = (name) => menu().querySelector(`[data-taille="${name}"]`);
 
   const project = await window.brique.projects.create({ name: `Orchestre ${Date.now()}` });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   await until(() => button()?.textContent === 'Opus 9');
   button().click();
   tab('Orchestrateur').click();
@@ -28,8 +28,8 @@
   press(document.body);
   check(await until(() => button().textContent === 'Orchestrateur'), 'said on the button');
 
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
   const chief = agents()[0];
   check(chief.meta.reglage.orchestre === true, 'it leads');

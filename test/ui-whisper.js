@@ -6,7 +6,7 @@
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   const project = await window.brique.projects.create({ name: 'Whisper ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   await wait(400);
   const bar = document.querySelector('.send-bar textarea');
   const mic = document.querySelector('.send-bar .mic-btn');

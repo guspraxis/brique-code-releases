@@ -1,9 +1,11 @@
 // « Projets »: a new conversation, in a new folder, a folder of the PC or a GitHub repository; and every project.
 import { h, icon, toast, timeAgo, clear, moreMenu } from './ui.js';
-import { state, update, subscribe, agentInfo } from './store.js';
+import { state, update, subscribe, agentInfo, newAgent } from './store.js';
 import { askAgent, preferredAgent } from './agents.js';
 import { ACCEPT, mention, saveFiles } from './attach.js';
 import { droitsMenu } from './droits-ui.js';
+import { agentPick, badge } from './crew.js';
+import { tile } from './tile.js';
 import { modeleMenu } from './modele-ui.js';
 import { keepDraft } from './composer.js';
 import { lieuPicker, lieuIcon, lieuText } from './lieu-ui.js';
@@ -16,15 +18,9 @@ export function renderHome(root, { openProject, openTalk }) {
   const cards = projectCards({ openProject, openTalk });
   const input = h('textarea', { placeholder: 'Pose une question ou décris ce que tu veux faire', rows: 3 });
   const send = h('button', { class: 'btn primary send-btn home-send', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: start }, icon('up'));
-  const who = h('select', { title: 'L’IA qui reçoit la demande' });
-  const drawWho = () => {
-    const had = who.value || preferredAgent();
-    who.replaceChildren(...state.catalog.filter((a) => a.installed).map((a) => h('option', { value: a.id }, a.name)));
-    who.style.display = who.options.length ? '' : 'none';
-    if (had) who.value = had;
-  };
-  const modele = modeleMenu({ of: () => ({ agentId: who.value }) });
-  who.addEventListener('change', modele.refresh);
+  const pick = agentPick({ onChange: () => modele.refresh() });
+  const drawWho = () => pick.keep(preferredAgent());
+  const modele = modeleMenu({ of: () => ({ agentId: pick.id() }) });
   drawWho();
   modele.refresh();
   const droits = droitsMenu({ onPick: (value) => window.brique.agents.nextDroits(value).then(droits.show, (err) => toast(err.message, 'error')) });
@@ -74,7 +70,7 @@ export function renderHome(root, { openProject, openTalk }) {
       await openProject(project, { ready: false });
       if (state.project?.id !== project.id) return;
       const sent = [text || 'Regarde ce que je t’envoie et dis-moi ce que tu en fais.', mention(files.length ? await saveFiles(files) : [])].filter(Boolean).join(' ');
-      if (!(await askAgent(sent, { agentId: who.value || null, fresh: true }))) keepDraft(project.id, text);
+      if (!await askAgent(sent, { agentId: pick.id(), fresh: true })) keepDraft(project.id, text);
     } catch (err) { toast(err.message, 'error'); } finally { send.disabled = false; }
   }
 
@@ -89,9 +85,9 @@ export function renderHome(root, { openProject, openTalk }) {
       window.brique.web ? null : lieu.el,
       h('div', { class: 'composer' }, input, chips,
         h('div', { class: 'send-tools' },
-          h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), who, modele.el, droits.el,
+          h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), pick.el, modele.el, droits.el,
           h('span', { class: 'spacer' }), micButton(input), send), picker), missing),
-    h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), h('span', { class: 'spacer' }), cards.search, more.el),
+    h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), cards.filters, h('span', { class: 'spacer' }), cards.search, more.el),
     cards.list));
 
   // A folder dropped here is opened, a picture goes with the message.
@@ -143,6 +139,8 @@ async function importShared(openProject, button = null) {
 // The projects as cards: which AIs work in each, how far its plan is, and its brain one click away.
 function projectCards({ openProject, openTalk }) {
   let projects = null;
+  let which = 'tous';
+  const filters = h('div', { class: 'projects-which', role: 'group', 'aria-label': 'Projets montrés', hidden: true });
   let progress = {};
   const search = h('input', { type: 'search', class: 'input projects-find', placeholder: 'Filtrer', 'aria-label': 'Filtrer les projets', hidden: true, oninput: () => draw() });
   const list = h('div', { class: 'projects' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
@@ -155,9 +153,9 @@ function projectCards({ openProject, openTalk }) {
     const plan = progress[p.id];
     const asking = team.filter((s) => s.asking).length;
     const busy = team.filter((s) => s.status === 'busy' && !s.asking).length;
-    const now = asking ? ['yellow pulse', `${asking} attend${asking > 1 ? 'ent' : ''} ta réponse`] : busy ? ['orange pulse', `${busy} au travail`] : team.length ? ['green', `${team.length} IA ouverte${team.length > 1 ? 's' : ''}`] : null;
+    const now = asking ? ['yellow pulse', `${asking} attend${asking > 1 ? 'ent' : ''}`] : busy ? ['orange pulse', `${busy} au travail`] : team.length ? ['green', `${team.length} agent${team.length > 1 ? 's' : ''} ouvert${team.length > 1 ? 's' : ''}`] : null;
     return h('article', { class: `project-card-wrap${asking ? ' due' : ''}`, 'data-id': p.id },
-      h('div', { class: 'project-top' },
+      h('div', { class: 'project-top' }, tile(p),
         h('button', { class: 'project-card', title: p.dir, onclick: () => openProject(p) },
           h('b', {}, p.name), h('span', { class: 'project-folder' }, icon(lieuIcon(p)), h('span', { class: 'hud-path' }, h('bdi', {}, lieuText(p))))),
         isPinned(p.id) ? h('span', { class: 'project-pin', title: 'Épinglé' }, icon('pin')) : null,
@@ -165,24 +163,27 @@ function projectCards({ openProject, openTalk }) {
       h('div', { class: 'project-talks' }, ...talks.slice(0, 3).map((s) => {
         const [dot, words] = says(s);
         const name = agentInfo(s.agentId).name;
-        return h('button', { class: 'project-talk', title: titleOf(s) || name, onclick: () => openTalk(p.id, s.id) }, h('span', { class: `dot ${dot}` }), h('span', {}, titleOf(s) || `${name} #${s.number}`), h('small', {}, words));
-      }), talks.length > 3 ? h('small', { class: 'faint' }, `et ${talks.length - 3} autres`) : null),
-      plan ? h('button', { class: 'project-plan', title: 'Ouvrir le plan', onclick: () => openIn(p, 'game') }, h('span', {}, 'Plan'), h('span', { class: 'project-bar' }, h('i', { style: { width: `${(100 * plan.done) / plan.all}%` } })), h('small', {}, `${plan.done}/${plan.all}`)) : null,
+        return h('button', { class: 'project-talk', title: titleOf(s) || name, onclick: () => openTalk(p.id, s.id) }, badge(s.agentId, dot), h('span', {}, titleOf(s) || `${name} #${s.number}`), h('small', {}, words));
+      }), talks.length > 3 ? h('small', { class: 'faint' }, `et ${talks.length - 3} autre${talks.length > 4 ? 's' : ''}`) : null),
+      plan ? h('button', { class: 'project-plan', title: 'Ouvrir les tâches', onclick: () => openIn(p, 'game') }, h('span', {}, 'Tâches'), h('span', { class: 'project-bar' }, h('i', { style: { width: `${(100 * plan.done) / plan.all}%` } })), h('small', {}, `${plan.done}/${plan.all}`)) : null,
       h('div', { class: 'project-foot' }, now ? h('span', { class: 'project-state' }, h('span', { class: `dot ${now[0]}` }), now[1]) : h('span', { class: 'faint' }, timeAgo(p.openedAt || p.createdAt)),
-        h('span', { class: 'spacer' }), window.brique.web ? null : h('button', { class: 'btn subtle small project-brain', title: 'Ses fichiers, sa mémoire et ses demandes', onclick: () => openIn(p, 'brain') }, icon('brain'), 'Cerveau')));
+        h('span', { class: 'spacer' }), h('button', { class: 'btn subtle small project-new', title: 'Lancer un agent dans ce projet', onclick: async () => { await openProject(p); if (state.project?.id === p.id) newAgent(); } }, icon('plus'), 'Nouvel agent'),
+        window.brique.web ? null : h('button', { class: 'btn subtle small project-brain', title: 'Ses fichiers, sa mémoire et ses demandes', 'aria-label': 'Son cerveau', onclick: () => openIn(p, 'brain') }, icon('brain'))));
   }
-  async function openIn(p, tab) {
-    await openProject(p, { ready: false });
-    if (state.project?.id === p.id) update({ tab });
-  }
+  const openIn = (p, tab) => openProject(p, { ready: false, tab });
 
   function draw() {
     if (!projects) return;
     search.hidden = projects.length < 7;
+    const sorts = { tous: projects.filter((p) => !p.range), ouverts: projects.filter((p) => liveOf(p.id).length), ranges: projects.filter((p) => p.range) };
+    if (!sorts[which].length) which = 'tous';
+    filters.hidden = projects.length < 4 && !sorts.ranges.length;
+    filters.replaceChildren(...[['tous', 'Tous'], ['ouverts', 'Avec des agents'], ['ranges', 'Rangés']].filter(([id]) => id === 'tous' || sorts[id].length)
+      .map(([id, label]) => h('button', { class: which === id ? 'on' : '', 'aria-pressed': String(which === id), 'data-which': id, onclick: () => { which = id; draw(); } }, label, h('small', {}, sorts[id].length))));
     const words = fold(search.value.trim());
     const score = (p) => (isPinned(p.id) ? 4 : 0) + (liveOf(p.id).some((s) => s.asking) ? 2 : 0) + (liveOf(p.id).some((s) => s.status === 'busy') ? 1 : 0);
-    const shown = projects.filter((p) => fold(`${p.name} ${lieuText(p)}`).includes(words)).map((p) => [score(p), p]).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
-    list.replaceChildren(...(shown.length ? shown.map(card) : [h('p', { class: 'muted' }, projects.length ? 'Aucun projet de ce nom.' : 'Aucun projet pour l’instant.')]));
+    const shown = (words ? projects : sorts[which]).filter((p) => fold(`${p.name} ${lieuText(p)}`).includes(words)).map((p) => [score(p), p]).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
+    list.replaceChildren(...(shown.length ? shown.map(card) : [h('p', { class: 'muted' }, words ? 'Aucun projet de ce nom.' : 'Aucun projet pour l’instant.')]));
   }
   async function load() {
     try {
@@ -194,7 +195,7 @@ function projectCards({ openProject, openTalk }) {
   }
   load();
   const offs = [onLive(() => { if (!list.querySelector('.game-menu-btn.open')) draw(); }), subscribe((_s, changes) => { if ('projets' in changes) load(); else if ('catalog' in changes) draw(); })];
-  return { list, search, load, dispose: () => offs.forEach((f) => f()) };
+  return { list, search, filters, load, dispose: () => offs.forEach((f) => f()) };
 }
 
 function guessName(description) {

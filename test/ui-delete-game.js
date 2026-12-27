@@ -17,7 +17,7 @@
 
   // An agent in each game; the one in the game to delete does a task, for the history.
   for (const p of [keep, gone]) {
-    await b.openProject(p);
+    await b.openProject(p, { tab: 'swarm' });
     check(await until(() => document.querySelector('.agent-pick')), `agent choice (${p.id})`);
     document.querySelector('.agent-pick')?.click();
     check(await until(() => agents(p.id)[0]?.status === 'ready'), `agent ready (${p.id})`);
@@ -90,7 +90,7 @@
   if (/Windows/.test(navigator.userAgent)) {
     // A game another program works in: its agent is stopped, then a clear refusal; nothing moves, the game stays.
     const busy = (await window.brique.projects.list()).find((p) => p.id === 'jeu-occupe');
-    await b.openProject(busy);
+    await b.openProject(busy, { tab: 'swarm' });
     check(await until(() => document.querySelector('.agent-pick')), 'agent choice (busy game)');
     document.querySelector('.agent-pick')?.click();
     check(await until(() => agents('jeu-occupe')[0]?.status === 'ready'), 'agent ready (busy game)');

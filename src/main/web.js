@@ -69,16 +69,16 @@ function passages(all, words) {
 
 class Web {
   // keep(jpeg): the name of the photo kept for the person (yeux.js).
-  constructor({ open = siteWindow, keep = () => null, send = () => {} } = {}) {
-    Object.assign(this, { open, keep, send });
+  constructor({ open = siteWindow, keep = () => null } = {}) {
+    Object.assign(this, { open, keep });
     this.pages = new Map(); // AI -> { page, before: the lines it was given of that address, url }
     this.jobs = new Map();
     this.idle = new Map();
   }
 
-  use(place, args, who) {
+  use(place, args) {
     clearTimeout(this.idle.get(place.id));
-    const job = (this.jobs.get(place.id) || Promise.resolve()).then(() => this.now(place, args || {}, who)).finally(() => {
+    const job = (this.jobs.get(place.id) || Promise.resolve()).then(() => this.now(place, args || {})).finally(() => {
       this.idle.set(place.id, setTimeout(() => this.close(place.id), IDLE_MS).unref());
     });
     this.jobs.set(place.id, job.catch(() => {}));
@@ -93,7 +93,7 @@ class Web {
   }
   closeAll() { for (const id of [...this.pages.keys()]) this.close(id); }
 
-  async now(place, { page: where, trouver = '', suite = 0, etapes = [], photo = false }, who) {
+  async now(place, { page: where, trouver = '', suite = 0, etapes = [], photo = false }) {
     if (!Array.isArray(etapes) || etapes.length > MAX_STEPS) throw new Error(`"etapes" : une liste de ${MAX_STEPS} au plus.`);
     let tab = this.pages.get(place.id);
     if (tab && !tab.page.alive()) { this.close(place.id); tab = null; }
@@ -126,7 +126,7 @@ class Web {
     if (got.text.trim().length < 200) { await new Promise((r) => { setTimeout(r, 1500); }); got = await page.run(read); }
     const all = lines(got.text);
     const jpeg = photo ? await page.photo().catch(() => null) : null;
-    if (jpeg) this.send('apercu:ia', { projectId: place.projectId, who, text: cut(got.title || got.url, 80), photo: this.keep(jpeg) });
+    const name = jpeg && this.keep(jpeg);
     const { status = 200, mime = '' } = page.doc || {};
     const same = tab.url === got.url;
     const lost = /^chrome-error:/.test(got.url);
@@ -135,6 +135,7 @@ class Web {
       status >= 400 ? `Le site répond ${status}${[401, 403, 429].includes(status) ? ' : il refuse. N’insiste pas, prends une autre source' : ''}.` : '',
       mime && !/html|text|json|xml/.test(mime) ? `Ce n’est pas une page (${mime}) : si tu en as besoin, télécharge le fichier.` : '',
       did.length ? `Fait : ${did.join(' ; ')}.` : '',
+      name ? `Photo ${name}.` : '',
       failed ? `ARRÊTÉ à l’étape ${did.length + 1}, ${failed}.` : '',
       ...page.notes.splice(0),
     ];

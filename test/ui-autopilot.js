@@ -20,10 +20,10 @@
   const project = await window.brique.projects.create({ name: 'Mission' });
   await add('FICHIER src/a.js un', '`node -e "require(\'fs\').accessSync(\'src/a.js\')"`');
   await add('VERIFIER la page\nREGARDER le style');
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   b.update({ tab: 'game' });
   await launch();
-  check(document.querySelector('.modal').textContent.includes('3 étapes'), 'says how many');
+  check(document.querySelector('.modal').textContent.includes('3 tâches'), 'says how many');
   check(!agents().length, 'no AI before the click');
   document.querySelector('.pilot-go').click();
   check(await until(() => agents().some((s) => s.meta.espace && s.meta.droits === 'auto')), 'in its copy, in Auto');

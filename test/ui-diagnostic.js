@@ -7,7 +7,7 @@
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
 
   const project = await window.brique.projects.create({ name: `Diagnostic ${Date.now()}` });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   b.update({ view: 'settings' });
   check(await until(() => document.querySelector('.diagnostic-run')), 'the « Vérifier et réparer » button');
   document.querySelector('.diagnostic-run')?.click();

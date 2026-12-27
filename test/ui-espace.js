@@ -21,20 +21,21 @@
   await window.brique.files.write(project.id, 'panier.js', '', null);
   await window.brique.files.write(project.id, 'memoire-ia/achat.md', '# Achat\nLe panier.\nFichiers : panier.js\n', null);
 
-  await b.openProject(other);
+  await b.openProject(other, { tab: 'swarm' });
   await click('.agent-pick');
   check(await until(() => agents(other.id)[0]?.status === 'ready'), 'the AI of the other project');
 
   // One conversation has the page; two stand side by side.
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   await click('.agent-pick');
   check(await until(() => agents(project.id)[0]?.status === 'ready' && !$('.columns .column') && $('.chat').style.display !== 'none'), 'one: alone');
-  $('.side-new').click();
-  await until(() => $('.swarm.alone'));
-  const box = $('.composer-mine textarea');
+  b.update({ tab: 'projet' });
+  const box = $('.launch textarea');
   box.value = 'fais la vitrine';
   box.dispatchEvent(new Event('input', { bubbles: true }));
-  $('.composer-mine .send-btn').click();
+  $('.launch .send-btn').click();
+  check(await until(() => agents(project.id).length === 2), 'launched');
+  b.update({ tab: 'swarm' });
   check(await until(() => agents(project.id).length === 2 && agents(project.id).every((s) => s.status === 'ready') && /fais la vitrine/.test(all('.column')[1]?.querySelector('.me')?.textContent)), 'a second one, from its first request');
   await wait(400);
   check(all('.column textarea').every((x) => !x.value) && !box.value, `sent once, no text left: ${all('.column textarea').map((x) => x.value)}`);
@@ -95,7 +96,7 @@
   await window.brique.term.send(agents(other.id)[0].id, 'DEMANDER');
   await click('#open-home');
   const card = (p) => $(`.project-card-wrap[data-id="${p.id}"]`);
-  check(await until(() => /1 attend ta réponse/.test(card(other)?.textContent)), `it waits: ${card(other)?.textContent}`);
+  check(await until(() => /1 attend/.test(card(other)?.textContent)), `it waits: ${card(other)?.textContent}`);
   check(await until(() => card(project)?.querySelectorAll('.project-talk').length === 2 && /1\/2/.test(card(project).querySelector('.project-plan')?.textContent)), `two conversations and the plan: ${card(project)?.textContent}`);
   check($('.projects').firstElementChild === card(other), 'the one that waits first');
   card(project).querySelector('.game-menu-btn').click();

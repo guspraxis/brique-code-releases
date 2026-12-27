@@ -14,9 +14,9 @@
 
   const project = await window.brique.projects.create({ name: 'Mon site de guitare' });
   await window.brique.projects.create({ name: 'Autre' });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   check($('.head-path').textContent === project.dir, 'the folder is shown');
-  check($('.hud .head-path') && $('.head-run').textContent === 'Lancer' && $('.head-github'), 'open, run, GitHub');
+  check($('.hud .head-path') && $('.head-run').textContent === 'Essayer' && $('.head-github'), 'open, run, GitHub');
   check(await until(() => all('.side-row.project').length === 2), 'the projects on the left');
 
   await click('.agent-pick');
@@ -82,7 +82,7 @@
   $('.send-bar textarea').value = '';
 
   // Ctrl+K: a phrase said in a conversation of another project.
-  await b.openProject((await window.brique.projects.list()).find((p) => p.name === 'Autre'));
+  await b.openProject((await window.brique.projects.list()).find((p) => p.name === 'Autre'), { tab: 'swarm' });
   await click('.side-find');
   await until(() => $('.palette-input'));
   $('.palette-input').value = 'AJOUTE UN CALENDRIER';
@@ -99,11 +99,13 @@
 
   // An AI Brique cannot read keeps its terminal, alone.
   $('.side-new').click();
-  check(all('.agent-pick').length > 1 && $('.chat').style.display === 'none' && document.activeElement === $('.send-bar textarea'), 'the page of a new conversation');
-  all('.agent-pick').find((x) => x.textContent.includes('Antigravity')).click();
+  check(document.activeElement === $('.launch textarea'), 'the page of the project, to launch another');
+  b.update({ tab: 'swarm' });
+  $('.add-ai').click();
+  $('.pane-menu [data-ia=agy]').click();
   check(await until(() => $('.pane .xterm-rows') && $('.chat').style.display === 'none', 40000), `Antigravity in its terminal: ${[...b.state.sessions.values()].map((s) => `${s.meta.agentId} ${s.status}`)} ${all('.toast').map((x) => x.textContent)}`);
   all('.side-talks .side-row')[0].click();
-  check(await until(() => $('.chat').style.display !== 'none'), 'back to Claude');
+  check(await until(() => $('.column.on .me')?.checkVisibility()), 'back to Claude');
   const wide = all('.topbar, .hud, .chat-scroll, .sidebar').filter((x) => x.scrollWidth > x.clientWidth + 1);
   check(!wide.length, `too wide: ${wide.map((x) => x.className)}`);
   return { ok: errors.length === 0, errors };

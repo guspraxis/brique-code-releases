@@ -6,7 +6,7 @@
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   const project = await window.brique.projects.create({ name: 'Securite ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   const agent = () => [...b.state.sessions.values()].find((s) => s.meta.kind === 'agent');
   check(await until(() => agent()?.status === 'ready'), 'agent ready');

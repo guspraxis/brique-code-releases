@@ -8,7 +8,7 @@
   const type = (el, text) => { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const row = (p) => document.querySelector(`.file-row[data-path="${p}"]`);
 
-  await b.openProject(await window.brique.projects.create({ name: 'Outils' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Outils' }), { tab: 'swarm' });
   const pid = b.state.project.id;
   await window.brique.files.write(pid, 'index.html', '<h1>Bonjour</h1>\n<p>Le panier</p>', null);
 

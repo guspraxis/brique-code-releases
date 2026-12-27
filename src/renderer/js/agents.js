@@ -8,6 +8,7 @@ import { toast, modal, h, icon } from './ui.js';
 import { disposeTerm, setTrust as showTrust, setAgentSize, writeData } from './xterms.js';
 import { readyToStart } from './helper-window.js';
 import { noteSent, readable } from './chat.js';
+import { nameIt } from './live.js';
 
 const waiting = new Map(); // terminal id -> requests waiting for that agent (the main process's count)
 const queues = new Map(); // terminal id -> [{ n, text }], the person's own
@@ -82,8 +83,8 @@ async function adoptNow(s) {
 
 // focus: show its pane right away. slot + resume + role + team: an agent of the game's records brought back in its
 // own conversation with its saved role and team name (« Reprendre »). Without a role, the main process decides: the
-// first agent of a game is its chief.
-export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, reglage = null, conversation = null, focus = true, copie = false } = {}) {
+// first agent of a game is its chief. beside: one started ahead and not used yet stays, instead of making room.
+export async function startAgent(agentId, { resume = false, slot = null, role = null, team = null, reglage = null, conversation = null, focus = true, copie = false, beside = false } = {}) {
   const project = state.project;
   if (!project) return null;
   const info = agentInfo(agentId);
@@ -94,7 +95,7 @@ export async function startAgent(agentId, { resume = false, slot = null, role = 
   // Not signed in: « Connecte ton IA » first (once per agent while Brique runs), or « Lancer quand même ».
   if (!(await readyToStart(agentId))) return null;
   try {
-    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, reglage, conversation, copie, cols: 100, rows: 30 });
+    const session = await window.brique.term.startAgent({ projectId: project.id, agentId, resume, slot, role, team, reglage, conversation, copie, beside, cols: 100, rows: 30 });
     // reused: that record's agent already runs (« Reprendre » on the other screen): shown as it is, never reset to
     // « starting ».
     if (session.reused && !state.sessions.has(session.id)) { await adopt(session); update({ sessions: state.sessions }); }
@@ -302,6 +303,38 @@ export async function askAgent(text, { sessionId = null, agentId = null, fresh =
   return true;
 }
 
+// An earlier conversation, opened again.
+let reopening = false;
+export async function reopenTalk(c) {
+  if (reopening) return;
+  reopening = true;
+  update({ view: 'workspace', tab: 'swarm' });
+  try { await startAgent(c.agentId, { conversation: c.id }); } finally { reopening = false; }
+}
+
+// « Lancer »: a new agent for each request, one start after the other however fast they are asked. The page shown stays.
+let starting = Promise.resolve();
+export function launchAgent(text, { agentId = null, copie = false, step = null } = {}) {
+  const pid = state.project?.id;
+  const go = async () => {
+    const who = agentId || preferredAgent();
+    if (!who) { toast('Aucune IA installée. Ouvre « Connexions » pour en ajouter une.', 'error'); return null; }
+    if (state.project?.id !== pid) return null;
+    const id = await startAgent(who, { copie });
+    // Its name on the task before it reads anything.
+    if (id) nameIt(id, step || text);
+    if (id && step) await window.brique.projects.give(pid, id, step).catch((err) => toast(err.message, 'error'));
+    return id && await askAgent(text, { sessionId: id, stay: true }) ? id : null;
+  };
+  const mine = starting.then(go);
+  starting = mine.catch(() => {});
+  return mine;
+}
+
+const shared = (text, others) => (others.length
+  ? `${text}\n\n(Brique : ce message part aussi à ${others.join(', ')}. Si c’est un travail à faire, partagez-le au lieu de le faire tous : regarde l’équipe avec l’outil equipe du serveur Brique, prends une part que personne n’a (action "prendre"), et laisse les autres parts.)`
+  : text);
+
 // « Envoyer à tous »: the same request typed to every running agent of the game, one message for the person. With
 // several agents, each is told who else got it, so a piece of work is shared out instead of done by all of them
 // (measured on a real game: 52 times the same request to several agents, then the same scripts changed by two).
@@ -312,10 +345,7 @@ export async function askAll(text) {
   for (const s of live) {
     const me = `${s.meta.name} #${s.meta.number}`;
     const others = names.filter((n) => n !== me);
-    const shared = others.length
-      ? `${text}\n\n(Brique : ce message part aussi à ${others.join(', ')}. Si c’est un travail à faire, partagez-le au lieu de le faire tous : regarde l’équipe avec l’outil equipe du serveur Brique, prends une part que personne n’a (action "prendre"), et laisse les autres parts.)`
-      : text;
-    try { const res = await window.brique.term.ask(s.id, shared, { quiet: false }); setWaiting(s.id, res.pending); sent++; } catch { /* said below */ }
+    try { const res = await window.brique.term.ask(s.id, shared(text, others), { quiet: false }); setWaiting(s.id, res.pending); sent++; } catch { /* said below */ }
   }
   update({ sessions: state.sessions });
   if (sent) toast(`Demande envoyée à ${sent} IA.`, 'ok');

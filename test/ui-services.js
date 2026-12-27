@@ -8,7 +8,7 @@
   const rows = (where) => [...document.querySelectorAll(`${where} .account`)];
   const toastSays = (re) => [...document.querySelectorAll('.toast')].some((t) => re.test(t.textContent));
 
-  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }), { tab: 'swarm' });
   document.getElementById('open-accounts').click();
   document.querySelector('.plugs-tabs [data-tab=services]').click();
   check(await until(() => rows('.services-more').some((r) => r.textContent.includes('Supabase'))), 'the known services');

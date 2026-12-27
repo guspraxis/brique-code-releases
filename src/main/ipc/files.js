@@ -95,4 +95,4 @@ function register(ctx) {
   handle('copies:restore', (projectId, id) => copies.restore(projectId, id));
 }
 
-module.exports = { register };
+module.exports = { register, preview };

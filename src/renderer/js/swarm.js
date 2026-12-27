@@ -1,78 +1,76 @@
 // The AIs of a project: their conversations side by side, one alone, or their real terminals; and the request bar.
 import { teamLine, chiefOf } from './equipe-ui.js';
-import { h, icon, clear, timeAgo, modal } from './ui.js';
-import { state, subscribe, liveSessions, spare, projectSessions, agentInfo, update, onGameLeft, vue, setVue, newTalk } from './store.js';
+import { h, icon, clear, timeAgo, modal, moreMenu } from './ui.js';
+import { state, subscribe, liveSessions, spare, projectSessions, agentInfo, update, onGameLeft, vue, setVue } from './store.js';
 import { mount, focusTerm, refit, scrollTerm, setBig, otherSize, onSizesChange, claimTerm } from './xterms.js';
 import { startFirstAgent, stopAgent, restartAgent, askAgent, askAll, preferredAgent, pausedSession, dropPausedSession, resumeAgents } from './agents.js';
 import { paneMenu, showTokens } from './pane-menu.js';
 import { readable } from './chat.js';
-import { regardView } from './regard.js';
 import { askCompare, compareLine } from './compare.js';
-import { lieuIcon, lieuText } from './lieu-ui.js';
 import { askLine } from './asks-ui.js';
 import { acceptDrops } from './attach.js';
 import { composer } from './composer.js';
+import { badge, agentPick, addAgent } from './crew.js';
+import { titleOf, onLive } from './live.js';
 import { statusOf, drawLimit, seeCopy, drawCopy, trustBar, newConversation, talkHead, chatOf, columnsView } from './talk.js';
-
-const ALL = '__tous';
-const COMPARE = '__comparer';
 
 export function renderSwarm(root) {
   const projectId = state.project?.id;
   const panes = h('div', { class: 'panes' });
   const emptyBox = h('div', { class: 'swarm-empty' });
-  const target = h('select', { title: 'L’IA qui reçoit la demande' });
-  // Picking an agent makes it the focused one: re-renders (an agent going busy or ready) keep the choice.
-  target.addEventListener('change', () => {
+  // « Écrire à tous les agents » or « Comparer deux IA », from the menu of the strip.
+  let mode = null; // null | 'tous' | 'comparer'
+  const setMode = (value) => { mode = value; render(); if (mode) bar.input.focus(); };
+  const pick = agentPick({ onChange(id) {
+    // The AI started ahead makes room for the one picked.
+    if (spare() && spare().meta.agentId !== id) { startFirstAgent(id); return; }
     bar.refresh();
-    drawOffer();
-    if (target.value === COMPARE || state.nouvelle) { bar.input.focus(); return; }
-    if (spare()) { startFirstAgent(target.value); return; }
-    if (target.value !== ALL && state.sessions.has(target.value) && target.value !== state.focusedId) update({ focusedId: target.value });
-  });
+    bar.input.focus();
+  } });
+  const empty = () => !liveSessions().length || Boolean(spare());
+  const toBtn = h('button', { class: 'pick-btn to-btn', title: 'Annuler', onclick: () => setMode(null) });
   // The conversation read, alone; among terminals, the one in use.
   let reading = null;
   const bar = composer({
     projectId,
-    // The model and the effort, beside the AI they are for: the one that gets the request.
-    of: () => (state.sessions.has(target.value) ? { session: state.sessions.get(target.value) } : { agentId: [ALL, COMPARE].includes(target.value) ? null : target.value }),
+    of: () => (empty() ? { agentId: pick.id() } : mode || !state.sessions.has(reading) ? { agentId: null } : { session: state.sessions.get(reading) }),
     talk: () => reading,
-    target, after: () => { if (swarm.isConnected) render(); },
-    send(text, how) {
-      const to = target.value;
-      if (how !== 'plan' && to === COMPARE) return askCompare(text);
-      if (how !== 'plan' && to === ALL) return askAll(text);
-      if ([COMPARE, ALL].includes(to)) return askAgent(text);
-      return askAgent(text, state.sessions.has(to) ? { sessionId: to } : { agentId: to, fresh: state.nouvelle, copie: copyBox.checked });
+    target: h('span', { class: 'bar-to' }, pick.el, toBtn), after: () => { if (swarm.isConnected) render(); },
+    async send(text, how) {
+      if (empty()) return askAgent(text, { agentId: pick.id() });
+      if (how !== 'plan' && mode) {
+        const ok = await (mode === 'tous' ? askAll(text) : askCompare(text));
+        if (ok) mode = null;
+        return ok;
+      }
+      return askAgent(text, state.sessions.has(reading) ? { sessionId: reading } : {});
     },
   });
   const chat = chatOf(bar);
   const compared = compareLine();
   const team = teamLine();
   const asked = askLine(projectId);
-  // Another AI already works in the project: the new one can have its own copy.
-  const copyBox = h('input', { type: 'checkbox' });
-  const copySays = h('small', {});
-  const copyOffer = h('label', { class: 'switch copy-offer', hidden: true }, copyBox, h('span', {}, 'La faire travailler dans sa copie ?', copySays));
   let always = false; // « Je valide chaque travail »: each one has its copy already
-  window.brique.espaces?.settings({}).then((s) => { always = s.valider; }, () => {});
-  function drawOffer() {
-    const others = state.nouvelle && !always && window.brique.espaces ? liveSessions().filter((s) => !s.meta.prete && !s.meta.espace && !s.meta.teamName) : [];
-    copyOffer.hidden = !others.length || target.value === COMPARE;
-    if (copyOffer.hidden) { copyBox.checked = false; return; }
-    copySays.textContent = `${agentInfo(others[0].meta.agentId).name} est déjà dans ce projet. Dans sa copie, la nouvelle ne le gêne pas : Brique teste son travail, puis l’ajoute.`;
-  }
+  window.brique.espaces?.settings({}).then((x) => { always = x.valider; }, () => {});
   const headBox = h('div', { class: 'head-box' });
   const columns = columnsView({
     list: () => projectSessions().filter((s) => !chiefOf(s)),
     onAlone: (s) => { state.focusedId = s.id; setVue('conversation'); },
-    onAdd: newTalk,
   });
-  const mineBox = h('div', { class: 'composer-mine' }, team.el, copyOffer, bar.chips, bar.el);
-  const swarm = h('div', { class: 'swarm' }, panes, headBox, chat.el, columns.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, asked.el, mineBox));
+  // The agents open here, one more, and how they are shown.
+  const openList = h('div', { class: 'crew-open-list' });
+  const adding = addAgent({ copies: () => !always && Boolean(window.brique.espaces) });
+  const more = moreMenu([
+    ['Écrire à tous les agents', 'send', 'Le même message à tous : ils se partagent le travail', 'to-all', () => setMode('tous')],
+    ['Comparer deux IA', 'columns', 'Chacune fait la demande dans sa copie, tu gardes le meilleur résultat', 'to-compare', () => setMode('comparer')],
+  ], 'Plus : écrire à tous, comparer');
+  const looks = [['cote', 'columns', 'Côte à côte : tous les agents du projet'], ['conversation', 'chat', 'Un seul agent, en grand'], ['terminal', 'terminal', 'Les vrais terminaux de tes IA']]
+    .map(([id, name, title]) => h('button', { class: 'look-btn', 'data-vue': id, title, 'aria-label': title, onclick: () => setVue(id) }, icon(name)));
+  const strip = h('div', { class: 'crew-bar' }, openList, adding.el, h('span', { class: 'spacer' }), h('div', { class: 'looks', role: 'group', 'aria-label': 'Affichage des agents' }, ...looks), more.el);
+  const mineBox = h('div', { class: 'composer-mine' }, team.el, bar.chips, bar.el);
+  const swarm = h('div', { class: 'swarm' }, strip, panes, headBox, chat.el, columns.el, emptyBox, h('div', { class: 'composer-zone' }, compared.el, asked.el, mineBox));
   acceptDrops(emptyBox, bar.add, projectId);
-  const regard = regardView();
-  clear(root).append(swarm, regard.el);
+  clear(root).append(swarm);
 
   const paneEls = new Map();
   let autoBig = false;
@@ -92,7 +90,8 @@ export function renderSwarm(root) {
     else update({ focusedId: next.id });
   }
   const onKey = (e) => {
-    if (e.key === 'Escape' && state.maximizedId && !e.target.closest?.('.xterm')) maximize(null);
+    if (e.key === 'Escape' && mode && mineBox.contains(e.target)) setMode(null);
+    else if (e.key === 'Escape' && state.maximizedId && !e.target.closest?.('.xterm')) maximize(null);
   };
   document.addEventListener('keydown', onKey);
 
@@ -190,8 +189,7 @@ export function renderSwarm(root) {
     for (const [id, entry] of paneEls) {
       if (!state.sessions.has(id)) { entry.offTrust(); entry.el.remove(); paneEls.delete(id); }
     }
-    // The page of a new conversation covers the open ones, which go on.
-    const n = state.nouvelle ? 0 : sessions.length;
+    const n = sessions.length;
     if (state.maximizedId && !sessions.some((s) => s.id === state.maximizedId)) state.maximizedId = null;
     // Tablet or phone: several terminals side by side are unreadable; start with one big, swipe for the others.
     if (vue() === 'terminal' && window.brique.web && window.innerWidth < 1100 && n > 1 && !state.maximizedId && !autoBig) {
@@ -199,6 +197,7 @@ export function renderSwarm(root) {
       state.maximizedId = sessions.some((s) => s.id === state.focusedId) ? state.focusedId : sessions[0].id;
     }
     const used = n ? sessions.find((s) => s.id === state.focusedId) || sessions[0] : null;
+    if (empty() || (mode === 'tous' && liveSessions().length < 2)) mode = null;
     const side = vue() === 'cote' && n > 0 && sessions.filter((s) => !chiefOf(s)).length > 1;
     // One conversation alone. An AI whose conversation cannot be read shows its terminal.
     const alone = !side && vue() !== 'terminal' ? used : null;
@@ -211,7 +210,9 @@ export function renderSwarm(root) {
       chat.show(talking);
     } else chat.hide();
     columns.el.style.display = side ? '' : 'none';
-    if (side) {
+    drawStrip(sessions, used);
+    if (side && mode) columns.draw();
+    else if (side) {
       columns.draw();
       const draft = bar.take();
       if (draft) columns.box(used.id)?.give(draft);
@@ -220,12 +221,12 @@ export function renderSwarm(root) {
       columns.dispose();
       if (draft) bar.give(draft);
     }
-    mineBox.style.display = side ? 'none' : '';
+    mineBox.style.display = side && !mode ? 'none' : '';
     team.show(used);
     swarm.classList.toggle('talking', Boolean(talking));
     swarm.classList.toggle('side', side);
+    swarm.classList.toggle('to-them', side && Boolean(mode));
     swarm.classList.toggle('alone', !n);
-    regard.show(used?.id || null);
     const terminals = n && !talking && !side;
     const big = alone ? alone.id : state.maximizedId;
     panes.style.display = terminals ? '' : 'none';
@@ -238,9 +239,8 @@ export function renderSwarm(root) {
       // Terminals take their new size once the layout changed.
       requestAnimationFrame(() => { sessions.forEach((s) => refit(s.id)); renderSizes(); });
     }
-    if (!n) renderEmpty(emptyBox, () => ({ copie: copyBox.checked }));
-    renderTargets();
-    drawOffer();
+    if (!n) renderEmpty(emptyBox);
+    drawBar();
   }
 
   function drawPane(s, i, { sessions, big, alone }) {
@@ -273,75 +273,77 @@ export function renderSwarm(root) {
     for (const [id, entry] of paneEls) entry.otherSizeBtn.style.display = state.sessions.get(id)?.status !== 'exited' && otherSize(id) ? '' : 'none';
   }
 
-  let targetsKey = '';
-  function renderTargets() {
-    const live = state.nouvelle ? [] : liveSessions();
-    const fresh = live.length ? spare() : null;
-    const options = live.length && !fresh ? live.map((s) => [s.id, live.length > 1 ? `${s.meta.name} #${s.meta.number}` : s.meta.name]) : state.catalog.filter((a) => a.installed).map((a) => [a.id, a.name]);
-    // « Envoyer à tous »: the same request to every agent of the game (a rule for all, « arrêtez », « relisez le plan »).
-    if (live.length > 1) options.push([ALL, `Toutes les IA (${live.length})`]);
-    if (state.catalog.filter((a) => a.installed).length > 1) options.push([COMPARE, 'Comparer deux IA…']);
-    const key = JSON.stringify(options);
-    // Rebuilt only when the agents change: an open list must not close under the finger at each status change.
-    if (key !== targetsKey) {
-      targetsKey = key;
-      const previous = target.value;
-      target.replaceChildren(...options.map(([value, label]) => h('option', { value }, label)));
-      target.value = previous;
-    }
-    pickTarget(live, fresh);
-    bar.refresh();
+  let stripKey = '';
+  function drawStrip(sessions, used) {
+    strip.hidden = !used || Boolean(spare());
+    if (strip.hidden) return;
+    const mine = sessions.filter((s) => !chiefOf(s));
+    const live = liveSessions();
+    more.menu.querySelector('.to-all').hidden = live.length < 2;
+    more.menu.querySelector('.to-compare').hidden = state.catalog.filter((a) => a.installed).length < 2;
+    for (const b of looks) { b.classList.toggle('on', b.dataset.vue === vue()); b.setAttribute('aria-pressed', String(b.dataset.vue === vue())); }
+    const on = (chiefOf(used) || used).id;
+    const rows = mine.map((s) => ({ s, says: statusOf(s), title: titleOf(s), name: `${agentInfo(s.meta.agentId).name}${mine.length > 1 ? ` #${s.meta.number}` : ''}` }));
+    const key = JSON.stringify([on, rows.map((r) => [r.s.id, r.says, r.title, r.name])]);
+    if (key === stripKey) return;
+    stripKey = key;
+    openList.replaceChildren(...rows.map(({ s, says, title, name }) => h('button', {
+      class: `crew-open-one${s.id === on ? ' on' : ''}`, 'data-id': s.id, title: title || name, 'aria-pressed': String(s.id === on),
+      onclick: () => update({ focusedId: s.id, ...(state.maximizedId ? { maximizedId: s.id } : {}) }),
+    }, badge(s.meta.agentId, says[0]), h('span', {}, h('b', {}, name), h('small', {}, says[1])))));
   }
-  function pickTarget(live, fresh) {
-    if (target.value === COMPARE) return;
-    if (fresh) { target.value = fresh.meta.agentId; return; }
-    if (!live.length) { if (!target.value) target.value = preferredAgent() || ''; return; }
-    const wanted = target.value === ALL && live.length > 1 ? ALL : live.some((s) => s.id === state.focusedId) ? state.focusedId : target.value;
-    if (target.value !== wanted) target.value = wanted;
-    if (!target.value && live[0]) target.value = live[0].id;
+
+  function drawBar() {
+    const open = empty();
+    if (open) { if (spare()) pick.set(spare().meta.agentId); else pick.keep(preferredAgent()); }
+    pick.el.hidden = !open || !pick.id();
+    toBtn.hidden = !mode;
+    if (mode) toBtn.replaceChildren(icon(mode === 'tous' ? 'swarm' : 'columns'), h('span', {}, mode === 'tous' ? `À tous les agents (${liveSessions().length})` : 'Comparer deux IA'), icon('x'));
+    bar.refresh();
   }
 
   render();
   const off = subscribe((_s, changes) => {
-    if (changes.brouillon === projectId) bar.restore();
     // project: its agents' records changed (« Pause », « Supprimer ») — the empty screen shows the paused session.
-    if (['sessions', 'focusedId', 'catalog', 'maximizedId', 'project', 'copies', 'vue', 'nouvelle'].some((k) => k in changes)) render();
+    if (['sessions', 'focusedId', 'catalog', 'maximizedId', 'project', 'copies', 'vue'].some((k) => k in changes)) render();
   });
   const onResize = () => { if (vue() === 'terminal') projectSessions().forEach((s) => refit(s.id)); };
   window.addEventListener('resize', onResize);
   const offSizes = onSizesChange(renderSizes);
+  const offLive = onLive(() => { const all = projectSessions(); drawStrip(all, all.find((s) => s.id === state.focusedId) || all[0]); });
   return () => {
-    off(); offSizes(); columns.dispose(); bar.dispose(); compared.dispose(); team.dispose(); asked.dispose(); chat.dispose(); regard.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+    off(); offSizes(); offLive(); columns.dispose(); bar.dispose(); compared.dispose(); team.dispose(); asked.dispose(); chat.dispose(); window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
     for (const entry of paneEls.values()) entry.offTrust();
   };
 }
 
-function renderEmpty(box, options) {
+function renderEmpty(box) {
   const installed = state.catalog.filter((a) => a.installed);
   // « Pause » of last time: the whole team comes back with its conversations.
-  const paused = !state.nouvelle && pausedSession();
-  if (paused) {
-    clear(box).append(h('div', { class: 'box paused-session' },
-      h('h2', {}, 'Session en pause trouvée'),
-      h('p', { class: 'muted' }, `${paused.count} IA en pause ${timeAgo(paused.at)}. Chacune reprend sa conversation là où elle s’était arrêtée.`),
-      h('div', { class: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '14px' } },
-        h('button', { class: 'btn primary', onclick: () => resumeAgents() }, icon('play'), 'Reprendre la session'),
-        h('button', { class: 'btn subtle', onclick: () => confirmDrop(paused) }, 'Supprimer'))));
-    return;
-  }
+  const paused = pausedSession();
+  if (paused) { clear(box).append(pausedBox(paused)); return; }
   clear(box).append(h('div', { class: 'box' },
-    h('h2', {}, 'Que veux-tu faire ?'),
-    h('p', { class: 'muted swarm-place' }, icon(lieuIcon(state.project)), h('span', {}, lieuText(state.project)), h('button', { class: 'btn subtle small', title: 'Un nouveau dossier, un dossier du PC ou un dépôt GitHub', onclick: () => update({ view: 'home' }) }, 'Changer')),
+    h('h2', {}, 'Aucun agent au travail'),
+    h('p', { class: 'muted' }, 'Écris en dessous ce que ton agent doit faire, ou ouvre une IA pour lui parler.'),
     installed.length
       ? h('div', { class: 'agent-picks' }, installed.map((a) => h('button', {
-        class: 'agent-pick', style: { '--agent': a.color }, onclick: () => startFirstAgent(a.id, options()),
-      }, h('span', { class: 'mark' }), h('span', {}, h('b', {}, a.name), h('small', {}, a.plan)))))
+        class: 'agent-pick', title: `Ouvrir ${a.name} tout de suite (${a.plan})`, onclick: () => startFirstAgent(a.id),
+      }, badge(a.id), a.name)))
       : h('div', { style: { marginTop: '20px' } },
         h('p', { class: 'muted' }, 'Aucune IA n’est installée sur ce PC.'),
         h('button', { class: 'btn primary', onclick: () => update({ view: 'accounts', branche: 'ia' }) }, icon('plug'), 'Connecter mon IA')),
-    !state.nouvelle && state.project?.agents?.length
+    state.project?.agents?.length
       ? h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn subtle', onclick: () => resumeAgents() }, icon('history'), 'Reprendre là où j’en étais'))
       : null));
+}
+
+export function pausedBox(paused) {
+  return h('div', { class: 'box paused-session' },
+    h('h2', {}, 'Session en pause trouvée'),
+    h('p', { class: 'muted' }, `${paused.count} agent${paused.count > 1 ? 's' : ''} en pause ${timeAgo(paused.at)}. Chacun reprend sa conversation là où il s’était arrêté.`),
+    h('div', { class: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '14px' } },
+      h('button', { class: 'btn primary', onclick: () => resumeAgents() }, icon('play'), 'Reprendre la session'),
+      h('button', { class: 'btn subtle', onclick: () => confirmDrop(paused) }, 'Supprimer')));
 }
 
 // « Supprimer », right next to « Reprendre la session »: asked first, the paused team cannot come back after.

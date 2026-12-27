@@ -24,10 +24,11 @@
   const agentWrites = (text) => window.brique.projects.getPlan(project.id).then((now) => window.brique.projects.savePlan(project.id, text, now));
   const PLAN = '# Plan\n\n- [ ] Base jouable\n- [ ] Boutique\n- [ ] Cadeau du jour\n- [ ] Classement\n';
   await agentWrites(PLAN);
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   b.update({ tab: 'game' });
   check(await until(() => document.querySelectorAll('.step').length === 4), 'the four steps');
-  document.querySelector('.plan-as-text').click();
+  const asText = () => document.querySelector('.plan-as-text').click();
+  asText();
   check(await until(() => box() && !box().disabled && box().value === PLAN), `plan loaded: ${JSON.stringify(box()?.value)}`);
 
   // 1. The person rewords a step; meanwhile an agent ticks the one above it: both are kept, in the file and the box.
@@ -96,8 +97,8 @@
   await agentWrites('# Plan\n\n## Étapes\n\n- [x] Base (Codex #1)\n- [ ] Panier\n  - Fini quand : le total est bon\n- [ ] Menu\n');
   const step = (name) => [...document.querySelectorAll('.step')].find((x) => x.querySelector('.step-title').textContent === name);
   const menu = (name, label) => [...step(name).querySelectorAll('[role=menuitem]')].find((x) => x.textContent === label).click();
-  check(await until(() => step('Menu') && document.querySelector('.plan-count').textContent === '1 sur 3 faite'), `steps: ${document.querySelector('.plan-count').textContent}`);
-  check(/Fini quand.*le total est bon/.test(step('Panier').textContent) && document.querySelector('.steps-vague').textContent.startsWith('Une étape'), 'what makes a step clear');
+  check(await until(() => step('Menu') && document.querySelector('.plan-count').textContent === '1 sur 3 finie'), `steps: ${document.querySelector('.plan-count').textContent}`);
+  check(/Fini quand.*le total est bon/.test(step('Panier').textContent) && !document.querySelector('.plan-precise').hidden, 'what makes a step clear');
   menu('Menu', 'Monter');
   check(await until(async () => (await file()).indexOf('Menu') < (await file()).indexOf('Panier')), 'moved');
   await until(() => step('Menu').nextElementSibling === step('Panier'));
@@ -105,8 +106,8 @@
   check(await until(async () => (await file()).includes('- [x] Menu')), 'ticked');
   await until(() => step('Menu').classList.contains('faite'));
   menu('Panier', 'Modifier');
-  document.querySelector('.plan-steps .step-text').value = 'Panier et paiement';
-  document.querySelector('.plan-steps .step-save').click();
+  document.querySelector('.task-list .step-text').value = 'Panier et paiement';
+  document.querySelector('.task-list .step-save').click();
   check(await until(async () => /- \[ \] Panier et paiement\n {2}- Fini quand : le total est bon/.test(await file())), `changed: ${await file()}`);
   document.querySelector('.step-new .step-text').value = 'Avis';
   document.querySelector('.step-new .step-fini').value = 'un avis s’affiche';

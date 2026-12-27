@@ -12,11 +12,11 @@
   const shown = (s) => bar(s)?.style.display === 'flex';
   const press = (s, label) => [...bar(s).querySelectorAll('button')].find((x) => x.textContent.startsWith(label))?.click();
 
-  await b.openProject(await window.brique.projects.create({ name: 'Limites' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Limites' }), { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents().length === 2 && agents()[1].status === 'ready'), 'second agent ready');
   const second = agents()[1];
 

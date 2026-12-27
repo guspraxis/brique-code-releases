@@ -26,12 +26,12 @@
   const heard = (step, ms = 90000) => until(async () => (await window.brique.projects.getPlan(projectId)).startsWith(`${step} `), ms);
   const pane = (id) => document.querySelector(`.pane[data-id="${id}"]`);
 
-  await b.openProject((await window.brique.projects.list()).find((p) => p.id === projectId));
+  await b.openProject((await window.brique.projects.list()).find((p) => p.id === projectId), { tab: 'swarm' });
   check(await until(() => b.state.sessions.has(chiefId) && pane(chiefId)?.querySelector('.xterm-host')), 'the chief shown here');
   // The pages about files on the PC stay on the PC.
   const pages = (tab) => { b.update({ tab }); return [...document.querySelectorAll('.subtab')].map((x) => x.textContent).join(', '); };
   const tabs = [...document.querySelectorAll('.tab')].map((x) => x.textContent).join(', ');
-  check(tabs === 'Conversation, Plan, Historique', `tabs: ${tabs}`);
+  check(tabs === 'Projet, Agents, Tâches, Historique', `tabs: ${tabs}`);
   check(pages('history') === 'Versions et demandes, À valider', `« Historique »: ${pages('history')}`);
   b.update({ tab: 'swarm' });
   await until(() => pane(chiefId)?.querySelector('.xterm-host'));
@@ -53,9 +53,7 @@
   check(await until(() => helper() && pane(helper().id)), 'the helper shown here');
   check(await until(() => /aide · interface/.test(pane(helper()?.id)?.querySelector('.team')?.textContent || '')), 'its team badge');
   // Typed in the send bar, for the chief.
-  const target = document.querySelector('.send-bar select');
-  target.value = chiefId;
-  target.dispatchEvent(new Event('change', { bubbles: true }));
+  b.update({ focusedId: chiefId });
   const input = document.querySelector('.send-bar textarea');
   input.value = 'DEMANDE-TABLETTE-7 ajoute un bouton rouge';
   input.dispatchEvent(new Event('input', { bubbles: true }));

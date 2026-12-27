@@ -1,13 +1,14 @@
-// The left of the window: new conversation, search, the projects page, the AIs of the other projects, the last projects with
+// The left of the window: new agent, search, the projects page, the AIs of the other projects, the last projects with
 // the open one's conversations under it, the settings.
 import { chiefOf, helpersOf, helperSays } from './equipe-ui.js';
 import { h, icon, timeAgo, modal, toast } from './ui.js';
-import { state, update, subscribe, projectSessions, agentInfo, newTalk } from './store.js';
-import { startAgent } from './agents.js';
+import { state, update, subscribe, projectSessions, agentInfo, newAgent } from './store.js';
+import { reopenTalk } from './agents.js';
 import { openPalette, showHelp } from './help.js';
 import { gameMenu, confirmForget, isPinned } from './delete-game.js';
 import { liveAll, liveOf, onLive, says, isDone, titleOf, markRead } from './live.js';
-import { lieuIcon, lieuText } from './lieu-ui.js';
+import { tile } from './tile.js';
+import { lieuText } from './lieu-ui.js';
 import { onAsks } from './cles-ui.js';
 
 const short = { claude: 'Claude' };
@@ -19,7 +20,7 @@ export function initSidebar(el, { openProject, openTalk }) {
   const projects = h('div', { class: 'side-list side-projects' });
   const busy = h('div', { class: 'side-list side-now' });
   const talks = h('div', { class: 'side-list side-talks' });
-  const plus = h('button', { class: 'side-item side-new', onclick: newTalk });
+  const plus = h('button', { class: 'side-item side-new', onclick: newAgent });
   const item = (id, name, label, run, cls = '') => h('button', { class: `side-item ${cls}`, id, onclick: run }, icon(name), h('span', {}, label));
   const search = h('input', { type: 'search', class: 'side-search', placeholder: 'Titre ou IA…', 'aria-label': 'Filtrer les conversations', oninput: () => drawTalks() });
   function labelKey(c) { return JSON.stringify(['brique-talk', state.project?.id, c.id]); }
@@ -66,7 +67,6 @@ export function initSidebar(el, { openProject, openTalk }) {
 
   let past = [];
   let all = false;
-  let starting = false;
   let games = [];
   let order = [];
 
@@ -90,15 +90,15 @@ export function initSidebar(el, { openProject, openTalk }) {
     tools.hidden = !query && open.length + past.length <= FILTER_FROM;
     const byTerm = new Map(decorated.map((c) => [c.terminal, c]));
     const live = open.filter((s) => !chiefOf(s));
-    const here = state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle;
+    const here = state.view === 'workspace' && state.tab === 'swarm';
     const rows = [...live].sort((a, b) => Number(!!byTerm.get(b.id)?.pin) - Number(!!byTerm.get(a.id)?.pin)).flatMap((s) => {
       const mine = byTerm.get(s.id);
       const [dot, note] = says(s);
       const who = `${short[s.meta.agentId] || s.meta.name}${live.filter((x) => x.meta.agentId === s.meta.agentId).length > 1 ? ` #${s.meta.number}` : ''}`;
-      const title = mine?.label || (/^tache-/.test(s.meta.teamName) ? 'Étape du plan' : s.meta.teamName) || 'Nouvelle conversation';
+      const title = mine?.label || (/^tache-/.test(s.meta.teamName) ? 'Tâche du projet' : s.meta.teamName) || titleOf(s) || 'Nouvel agent';
       if (!matches(title, who)) return [];
       const helpers = helpersOf(s).map((x) => h('button', {
-        class: `side-row helper${here && x.id === state.focusedId ? ' on' : ''}`, title: `Aide lancée par ${who}`,
+        class: `side-row helper${here && x.id === state.focusedId ? ' on' : ''}`, title: `Sous-agent lancé par ${who}`,
         onclick: () => update({ view: 'workspace', tab: 'swarm', focusedId: x.id, maximizedId: null }),
       }, h('span', { class: `dot ${helperSays(x)[0]}` }), h('span', { class: 'side-text' }, h('small', {}, `${x.meta.teamName} · ${x.meta.modeleNom}`))));
       return [line(h('button', {
@@ -111,15 +111,10 @@ export function initSidebar(el, { openProject, openTalk }) {
     const shown = all || query ? old : old.slice(0, Math.max(old.filter((c) => c.pin).length, MAX - live.length));
     rows.push(...shown.map((c) => line(h('button', {
       class: 'side-row old', title: `Rouvrir : ${c.title}`,
-      onclick: async () => {
-        if (starting) return;
-        starting = true;
-        update({ view: 'workspace', tab: 'swarm' });
-        try { await startAgent(c.agentId, { conversation: c.id }); } finally { starting = false; }
-      },
+      onclick: () => reopenTalk(c),
     }, h('span', { class: 'side-text' }, h('b', {}, c.label)), h('small', { title: agentInfo(c.agentId).name }, timeAgo(c.at, true))), forget(c.id, c.title), c)));
     if (old.length > shown.length) rows.push(h('button', { class: 'side-more', onclick: () => { all = true; drawTalks(); } }, `Voir les ${old.length - shown.length} autres`));
-    if (!rows.length) rows.push(h('p', { class: 'faint side-empty' }, query ? 'Aucun résultat' : 'Pas encore de conversation'));
+    if (!rows.length) rows.push(h('p', { class: 'faint side-empty' }, query ? 'Aucun résultat' : 'Pas encore d’agent'));
     talks.replaceChildren(...rows);
   }
 
@@ -156,14 +151,14 @@ export function initSidebar(el, { openProject, openTalk }) {
 
   function drawProjects() {
     const open = state.project?.id;
-    const shown = order.map((id) => games.find((p) => p.id === id)).filter(Boolean).sort((a, b) => Number(isPinned(b.id)) - Number(isPinned(a.id)));
+    const shown = order.map((id) => games.find((p) => p.id === id)).filter((p) => p && (!p.range || p.id === open || liveOf(p.id).length)).sort((a, b) => Number(isPinned(b.id)) - Number(isPinned(a.id)));
     const list = shown.slice(0, PROJECTS);
     if (open && !list.some((p) => p.id === open)) list.unshift(...shown.filter((p) => p.id === open));
     projects.replaceChildren(...list.flatMap((p) => {
       const team = liveOf(p.id);
       const wants = p.id === open ? null : team.find((s) => s.asking) || team.find((s) => s.status === 'busy');
-      const row = line(h('button', { class: `side-row project${p.id === open ? ' open' : ''}`, title: lieuText(p), onclick: () => (p.id === open ? update({ view: 'workspace' }) : openProject(p)) },
-        icon(lieuIcon(p)), h('span', { class: 'side-text' }, h('b', {}, p.name)), isPinned(p.id) ? h('span', { class: 'side-pin', title: 'Épinglé' }, icon('pin')) : null, wants ? h('span', { class: `dot ${says(wants)[0]}` }) : null), window.brique.web ? null : gameMenu(p));
+      const row = line(h('button', { class: `side-row project${p.id === open ? ' open' : ''}${p.id === open && state.view === 'workspace' && state.tab === 'projet' ? ' on' : ''}`, title: `La page du projet · ${lieuText(p)}`, onclick: () => (p.id === open ? update({ view: 'workspace', tab: 'projet' }) : openProject(p)) },
+        tile(p), h('span', { class: 'side-text' }, h('b', {}, p.name)), isPinned(p.id) ? h('span', { class: 'side-pin', title: 'Épinglé' }, icon('pin')) : null, wants ? h('span', { class: `dot ${says(wants)[0]}` }) : null), [h('button', { class: 'side-act side-plus', title: 'Nouvel agent dans ce projet', 'aria-label': `Nouvel agent dans « ${p.name} »`, onclick: async () => { if (p.id !== open) await openProject(p); if (state.project?.id === p.id) newAgent(); } }, icon('plus')), window.brique.web ? null : gameMenu(p)]);
       return p.id === open ? [row, tools, talks] : [row];
     }), shown.length > PROJECTS ? h('button', { class: 'side-more', onclick: () => update({ view: 'home' }) }, `Tous mes projets (${shown.length})`) : '');
   }
@@ -176,7 +171,7 @@ export function initSidebar(el, { openProject, openTalk }) {
   }
 
   function drawPlace() {
-    plus.replaceChildren(icon('plus'), h('span', {}, 'Nouvelle conversation'), state.project ? h('kbd', {}, 'Ctrl N') : '');
+    plus.replaceChildren(icon('plus'), h('span', {}, 'Nouvel agent'), state.project ? h('kbd', {}, 'Ctrl N') : '');
     home.classList.toggle('on', state.view === 'home');
     direct.classList.toggle('on', state.view === 'direct');
     accounts.classList.toggle('on', state.view === 'accounts');
@@ -201,7 +196,8 @@ export function initSidebar(el, { openProject, openTalk }) {
     if (state.project?.id !== pid) { pid = state.project?.id; search.value = ''; past = []; all = false; last = 0; loadTalks(); }
     if ('project' in changes || 'view' in changes || 'projets' in changes) { drawPlace(); loadProjects(); }
     if ('sessions' in changes) { loadTalks(); drawProjects(); }
-    if (['sessions', 'focusedId', 'nouvelle', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) { drawTalks(); drawNow(); }
+    if ('tab' in changes) drawProjects();
+    if (['sessions', 'focusedId', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) { drawTalks(); drawNow(); }
   });
   window.brique.deleteGame?.onRemoved?.(loadProjects);
 }

@@ -1,41 +1,12 @@
-// « Plan »: the description every agent reads first, and the steps (plan.md), done one by one or by Autopilot.
-import { h, icon, clear, toast, whileShown } from './ui.js';
-import { state, update } from './store.js';
-import { askAgent } from './agents.js';
-import { planList, planAsk } from './plan-list.js';
+// « Tâches »: the steps of the plan (plan.md), each done by an agent the person launches, or all of them by Autopilot.
+import { h, icon, clear, toast, whileShown, moreMenu } from './ui.js';
+import { state } from './store.js';
+import { launchAgent } from './agents.js';
+import { planList, planAsk, PRECISE_ASK } from './plan-list.js';
 import { pilotStrip, launchDialog, isOver } from './pilot.js';
 
 export function renderGame(root) {
   const projectId = state.project.id;
-  const saved = h('span', { class: 'faint' });
-  const about = h('textarea', { class: 'textarea', rows: 3, placeholder: 'Ce que fait le projet, pour qui, et ce qu’il faut éviter.', value: state.project.description || '' });
-  const short = h('span', { class: 'faint' });
-  const excerpt = () => { short.textContent = about.value.trim().split('\n')[0] || 'Ce que chaque IA lit en premier.'; };
-  excerpt();
-  let timer = null;
-  let dirty = false;
-  about.addEventListener('input', () => {
-    dirty = true;
-    saved.textContent = 'Modifié…';
-    excerpt();
-    clearTimeout(timer);
-    timer = setTimeout(save, 600);
-  });
-
-  // Into this project, also when another one is being opened.
-  async function save() {
-    if (!dirty) return;
-    dirty = false;
-    try {
-      const project = await window.brique.projects.update(projectId, { description: about.value });
-      if (state.project?.id === projectId) state.project = { ...state.project, description: project.description };
-      saved.textContent = 'Enregistré · les prochaines IA le liront';
-    } catch (err) {
-      dirty = true;
-      toast(err.message, 'error');
-    }
-  }
-
   // The plan of this game (kept even if another game is opened before the save). The agents tick its steps in
   // plan.md too: a save merges what the person typed with what an agent changed meanwhile (src/main/plan-merge.js).
   // When both changed the same lines, the text stays in the box and the person chooses; never thrown away.
@@ -189,19 +160,26 @@ export function renderGame(root) {
   const progress = h('i');
   let free = [];
   let board = { list: [] };
-  const make = h('button', { class: 'btn small', onclick: () => askAgent(planAsk()) }, icon('chat'), 'Faire le plan par l’IA');
-  const launch = window.brique.web ? null : h('button', { class: 'btn small primary pilot-launch', title: 'Des IA font les étapes libres dans l’ordre, et les cochent', onclick: () => launchDialog(projectId, free) }, icon('rocket'), 'Lancer avec Autopilot');
+  const make = h('button', { class: 'btn small plan-make', title: 'Un agent lit ton projet et écrit des tâches ici, sans rien coder', onclick: async () => {
+    make.disabled = true;
+    if (await launchAgent(planAsk())) toast('Un agent lit ton projet. Ses idées arrivent dans « À faire ».', 'ok', 6000);
+    make.disabled = false;
+  } }, icon('chat'), 'Demander des idées à l’IA');
+  const launch = window.brique.web ? null : h('button', { class: 'btn small pilot-launch', title: 'Des agents font les tâches libres dans l’ordre, et les cochent', onclick: () => launchDialog(projectId, free) }, icon('rocket'), 'Tout faire avec Autopilot');
+  const more = moreMenu([
+    ['Modifier en texte', 'pencil', 'Tout le plan, à écrire d’un coup', 'plan-as-text', () => showText(true)],
+    ['Faire préciser les tâches', 'chat', 'Un agent écrit quand chacune est finie : utile avant Autopilot', 'plan-precise', () => launchAgent(PRECISE_ASK)],
+  ]);
   const strip = h('div');
   const buttons = () => {
-    make.classList.toggle('primary', !free.length && !planned);
-    if (launch) launch.hidden = !free.length || !isOver(board.mission);
+    if (launch) launch.hidden = free.length < 2 || !isOver(board.mission);
+    more.menu.querySelector('.plan-precise').hidden = !free.some((x) => !x.fini);
   };
-  let planned = 0;
   const steps = planList(projectId, { onSteps: (all) => {
     const done = all.filter((s) => s.state === 'faite').length;
-    planned = all.length;
     free = all.filter((s) => s.state === 'libre');
-    count.textContent = all.length ? `${done} sur ${all.length} ${done > 1 ? 'faites' : 'faite'}` : 'Les étapes, dans l’ordre.';
+    count.textContent = all.length ? `${done} sur ${all.length} ${done > 1 ? 'finies' : 'finie'}` : 'Ce qu’il reste à faire dans ce projet.';
+    progress.parentElement?.toggleAttribute('hidden', !all.length);
     progress.style.width = `${all.length ? (100 * done) / all.length : 0}%`;
     buttons();
   } });
@@ -216,20 +194,18 @@ export function renderGame(root) {
   const offBoard = window.brique.taches.onChanged((b) => { if (b.projectId === projectId) { told = true; show(b); } });
   // The text itself, for who prefers to write it all at once.
   const text = h('div', { class: 'plan-text', hidden: true }, plan);
-  const toText = h('button', { class: 'btn small subtle plan-as-text', onclick: () => showText(text.hidden) }, 'Modifier le texte');
+  const back = h('button', { class: 'btn small plan-back', hidden: true, onclick: () => showText(false) }, icon('check'), 'Revenir aux tâches');
   function showText(on) {
     text.hidden = !on;
     steps.el.hidden = on;
-    toText.textContent = on ? 'Revenir aux étapes' : 'Modifier le texte';
+    back.hidden = !on;
+    make.hidden = more.el.hidden = on;
     if (on) refreshPlan(); else savePlan().then(() => steps.read());
   }
 
-  const description = h('details', { class: 'plan-about', open: !about.value.trim() },
-    h('summary', {}, h('b', {}, 'Description'), short, h('span', { class: 'spacer' }), saved), about);
-  clear(root).append(h('div', { class: 'content plan-page' }, h('div', { class: 'wrap wide' },
-    description,
-    h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, 'Plan'), count),
-      h('div', { class: 'row' }, planSaved, toText, make, launch)),
+  clear(root).append(h('div', { class: 'content plan-page' }, h('div', { class: 'wrap' },
+    h('div', { class: 'view-head' }, h('div', {}, h('h1', {}, 'Tâches'), count),
+      h('div', { class: 'row' }, planSaved, back, make, launch, more.el)),
     h('div', { class: 'plan-progress' }, progress),
     strip,
     planBar,
@@ -237,5 +213,5 @@ export function renderGame(root) {
     text)));
   // Leaving the tab: what was typed is saved now (into this game, even if another one is being opened). A conflict
   // found then keeps the text aside for the next visit (conflict → draft).
-  return () => { clearTimeout(timer); stopPoll(); offBoard?.(); steps.stop(); save(); savePlan(); update({}); };
+  return () => { stopPoll(); offBoard?.(); steps.stop(); savePlan(); };
 }

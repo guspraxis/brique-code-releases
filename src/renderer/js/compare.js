@@ -10,9 +10,14 @@ const WORKING = ['demarre', 'en-cours', 'verifie'];
 const failed = (err) => toast(err.message, 'error', 9000);
 const minutes = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`);
 
-// Which AIs take part; resolves true once it started.
-export async function askCompare(text) {
+// Which AIs take part, asked when they are not given; resolves true once it started.
+export async function askCompare(text, ids = null) {
   const pid = state.project.id;
+  if (ids) {
+    try { await api.launch(pid, text, ids); } catch (err) { failed(err); return false; }
+    update({ tab: 'compare' });
+    return true;
+  }
   let ready;
   try { ready = await api.ready(pid); } catch (err) { failed(err); return false; }
   if (ready.length < 2) { toast('Il faut deux IA prêtes. Connecte-en une autre dans « Connexions ».', 'error', 7000); return false; }

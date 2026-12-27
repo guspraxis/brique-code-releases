@@ -59,7 +59,7 @@ function viewKey() {
 
 // Two games clicked one after the other: only the last one asked for opens (the first answer can come back last).
 let openSeq = 0;
-export async function openProject(project, { firstPrompt = null, ready = true } = {}) {
+export async function openProject(project, { firstPrompt = null, ready = true, tab = 'projet' } = {}) {
   const seq = ++openSeq;
   try {
     const opened = await window.brique.projects.open(project.id);
@@ -68,7 +68,7 @@ export async function openProject(project, { firstPrompt = null, ready = true } 
     // Agents already running on the PC for this game (the tablet page reopened, or the window reloaded): shown again.
     await adoptRunning(opened.id);
     if (seq !== openSeq) return;
-    update({ project: opened, view: 'workspace', tab: 'swarm' });
+    update({ project: opened, view: 'workspace', tab });
     if (firstPrompt) askAgent(firstPrompt);
     else if (ready) window.brique.term.prepare(opened.id, { cols: 100, rows: 30 }).catch(() => {});
   } catch (err) {
@@ -80,10 +80,10 @@ export async function openProject(project, { firstPrompt = null, ready = true } 
 export async function openTalk(projectId, id, look = null) {
   if (state.project?.id !== projectId) {
     const p = (await window.brique.projects.list()).find((x) => x.id === projectId);
-    if (p) await openProject(p, { ready: false });
+    if (p) await openProject(p, { ready: false, tab: 'swarm' });
   }
   if (look) setVue(look);
-  if (state.project?.id === projectId) update({ view: 'workspace', tab: 'swarm', nouvelle: false, maximizedId: null, ...(state.sessions.has(id) ? { focusedId: id } : {}) });
+  if (state.project?.id === projectId) update({ view: 'workspace', tab: 'swarm', maximizedId: null, ...(state.sessions.has(id) ? { focusedId: id } : {}) });
 }
 
 async function openMission(projectId) {

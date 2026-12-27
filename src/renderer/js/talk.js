@@ -8,6 +8,7 @@ import { paneMenu, showTokens } from './pane-menu.js';
 import { chatView, readable, requestsOf } from './chat.js';
 import { teamLine, helpersOf } from './equipe-ui.js';
 import { composer } from './composer.js';
+import { badge } from './crew.js';
 import { planAsk } from './plan-list.js';
 import { titleOf } from './live.js';
 
@@ -98,25 +99,26 @@ export function chatOf(box, more = {}) {
 export function talkHead(s, beside = null) {
   const info = agentInfo(s.meta.agentId);
   const menu = paneMenu(s, { newConversation, restart: restartAgent });
-  const dot = h('span');
+  const who = h('span', { class: 'chat-who' });
+  let shown = '';
   const says = h('span', { class: 'muted chat-says' });
   const about = h('b');
   const tokens = h('span', { class: 'tokens faint', style: { display: 'none' } });
   const copy = h('button', { class: 'copy', onclick: () => seeCopy(s) });
   const limit = h('div', { class: 'limit-bar chat-limit', style: { display: 'none' } });
   const again = h('button', { class: 'btn small', onclick: () => restartAgent(s.id) }, icon('restart'), 'Relancer');
-  const close = h('button', { class: 'icon-btn', title: 'Fermer cette conversation (elle reste dans la liste à gauche)', onclick: () => stopAgent(s.id) }, icon('x'));
-  const line = beside ? [dot, h('div', { class: 'chat-about' }, about, h('small', {},
+  const close = h('button', { class: 'icon-btn', title: 'Fermer cet agent (sa conversation reste dans la liste à gauche)', onclick: () => stopAgent(s.id) }, icon('x'));
+  const line = beside ? [who, h('div', { class: 'chat-about' }, about, h('small', {},
     beside.project ? [h('button', { class: 'chat-project', title: 'Ouvrir ce projet', onclick: () => inProject(s) }, beside.project), ' · '] : null, says, ` · ${info.name} #${s.meta.number}`)),
-  again, copy, menu.button, h('button', { class: 'icon-btn', title: 'La voir seule, en grand', onclick: beside.onAlone }, icon('expand')), close]
-    : [dot, h('b', {}, info.name), says, again, copy, h('span', { class: 'spacer' }), tokens, menu.button, close];
+  again, copy, menu.button, h('button', { class: 'icon-btn', title: 'Le voir seul, en grand', onclick: beside.onAlone }, icon('expand')), close]
+    : [about, h('span', { class: 'spacer' }), again, copy, tokens, menu.button, close];
   const el = h('div', { class: 'chat-head' }, h('div', { class: 'chat-head-line' }, line, menu.el), limit);
   el.style.setProperty('--agent', info.color);
   function draw(now) {
     const [color, text] = statusOf(now);
-    dot.className = `dot ${color}`;
+    if (color !== shown) { shown = color; who.replaceChildren(badge(s.meta.agentId, color)); }
     says.textContent = text;
-    about.textContent = titleOf(now) || requestsOf(now.id)[0] || (now.meta.teamName && `Aide : ${now.meta.teamName}`) || 'Nouvelle conversation';
+    about.textContent = titleOf(now) || requestsOf(now.id)[0] || (now.meta.teamName && `Sous-agent : ${now.meta.teamName}`) || 'Nouvel agent';
     about.title = about.textContent;
     again.style.display = now.status === 'exited' ? '' : 'none';
     showTokens(tokens, now.meta.tokens);
@@ -161,10 +163,9 @@ function column(s, { project, onAlone }) {
 
 // Conversations side by side. list(): the sessions, in order. project(s): the name to show, onAlone(s): « en grand ».
 // from: the one in use that needs no scrolling to at first.
-export function columnsView({ list, project = () => '', onAlone, onAdd = null, from = null }) {
+export function columnsView({ list, project = () => '', onAlone, from = null }) {
   const cols = new Map();
-  const plus = onAdd ? h('button', { class: 'column-add', title: 'Une autre conversation à côté', 'aria-label': 'Nouvelle conversation', onclick: onAdd }, icon('plus')) : null;
-  const el = h('div', { class: 'columns' }, plus);
+  const el = h('div', { class: 'columns' });
   let last = from;
   function draw() {
     // A helper being read takes the place of its chief.

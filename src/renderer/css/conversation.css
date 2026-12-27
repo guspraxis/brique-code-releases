@@ -1,17 +1,36 @@
 /* The AIs of a project: their conversations side by side, one alone, or their terminals */
 .swarm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .swarm:not(.talking) { gap: 10px; padding: 10px; }
+.swarm:not(.talking):not(.side) > .crew-bar { margin: -10px -10px 0; }
 .swarm-empty { flex: none; display: grid; justify-items: center; }
 .swarm.alone { justify-content: center; padding-bottom: 12vh; }
 .alone .composer-zone { max-width: 580px; margin: 8px auto 0; padding: 0 10px; }
 .swarm-empty .box { width: min(560px, 100%); text-align: center; }
 .swarm-empty h2, .chat-welcome h2 { margin-bottom: 6px; font-size: 20px; }
 .swarm-empty p, .chat-welcome p { margin: 0; }
-.agent-picks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 20px; text-align: left; }
-.agent-pick { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--border-2); border-radius: var(--radius); background: none; color: var(--text); text-align: left; }
+.agent-picks { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 16px; }
+.agent-pick { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 12px 0 6px; border: 1px solid var(--border-2); border-radius: 8px; background: none; color: var(--text); font-weight: 600; }
 .agent-pick:hover { background: var(--panel); border-color: var(--faint); }
-.agent-pick b { font-weight: 600; }
-.agent-pick small { display: block; color: var(--muted); }
+
+/* The agents open in the project, and one more */
+.crew-bar { display: flex; align-items: center; gap: 6px; flex: none; min-height: 46px; padding: 5px 12px; border-bottom: 1px solid var(--border); }
+.crew-open-list { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.crew-open-one { display: flex; align-items: center; gap: 9px; flex: none; height: 36px; padding: 0 11px 0 6px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; }
+.crew-open-one:hover { background: var(--panel); }
+.crew-open-one.on { border-color: var(--border-2); background: var(--panel); }
+.crew-open-one b, .crew-open-one small { display: block; line-height: 1.25; white-space: nowrap; }
+.crew-open-one b { font-size: 13px; font-weight: 600; }
+.crew-open-one small { color: var(--muted); font-size: 11.5px; }
+.pick-btn.add-ai { height: 32px; flex: none; padding: 0 12px; border: 1px dashed var(--border-2); border-radius: 8px; color: var(--text); font-weight: 600; }
+.pick-btn.add-ai:hover { border-color: var(--accent); }
+.add-ai svg { color: var(--accent); stroke-width: 2.4; }
+.crew-bar .looks { flex: none; margin: 0; }
+.side.to-them > .composer-zone { max-width: 836px; margin: 0 auto; padding: 10px 24px 14px; }
+.side.to-them > .columns { border-bottom: 1px solid var(--border); }
+@media (max-width: 1000px) { .crew-open-one:not(.on) span:not(.ai-badge) { display: none; } .crew-open-one:not(.on) { padding: 0 6px; } }
+
+.crew-copy { margin: 4px 0; padding: 8px 10px; }
+.pick-menu .crew-open { flex: none; }
 
 /* Side by side */
 .swarm.side { gap: 0; padding: 0; }
@@ -33,8 +52,6 @@
 .chat-project:hover { color: var(--accent-2); }
 .column .review-head .btn { padding: 0 7px; }
 .column .review-head .btn svg { display: none; }
-.column-add { flex: none; display: grid; place-items: center; width: 44px; border: 0; background: none; color: var(--faint); }
-.column-add:hover { background: var(--panel); color: var(--text); }
 .direct { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .direct-empty { padding: 20px; }
 
@@ -44,8 +61,6 @@
 .swarm-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-zone { flex: none; width: 100%; }
 .talking .composer-zone { max-width: 836px; margin: 0 auto; padding: 4px 24px 16px; }
-.copy-offer { margin: 0 4px 8px; }
-.copy-offer[hidden] { display: none; }
 .file-pick { position: absolute; right: 0; bottom: calc(100% + 6px); left: 0; z-index: 5; max-height: 280px; padding: 4px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--panel); overflow: auto; }
 .file-pick button { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); text-align: left; }
 .file-pick button.on, .file-pick button:hover { background: var(--panel-2); }
@@ -64,6 +79,7 @@
 .chat-head { flex: none; }
 .chat-head-line { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 16px; }
 .chat-head-line b { font-weight: 600; }
+.head-box .chat-head-line > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-head .tokens { font-size: 12px; }
 .copy { height: 21px; padding: 0 8px; border: 0; border-radius: 4px; background: var(--panel-3); color: var(--muted); font-size: 12px; }
 .copy.todo { background: var(--yellow-soft); color: var(--yellow); }
@@ -111,8 +127,12 @@ details[open] > summary.act-line::after { transform: rotate(90deg); }
 .act-line .plus, .act-line .minus { flex: none; font-size: 12.5px; }
 .act-detail { display: grid; gap: 8px; margin: 4px 0 10px 24px; }
 .act-detail ul { margin: 0; padding-left: 16px; color: var(--muted); font: 12.5px/1.7 var(--mono); }
-.act-photo { display: block; width: 100%; max-width: 420px; padding: 0; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: #fff; overflow: hidden; cursor: zoom-in; }
-.act-photo img { display: block; width: 100%; max-height: 320px; object-fit: contain; object-position: top; }
+.shots { display: flex; flex-wrap: wrap; gap: 10px; }
+.shot { display: block; padding: 0; border: 1px solid var(--border-2); border-radius: 8px; background: #fff; overflow: hidden; cursor: zoom-in; }
+.shot:hover { border-color: var(--faint); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.shots .shot { width: 210px; height: 132px; }
+.shots .shot:only-child { width: min(440px, 100%); height: auto; max-height: 300px; }
 .chat-lines { max-height: 360px; margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-2); font: 12.5px/1.55 var(--mono); overflow: auto; }
 .chat-lines .plus { background: var(--green-soft); }
 .chat-lines .minus { background: var(--red-soft); }
@@ -189,15 +209,6 @@ details[open] > summary.act-line::after { transform: rotate(90deg); }
 .md th, .md td { padding: 6px 20px 6px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .md th { color: var(--muted); font-weight: 600; }
 
-/* Beside the conversation: what the AI sees while it tests */
-.seen { width: clamp(280px, 32%, 460px); flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 0 14px 14px; border-left: 1px solid var(--border); overflow-y: auto; }
-.seen-head { display: flex; align-items: center; gap: 4px; min-height: 38px; }
-.seen-photo { flex: none; padding: 0; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: #fff; overflow: hidden; cursor: zoom-in; }
-.seen-photo img { display: block; width: 100%; max-height: 60vh; object-fit: contain; object-position: top; }
-.seen-says { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-.seen-says.live { color: var(--text); }
-.seen-errors { margin: 0; padding-left: 18px; color: var(--red); font-size: 12.5px; overflow-wrap: anywhere; }
-.seen > .btn { align-self: flex-start; }
 .seen-big { display: block; max-width: 100%; margin: 0 auto; border-radius: var(--radius-sm); }
 .everywhere-says { display: grid; gap: 10px; }
 .everywhere-says p { margin: 0; }
@@ -228,8 +239,6 @@ details[open] > summary.act-line::after { transform: rotate(90deg); }
 .pane-exit { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; color: var(--muted); }
 .limit-bar { padding: 9px 12px; background: var(--yellow-soft); }
 
-@media (max-width: 1000px) { .seen { display: none; } }
 @media (max-width: 900px) {
   .chat-inner, .talking .composer-zone { padding-left: 14px; padding-right: 14px; }
-  .agent-picks { grid-template-columns: 1fr; }
 }

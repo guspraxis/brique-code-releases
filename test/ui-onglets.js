@@ -11,11 +11,11 @@
 
   const one = await window.brique.projects.create({ name: 'Un' });
   const two = await window.brique.projects.create({ name: 'Deux' });
-  await b.openProject(one);
-  check(names('.tab') === 'Conversation, Plan, Fichiers, Aperçu, Cerveau, Historique', `tabs: ${names('.tab')}`);
-  check(names('.subtab') === '' && on() === 'Conversation', 'no page under « Conversation »');
-  press('.tab', 'Plan');
-  check(on() === 'Plan' && document.querySelector('.step-list') && !names('.subtab'), `the plan, alone: ${on()}`);
+  await b.openProject(one, { tab: 'swarm' });
+  check(names('.tab') === 'Projet, Agents, Tâches, Fichiers, Aperçu, Cerveau, Historique', `tabs: ${names('.tab')}`);
+  check(names('.subtab') === '' && on() === 'Agents', 'no page under « Agents »');
+  press('.tab', 'Tâches');
+  check(on() === 'Tâches' && document.querySelector('.step-list') && !names('.subtab'), `the plan, alone: ${on()}`);
   for (const [label, el] of [['Fichiers', '.files'], ['Aperçu', '.preview']]) {
     press('.tab', label);
     check(document.querySelector(el) && on() === label && !names('.subtab'), `${label}: ${on()}`);
@@ -31,18 +31,18 @@
   check(on() === 'Historique, Versions et demandes', `nothing to decide: ${on()}`);
   press('.subtab', 'GitHub');
   check(await until(() => document.querySelector('.view .git-box')), 'the GitHub box');
-  await b.openProject(two);
+  await b.openProject(two, { tab: 'swarm' });
   press('.tab', 'Historique');
   check(on() === 'Historique, Versions et demandes', `another project, its own last page: ${on()}`);
-  await b.openProject(one);
-  press('.tab', 'Plan');
+  await b.openProject(one, { tab: 'swarm' });
+  press('.tab', 'Tâches');
   press('.tab', 'Historique');
   check(on() === 'Historique, GitHub', `kept for the first: ${on()}`);
   b.update({ tab: 'files' });
   check(on() === 'Fichiers', `a page opens its tab: ${on()}`);
 
   // Nothing wider than the window, on every page.
-  for (const tab of ['swarm', 'game', 'files', 'preview', 'brain', 'memory', 'graph', 'check', 'changes', 'history', 'github']) {
+  for (const tab of ['projet', 'swarm', 'game', 'files', 'preview', 'brain', 'memory', 'graph', 'check', 'changes', 'history', 'github']) {
     b.update({ tab });
     await wait(150);
     const wide = [...document.querySelectorAll('.topbar, .hud, .subtabs, .content, .view')].filter((x) => x.scrollWidth > x.clientWidth + 1);
@@ -52,7 +52,7 @@
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
   check(await until(() => document.querySelector('.palette-item')), 'Ctrl+K');
   const items = [...document.querySelectorAll('.palette-item b')].map((x) => x.textContent);
-  for (const label of ['Conversation', 'Plan', 'Fichiers', 'Aperçu', 'Règles et fiches', 'Carte', 'À valider', 'Versions et demandes', 'GitHub', 'Connexions', 'Clés API', 'Réglages', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
+  for (const label of ['Projet', 'Agents', 'Tâches', 'Fichiers', 'Aperçu', 'Règles et fiches', 'Carte', 'À valider', 'Versions et demandes', 'GitHub', 'Connexions', 'Clés API', 'Réglages', 'Aide']) check(items.includes(label), `Ctrl+K without ${label}`);
   const input = document.querySelector('.palette-input');
   input.value = 'carte';
   input.dispatchEvent(new Event('input', { bubbles: true }));

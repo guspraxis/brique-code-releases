@@ -1,8 +1,9 @@
 // A project's workspace: its tabs and what is done with it in the top bar, then the open page.
 import { everywhere } from './regard.js';
 import { h, icon, clear, moreMenu } from './ui.js';
-import { state, update, subscribe, liveSessions, vue, setVue } from './store.js';
+import { state, update, subscribe, liveSessions } from './store.js';
 import { pauseAgents } from './agents.js';
+import { tile } from './tile.js';
 import { projectActions } from './project-head.js';
 import { showTeams } from './teams-ui.js';
 import { renderFiles } from './files.js';
@@ -11,6 +12,7 @@ import { renderBrain, brainView } from './brain.js';
 import { renderCheck } from './check.js';
 import { renderMemory } from './memory.js';
 import { renderPreview } from './preview.js';
+import { renderProjet } from './projet.js';
 import { renderSwarm } from './swarm.js';
 import { renderGame } from './game-view.js';
 import { renderChanges, loadCopies, toDecide } from './changes.js';
@@ -21,8 +23,9 @@ import { sharedNotice } from './shared-game.js';
 
 // The tabs of a project. « Cerveau » and « Historique » hold pages.
 const PARENTS = [
-  { id: 'swarm', label: 'Conversation' },
-  { id: 'game', label: 'Plan' },
+  { id: 'projet', label: 'Projet' },
+  { id: 'swarm', label: 'Agents' },
+  { id: 'game', label: 'Tâches' },
   { id: 'files', label: 'Fichiers', pc: true },
   { id: 'preview', label: 'Aperçu', pc: true },
   { id: 'cerveau', label: 'Cerveau', pc: true },
@@ -30,9 +33,10 @@ const PARENTS = [
 ].filter((p) => !p.pc || !window.brique.web);
 // Every page: state.tab is always one of these ids.
 export const PAGES = [
-  { id: 'swarm', label: 'Conversation', icon: 'chat', render: renderSwarm },
+  { id: 'projet', label: 'Projet', icon: 'home', render: renderProjet },
+  { id: 'swarm', label: 'Agents', icon: 'chat', render: renderSwarm },
   { id: 'compare', in: 'swarm', label: 'Comparaison', icon: 'swarm', render: renderCompare },
-  { id: 'game', label: 'Plan', icon: 'plan', render: renderGame },
+  { id: 'game', label: 'Tâches', icon: 'plan', render: renderGame },
   { id: 'files', label: 'Fichiers', icon: 'folder', render: renderFiles, pc: true },
   { id: 'preview', label: 'Aperçu', icon: 'monitor', render: renderPreview, pc: true },
   { id: 'brain', in: 'cerveau', label: 'Vue d’ensemble', icon: 'brain', render: renderBrain, pc: true },
@@ -54,9 +58,6 @@ function renderGithub(root) {
 export function renderWorkspace(root, { top, share }) {
   const tabs = h('nav', { class: 'tabs' });
   const pc = !window.brique.web;
-  const looks = [['cote', 'columns', 'Côte à côte : toutes les conversations du projet'], ['conversation', 'chat', 'Une seule conversation, en grand'], ['terminal', 'terminal', 'Les vrais terminaux de tes IA']]
-    .map(([id, name, title]) => h('button', { class: 'look-btn', 'data-vue': id, title, 'aria-label': title, onclick: () => { setVue(id); update({ tab: 'swarm' }); } }, icon(name)));
-  const look = h('div', { class: 'looks', role: 'group', 'aria-label': 'Affichage des conversations' }, ...looks);
   const brainBtn = h('button', { class: 'top-btn brain-btn', title: 'Garder le cerveau du projet à côté (Ctrl+B)', 'aria-label': 'Cerveau à côté', onclick: () => keepBrain(!besideOn()) }, icon('brain'));
   const more = moreMenu([
     ['Pause', 'pause', 'Garde la conversation de chaque IA et les arrête : « Reprendre » les ramène, même demain', 'pause-item', pauseAgents],
@@ -68,11 +69,17 @@ export function renderWorkspace(root, { top, share }) {
   const actions = projectActions();
   const subtabs = h('div', { class: 'subtabs' });
   const view = h('div', { class: 'view' });
+  const head = h('button', { class: 'head-project', onclick: () => update({ tab: 'projet' }) });
+  const drawHead = () => {
+    head.replaceChildren(tile(state.project), h('b', { class: 'head-name' }, state.project.name));
+    head.title = `La page du projet · ${state.project.dir}`;
+  };
+  drawHead();
   // A shared game not looked at yet: why the agents ask, and the button that lets them act alone.
   const notice = sharedNotice();
   top.append(
-    h('b', { class: 'head-name', title: state.project.dir }, state.project.name),
-    tabs, h('span', { class: 'spacer' }), look, pc ? brainBtn : '', ...actions.els, more.el);
+    head,
+    tabs, h('span', { class: 'spacer' }), pc ? brainBtn : '', ...actions.els, more.el);
   const work = h('div', { class: 'work' }, subtabs, notice.el, view);
   clear(root).append(h('div', { class: 'workspace' }, work));
 
@@ -130,8 +137,6 @@ export function renderWorkspace(root, { top, share }) {
 
   function renderButtons() {
     pause.style.display = liveSessions().length ? '' : 'none';
-    for (const b of looks) { b.classList.toggle('on', b.dataset.vue === vue()); b.setAttribute('aria-pressed', String(b.dataset.vue === vue())); }
-    look.style.display = liveSessions().length && page().id === 'swarm' ? '' : 'none';
   }
 
   function showTab() {
@@ -152,8 +157,8 @@ export function renderWorkspace(root, { top, share }) {
   const off = subscribe((_s, changes) => {
     if ('copies' in changes) renderTabs();
     if ('tab' in changes) { renderTabs(); renderButtons(); showTab(); drawBeside(); }
-    if ('sessions' in changes || 'vue' in changes || 'project' in changes) renderButtons();
-    if ('project' in changes) notice.draw();
+    if ('sessions' in changes || 'project' in changes) renderButtons();
+    if ('project' in changes && state.project) { notice.draw(); drawHead(); }
   });
   let timer = null;
   const soon = (info) => { if (info?.projectId === state.project?.id) { clearTimeout(timer); timer = setTimeout(loadCopies, 200); } };

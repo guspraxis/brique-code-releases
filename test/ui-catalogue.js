@@ -10,7 +10,7 @@
   const type = (sel, value) => { const el = document.querySelector(sel); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const open = async () => { press('.tab', 'Cerveau'); press('.subtab', 'Règles'); await until(() => text().includes('Tes règles')); };
 
-  await b.openProject(await window.brique.projects.create({ name: 'Souvenir' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Souvenir' }), { tab: 'swarm' });
   const pid = b.state.project.id;
   await window.brique.files.write(pid, 'memoire-ia/panier.md', '# Panier\n\nCe que la personne achète.\n\n- Les prix sont en centimes, contre les erreurs d’arrondi.\n', null);
   await open();

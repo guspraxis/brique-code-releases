@@ -14,9 +14,9 @@
   const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await wait(100); } return false; };
 
   const project = await window.brique.projects.create({ name: 'Stress ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   await wait(300);
-  const add = (i = 0) => { document.querySelector('.side-new').click(); document.querySelectorAll('.agent-pick')[i].click(); };
+  const add = (i = 0) => { document.querySelector('.add-ai').click(); document.querySelectorAll('.pane-menu [data-ia]')[i].click(); };
 
   // 1. Start five agents.
   for (let i = 0; i < 5; i++) { add(i % 4); await wait(250); }
@@ -67,7 +67,7 @@
   b.update({ tab: 'game' }); await wait(200);
   b.update({ tab: 'swarm' }); await wait(300);
   b.update({ view: 'home' }); await wait(300);
-  await b.openProject(project); await wait(500);
+  await b.openProject(project, { tab: 'swarm' }); await wait(500);
   check(document.querySelectorAll('.pane').length === sessions().length, 'panes after round trip');
   check((paneText(survivor.id) || '').includes('Reçu : apres-crash'), 'content kept after round trip');
   window.brique.term.send(survivor.id, 'retour');

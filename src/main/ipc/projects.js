@@ -6,6 +6,7 @@ const { resultats } = require('../resultats');
 const projects = require('../projects');
 const { depotDe, surGithub } = require('../lieu');
 const etapes = require('../plan-etapes');
+const { tagOf } = require('../app-helpers');
 
 // The game as the window sees it: untrustedImport = a shared game not looked at yet, shown with « J’ai regardé ce projet,
 // mes IA peuvent agir seules » (renderer shared-game.js; it sends { importTrusted: true } to projects:update).
@@ -50,6 +51,8 @@ function register(ctx) {
       rest.name = String(rest.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (!rest.name) throw new Error('Donne un nom à ton projet.');
     }
+    if ('couleur' in rest) rest.couleur = /^[a-z]{1,12}$/.test(rest.couleur) ? rest.couleur : null;
+    if ('range' in rest) rest.range = rest.range === true;
     const before = projects.get(id);
     const wasUntrusted = Boolean(before && projects.untrustedImport(before));
     const updated = projects.update(id, rest);
@@ -134,6 +137,13 @@ function register(ctx) {
     return [p.id, { done: steps.filter((x) => x.state === 'faite').length, all: steps.length }];
   }).filter(([, x]) => x.all)));
   handle('projects:etape', (id, what) => { ctx.taches.step(id, what || {}); return etapes.parse(projects.readPlan(id)); });
+  // A step given to an agent that was just opened for it.
+  handle('projects:confier', (id, terminal, step) => {
+    const { meta } = ctx.agentSessions(id).find((s) => s.id === terminal) || {};
+    if (!meta) throw new Error('Agent introuvable.');
+    const given = ctx.equipe.prendre(id, tagOf(meta), `${meta.name} #${meta.number}`, { quoi: step });
+    if (!given.ok) throw new Error(given.pourquoi);
+  });
   handle('projects:savePlan', (id, text, base, prefer) => projects.savePlan(id, text, base, prefer));
 
   // limit: the newest tasks only (« Historique » shows 200 at first: up to 5000 are kept, megabytes for a tablet).

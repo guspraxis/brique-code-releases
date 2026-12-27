@@ -65,6 +65,25 @@ kbd { padding: 1px 6px; border: 1px solid var(--border-2); border-radius: 4px; c
 /* Which AI: its colour, never its text */
 .mark { width: 9px; height: 9px; flex: none; border-radius: 3px; background: var(--agent, var(--faint)); }
 
+/* An AI and a project, by their colour and two letters */
+.ai-badge { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 7px; background: color-mix(in srgb, var(--agent) 24%, var(--panel)); color: color-mix(in srgb, var(--agent) 55%, #fff); font: 700 11px/1 var(--font-display); }
+.ai-badge .dot { position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; outline: 2px solid var(--bg); }
+.tile { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 5px; background: color-mix(in srgb, var(--c) 28%, var(--bg)); color: color-mix(in srgb, var(--c) 50%, #fff); font: 700 9.5px/1 var(--font-display); }
+
+/* The lists of the page, drawn like the rest and not by Windows */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  select::picker-icon { margin-left: auto; color: var(--faint); content: '⌄'; font-size: 14px; line-height: 1; transform: translateY(-3px); }
+  select:open { border-color: var(--faint); }
+  ::picker(select) { min-width: anchor-size(width); max-height: 50vh; margin: 5px 0; padding: 5px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--panel-2); box-shadow: var(--shadow); color: var(--text); }
+  option { display: flex; gap: 10px; min-height: 32px; padding: 5px 10px; border-radius: var(--radius-sm); font-size: 13.5px; }
+  option:hover:not(:disabled), option:focus-visible { background: var(--panel-3); outline: none; }
+  option:checked { font-weight: 600; }
+  option::checkmark { order: 1; margin-left: auto; color: var(--accent); }
+  optgroup { color: var(--muted); font-size: 12px; }
+}
+
 /* Buttons and fields */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 14px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--panel-2); font-weight: 600; white-space: nowrap; }
 .btn:hover { background: var(--panel-3); }
@@ -190,7 +209,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .pick-btn.risky { color: var(--red); }
 .pick-menu { width: 330px; max-height: 60vh; overflow: auto; }
 .pick-menu button { height: auto; min-height: 34px; padding: 7px 10px; text-align: left; }
-.pick-menu button > span { flex: 1; min-width: 0; }
+.pick-menu button > span:not(.ai-badge) { flex: 1; min-width: 0; }
 .pick-menu b { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-menu small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.35; white-space: normal; }
 .pick-menu svg { flex: none; }

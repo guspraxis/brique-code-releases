@@ -8,7 +8,7 @@
   const box = () => document.querySelector('.git-box');
   const button = (label, root = box()) => [...(root?.querySelectorAll('button') || [])].find((x) => x.textContent === label);
 
-  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Mon site' }), { tab: 'swarm' });
   const pid = b.state.project.id;
   await window.brique.files.write(pid, 'index.html', '<h1>Bonjour</h1>', null);
   await window.brique.files.write(pid, 'cle.pem', 'x', null);
@@ -86,7 +86,13 @@
   document.querySelector('.composer textarea').value = 'bonjour';
   document.querySelector('.home-send').click();
   check(await until(() => b.state.view === 'workspace' && b.state.project?.id !== pid), 'opened with its first request');
-  check(b.state.project.surGithub && document.querySelector('.head-github').textContent === 'moi/mon-site', 'works on GitHub');
+  check(b.state.project.surGithub && await until(() => document.querySelector('.head-github').textContent === 'moi/mon-site · à jour'), `works on GitHub: ${document.querySelector('.head-github').textContent}`);
+  await window.brique.files.write(b.state.project.id, 'neuf.html', 'x', null);
+  b.update({ tab: 'projet' });
+  const card = () => document.querySelector('.git-card')?.textContent || '';
+  check(await until(() => /1 fichier à envoyer.*Connecté en tant que moi.*moi\/mon-site/.test(card())), `what is left to send: ${card()}`);
+  document.querySelector('.git-card .git-push').click();
+  check(await until(() => /À jour/.test(card()) && !document.querySelector('.git-card .git-push')), `sent with one click: ${card()}`);
   const copy = await window.brique.depot.clone('moi/mon-site');
   check(copy.id === b.state.project.id, 'the same copy again');
   const files = JSON.stringify(await window.brique.files.list(b.state.project.id, ''));

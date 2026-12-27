@@ -7,7 +7,7 @@ import { hasTrustPrompt, answerTrust } from './xterms.js';
 import { pendingCount, queueOf, goBack, resumeAgents, restartAgent, askAgent } from './agents.js';
 import { preuve, TESTER, REPARER } from './preuve.js';
 import { undoLast, CHANGE } from './pane-menu.js';
-import { photo, enlarge } from './regard.js';
+import { pictureOf, shot } from './regard.js';
 
 // The AIs whose conversation Brique can read (main ipc/fil.js); the others keep their terminal.
 const FILES = ['claude', 'codex']; // their program keeps the conversation in a file
@@ -22,13 +22,47 @@ function talk(id) {
   return known.get(id);
 }
 
-// A request that just left: shown at once, until the conversation itself has it.
 // What the person asked in this conversation, the last one at the end.
 export function requestsOf(id) {
   const t = known.get(id);
   return t ? [...[...t.items.values()].filter((x) => x.k === 'toi' && !x.brique), ...t.waiting].map((x) => x.text) : [];
 }
 
+// What came since the last reading.
+function keep(t, got) {
+  if (got.file !== t.file) t.items = new Map();
+  for (const k of ['file', 'v', 'cut', 'openedIn', 'asking', 'perdue', 'quiet', 'question']) t[k] = got[k];
+  for (const x of got.items) {
+    t.items.set(x.i, x);
+    if (x.k === 'toi') t.waiting = t.waiting.filter((w) => x.at < w.at - 60000 || flat(w.text) !== flat(x.text));
+  }
+}
+
+// What an agent is doing, for its card on the project's page.
+export async function glance(session) {
+  const { id } = session;
+  const t = talk(id);
+  if (readable(session)) {
+    const got = await window.brique.fil.read(id, { file: t.file, v: t.v }).catch(() => null);
+    if (got?.lisible) keep(t, got);
+  }
+  const items = [...t.items.values()];
+  const from = items.findLastIndex((x) => x.k === 'toi' && !x.brique);
+  const mine = items.slice(from + 1);
+  const last = mine.findLast((x) => ['texte', 'erreur'].includes(x.k) || (x.k === 'action' && x.kind !== 'plan'));
+  const line = last?.k === 'action' ? lineOf([last]) : null;
+  const pic = items.findLast((x) => pictureOf(id, x));
+  const waiting = t.waiting.at(-1);
+  return {
+    asked: waiting?.text || items[from]?.text || '', since: waiting?.at || items[from]?.at || 0, at: items.at(-1)?.at || 0,
+    icon: line?.icon || 'chat', now: line ? line.text : last ? last.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>|]/g, '').trim() || '' : '',
+    question: t.question?.text || t.question?.title || '',
+    subs: mine.filter((x) => x.kind === 'aide').map((x) => ({ name: x.what || 'Sous-agent', done: x.ok !== null })),
+    picture: pic ? pictureOf(id, pic) : null,
+  };
+}
+
+// A request that just left: shown at once, until the conversation itself has it.
 export function noteSent(id, text) {
   talk(id).waiting.push({ text, at: Date.now() });
 }
@@ -89,12 +123,6 @@ function detailOf(list) {
     if (a.lines?.length) box.append(colored(a.lines));
     if (a.detail && a.kind !== 'question') box.append(codeBlock(a.detail, a.kind === 'lancer' ? 'commande' : 'demande'));
     if (a.detail && a.kind === 'question') box.append(markdown(a.detail));
-    const name = a.kind === 'apercu' && /Photo (?:de sa fenêtre : )?(ia-[a-z0-9]+)/.exec(a.out || '')?.[1];
-    if (name) {
-      const pic = h('button', { class: 'act-photo', title: 'Agrandir', hidden: true, onclick: () => enlarge(name, a.what) });
-      photo(name).then((src) => { if (src) { pic.append(h('img', { src, alt: 'Ce que l’IA a vu' })); pic.hidden = false; } });
-      box.append(pic);
-    }
     if (a.out) box.append(codeBlock(a.out, 'résultat'));
   }
   return box;
@@ -118,12 +146,18 @@ function planOf(a) {
   return h('ul', { class: 'chat-plan' }, a.steps.map((s) => h('li', { class: /completed|done/.test(s.state) ? 'done' : /progress/.test(s.state) ? 'now' : '' }, h('span', { class: 'box' }), s.text)));
 }
 
+// What it looked at, in view. An image read twice is shown once.
+function shotsOf(id, items, max = 6) {
+  const pics = new Map(items.map((a) => pictureOf(id, a)).filter(Boolean).map((p) => [p.same, p]));
+  return pics.size ? h('div', { class: 'shots' }, [...pics.values()].slice(-max).map(shot)) : null;
+}
+
 // The parts of an answer: its texts, its lines of actions, its last plan.
-function partsOf(items, open) {
+function partsOf(id, items, open) {
   const out = [];
   const lastPlan = [...items].reverse().find((x) => x.kind === 'plan' && x.steps);
   let actions = [];
-  const flush = () => { if (actions.length) out.push(h('div', { class: 'acts' }, grouped(actions).map((g) => actionLine(g, open)))); actions = []; };
+  const flush = () => { if (actions.length) out.push(h('div', { class: 'acts' }, grouped(actions).map((g) => actionLine(g, open))), shotsOf(id, actions) || ''); actions = []; };
   for (const x of items) {
     if (x.k === 'action' && x.kind !== 'plan') { actions.push(x); continue; }
     if (x.kind === 'plan') { if (x === lastPlan || !x.steps) { flush(); const p = planOf(x); if (p) out.push(p); } continue; }
@@ -242,21 +276,12 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
 
   function take(t, got) {
     if (!got.lisible) return;
-    if (got.file !== t.file) { t.items = new Map(); t.file = got.file; drawn = new Map(); clear(list); }
-    t.v = got.v;
-    t.cut = got.cut;
-    t.openedIn = got.openedIn;
-    t.asking = got.asking;
-    const lost = t.perdue !== got.perdue || t.quiet !== got.quiet;
-    Object.assign(t, { perdue: got.perdue, quiet: got.quiet });
-    const question = JSON.stringify(got.question);
-    const asked = question !== JSON.stringify(t.question);
-    t.question = got.question;
-    for (const x of got.items) {
-      t.items.set(x.i, x);
-      if (x.k === 'toi') t.waiting = t.waiting.filter((w) => x.at < w.at - 60000 || flat(w.text) !== flat(x.text));
-    }
-    if (got.items.length) draw(); else drawLive(asked || lost);
+    if (got.file !== t.file) { drawn = new Map(); clear(list); }
+    const said = () => JSON.stringify([t.perdue, t.quiet, t.question]);
+    const was = said();
+    keep(t, got);
+    const news = said() !== was;
+    if (got.items.length) draw(); else drawLive(news);
     drawWriting(got.writing || '');
   }
 
@@ -302,7 +327,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
 
   function welcome() {
     const info = agentInfo(session()?.meta.agentId);
-    return h('div', { class: 'chat-welcome' }, h('h2', {}, `Nouvelle conversation avec ${info.name}`),
+    return h('div', { class: 'chat-welcome' }, h('h2', {}, `Nouvel agent ${info.name}`),
       h('p', { class: 'muted' }, 'Écris ce que tu veux en dessous, avec tes mots.'),
       session()?.meta.prete && state.project?.agents?.length ? h('button', { class: 'btn small', onclick: resumeAgents }, icon('history'), 'Reprendre là où j’en étais') : null);
   }
@@ -310,7 +335,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
   function turnEl({ me, items }, { last, done, made, open }) {
     const box = h('div', { class: 'turn' });
     if (me) box.append(me.brique ? h('details', { class: 'chat-brique' }, h('summary', {}, 'Message de Brique à l’IA'), h('p', {}, me.text)) : h('div', { class: 'me-line' }, FILES.includes(session()?.meta.agentId) && h('button', { class: 'icon-btn me-back', title: 'Revenir ici', 'aria-label': 'Revenir ici', onclick: () => askBack(me) }, icon('undo')), h('div', { class: 'me', title: hour(me.at) }, me.text)));
-    if (last || !done) box.append(...partsOf(items, open));
+    if (last || !done) box.append(...partsOf(id, items, open));
     else {
       // An earlier request: its answer, the way there folded.
       let end = items.length;
@@ -319,12 +344,14 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
       if (before.length) {
         const key = `t${before[0].i}`;
         const way = h('details', { class: 'chat-way', open: open.has(key) }, h('summary', {}, summary(items, me) || 'Étapes'));
-        const fill = () => { if (way.open && way.children.length === 1) way.append(...partsOf(before, open)); };
+        const fill = () => { if (way.open && way.children.length === 1) way.append(...partsOf(id, before, open)); };
         way.addEventListener('toggle', () => { if (way.open) open.add(key); else open.delete(key); fill(); });
         fill();
         box.append(way);
+        const pics = shotsOf(id, before, 3);
+        if (pics) box.append(pics);
       }
-      box.append(...partsOf(items.slice(end), open));
+      box.append(...partsOf(id, items.slice(end), open));
     }
     if (done) {
       if (made.length) box.append(review(made, last));
@@ -461,7 +488,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
     }
     // « Plan »: read, then done with one click.
     else if (s.meta.droits === 'plan' && s.status === 'ready' && !waiting.length && items.at(-1)?.k === 'texte') {
-      live.append(h('div', { class: 'chat-ask plan-ready' }, h('b', {}, 'Le plan te va ?'), h('div', { class: 'row' }, h('button', { class: 'btn primary small plan-go', onclick: (e) => { e.currentTarget.disabled = true; onPlan(); } }, icon('check'), 'Faire ce plan'), h('button', { class: 'btn small plan-keep', title: 'L’IA écrit ses étapes dans l’onglet Plan : à faire une par une, ou avec Autopilot', onclick: (e) => { e.currentTarget.disabled = true; onKeepPlan(); } }, icon('plan'), 'L’écrire dans Plan'), h('span', { class: 'faint' }, 'Sinon, écris ce qu’il faut changer. L’IA passe en Auto pour le faire.'))));
+      live.append(h('div', { class: 'chat-ask plan-ready' }, h('b', {}, 'Le plan te va ?'), h('div', { class: 'row' }, h('button', { class: 'btn primary small plan-go', onclick: (e) => { e.currentTarget.disabled = true; onPlan(); } }, icon('check'), 'Faire ce plan'), h('button', { class: 'btn small plan-keep', title: 'L’IA écrit les tâches dans l’onglet Tâches : à lancer une par une, ou avec Autopilot', onclick: (e) => { e.currentTarget.disabled = true; onKeepPlan(); } }, icon('plan'), 'L’écrire dans Tâches'), h('span', { class: 'faint' }, 'Sinon, écris ce qu’il faut changer. L’IA passe en Auto pour le faire.'))));
     }
     if (wasBusy && !working()) { draw(); loadVersions(); }
     if (stick) toEnd();

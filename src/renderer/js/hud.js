@@ -5,12 +5,13 @@ import { state, update, subscribe, agentInfo } from './store.js';
 import { liveAll, onLive, titleOf } from './live.js';
 import { toDecide } from './changes.js';
 import { progress, isOver } from './pilot.js';
+import { gitNews } from './git-ui.js';
 
 export function initHud(el, { openTalk, openMission }) {
   const go = (tab) => () => state.project && update({ view: 'workspace', tab });
   const item = (props, ...what) => h('button', { ...props, class: `hud-item ${props.class || ''}` }, ...what);
-  const status = item({ id: 'titlebar-status', title: 'Voir les IA', onclick: go('swarm') });
-  const pilot = item({ class: 'hud-pilot', title: 'Voir le plan', onclick: go('game') });
+  const status = item({ id: 'titlebar-status', title: 'Voir les agents', onclick: go('swarm') });
+  const pilot = item({ class: 'hud-pilot', title: 'Voir les tâches', onclick: go('game') });
   const review = item({ class: 'hud-review due', title: 'Voir ce que les IA ont fait, puis l’ajouter ou le refuser', onclick: go('changes') });
   const place = h('span', { class: 'hud-place' });
   const usages = item({ class: 'hud-usages', onclick: () => update({ view: 'accounts', branche: 'ia' }) });
@@ -24,8 +25,8 @@ export function initHud(el, { openTalk, openMission }) {
     const busy = all.filter((x) => x.status === 'busy' && !x.asking).length;
     status.hidden = !state.project;
     status.classList.toggle('due', asking > 0);
-    const [dot, text] = asking ? ['yellow pulse', `${asking} IA attend${asking > 1 ? 'ent' : ''} ta réponse`] : busy ? ['orange pulse', `${busy} IA au travail`]
-      : all.length ? ['green', all.length > 1 ? `${all.length} IA prêtes` : 'IA prête'] : ['', 'Aucune IA ouverte'];
+    const [dot, text] = asking ? ['yellow pulse', `${asking} agent${asking > 1 ? 's attendent' : ' attend'} ta réponse`] : busy ? ['orange pulse', `${busy} agent${busy > 1 ? 's' : ''} au travail`]
+      : all.length ? ['green', all.length > 1 ? `${all.length} agents prêts` : 'Agent prêt'] : ['', 'Aucun agent ouvert'];
     status.replaceChildren(h('span', { class: `dot ${dot}` }), text);
   }
 
@@ -43,6 +44,14 @@ export function initHud(el, { openTalk, openMission }) {
   }
   window.brique.taches.onChanged((b) => { boards.set(b.projectId, b); drawPilot(); });
 
+  const cloud = h('span');
+  async function drawCloud() {
+    const p = state.view === 'workspace' && !window.brique.web && state.project;
+    if (!p) return;
+    const now = await gitNews(p.id).catch(() => null);
+    if (state.project?.id === p.id) cloud.textContent = !now ? 'GitHub' : `${p.depot || 'GitHub'} · ${now.text.charAt(0).toLowerCase()}${now.text.slice(1)}`;
+  }
+
   function drawPlace() {
     const p = state.view === 'workspace' ? state.project : null;
     const web = window.brique.web;
@@ -50,8 +59,9 @@ export function initHud(el, { openTalk, openMission }) {
       web ? h('span', { class: 'hud-item head-path' }, p.dir)
         : item({ class: 'head-path', title: `Ouvrir le dossier ${p.dir}`, onclick: () => window.brique.projects.reveal(p.id).catch((err) => toast(err.message, 'error')) }, icon('folder'), h('span', { class: 'hud-path' }, h('bdi', {}, p.dir))),
       h('button', { class: 'icon-btn', title: 'Copier le chemin du dossier', onclick: () => navigator.clipboard.writeText(p.dir).then(() => toast('Chemin copié.', 'ok', 1500), () => {}) }, icon('copy')),
-      ...(web ? [] : [item({ class: 'head-github', title: p.depot ? `Dépôt ${p.depot} : ce qui n’est pas encore envoyé` : 'Mettre ce projet sur GitHub', onclick: go('github') }, icon('branch'), h('span', {}, p.depot || 'GitHub'))]),
+      ...(web ? [] : [item({ class: 'head-github', title: p.depot ? `Dépôt ${p.depot} : ce qui n’est pas encore envoyé` : 'Mettre ce projet sur GitHub', onclick: go('github') }, icon('branch'), cloud)]),
     ] : []));
+    drawCloud();
   }
 
   async function drawUsages() {
@@ -73,7 +83,9 @@ export function initHud(el, { openTalk, openMission }) {
   drawPlace();
   drawUsages();
   whileShown(el, drawUsages, 60000);
-  window.brique.term.onFinished(() => setTimeout(drawUsages, 1500));
+  whileShown(el, drawCloud, 60000);
+  window.brique.depot?.onAccount(drawCloud);
+  window.brique.term.onFinished(() => setTimeout(() => { drawUsages(); drawCloud(); }, 1500));
   subscribe((_s, changes) => {
     if ('sessions' in changes || 'project' in changes) drawStatus();
     if ('project' in changes || 'view' in changes) drawPlace();

@@ -363,8 +363,8 @@ app.whenReady().then(() => {
     // An AI's copy (« projet/claude-2 ») gets the keys of its project.
     keys: ({ id }) => { const p = projects.get(String(id).split('/')[0]); return p && !projects.untrustedImport(p) ? ctx.cles?.env(p.id) || {} : {}; },
   });
-  ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
-  ctx.web = new Web({ keep: (jpeg) => ctx.yeux.keep(jpeg), send });
+  ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia') });
+  ctx.web = new Web({ keep: (jpeg) => ctx.yeux.keep(jpeg) });
   // A shared project not looked at yet always asks (accord.js).
   const droitsOf = (id) => {
     const meta = terminals.snapshot(id, { buffer: false })?.meta;
@@ -655,7 +655,6 @@ app.whenReady().then(() => {
       return there.length === 1 ? tagOf(there[0].meta) : null;
     },
     agentDir: (project, tag) => { const s = agentSessions(project.id).find((x) => tagOf(x.meta) === tag); return s?.meta.espace ? placeOf(project, s.meta) : null; },
-    terminalOf: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.id,
     droits: (projectId, tag) => agentSessions(projectId).find((x) => tagOf(x.meta) === tag)?.meta.droits,
     confier: (project, tag, args) => ctx.chef.confier(project, tag, args),
     refuses: (projectId, tag, tool, args) => {

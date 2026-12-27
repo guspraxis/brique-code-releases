@@ -12,7 +12,7 @@
   const files = (...list) => { const dt = new DataTransfer(); for (const f of list) dt.items.add(f); return dt; };
 
   const project = await window.brique.projects.create({ name: 'Pieces ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   const agent = () => [...b.state.sessions.values()].find((s) => s.meta.kind === 'agent');
   check(await until(() => agent()?.status === 'ready'), 'agent ready');

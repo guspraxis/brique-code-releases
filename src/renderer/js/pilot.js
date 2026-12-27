@@ -23,12 +23,12 @@ const number = (label, value, min, max) => {
 
 // steps: the free ones of the plan.
 export function launchDialog(pid, steps) {
-  const fields = { parallel: number('IA en même temps', 3, 1, 3), minutes: number('Minutes', 60, 1, 1440), retries: number('Corrections par étape', 3, 0, 3), budget: number('Tokens (0 = libre)', 0, 0, 1000000000) };
+  const fields = { parallel: number('IA en même temps', 3, 1, 3), minutes: number('Minutes', 60, 1, 1440), retries: number('Corrections par tâche', 3, 0, 3), budget: number('Tokens (0 = libre)', 0, 0, 1000000000) };
   const vague = steps.filter((s) => !s.fini).length;
   const m = modal({ title: 'Lancer avec Autopilot', body: [
-    h('p', {}, h('b', {}, steps.length > 1 ? `${steps.length} étapes` : 'Une étape'), ' à faire. Chaque IA travaille dans sa copie, en mode Auto. Son travail entre dans ton projet une fois les tests passés, puis l’étape est cochée.'),
-    vague ? h('p', { class: 'note' }, vague > 1 ? `${vague} étapes ne disent pas quand elles sont finies : leur IA en jugera seule.` : 'Une étape ne dit pas quand elle est finie : son IA en jugera seule.') : null,
-    steps.length > MANY ? h('p', { class: 'note many' }, 'Chaque étape démarre une nouvelle IA qui relit le projet. Regroupe les petites étapes pour dépenser moins.') : null,
+    h('p', {}, h('b', {}, steps.length > 1 ? `${steps.length} tâches` : 'Une tâche'), ' à faire. Chaque IA travaille dans sa copie, en mode Auto. Son travail entre dans ton projet une fois les tests passés, puis la tâche est cochée.'),
+    vague ? h('p', { class: 'note' }, vague > 1 ? `${vague} tâches ne disent pas quand elles sont finies : leur IA en jugera seule.` : 'Une tâche ne dit pas quand elle est finie : son IA en jugera seule.') : null,
+    steps.length > MANY ? h('p', { class: 'note many' }, 'Chaque tâche démarre une nouvelle IA qui relit le projet. Regroupe les petites tâches pour dépenser moins.') : null,
     h('details', { class: 'limits' }, h('summary', {}, 'Limites'), h('div', { class: 'fields' }, Object.values(fields).map((f) => f.el)),
       h('p', { class: 'hint' }, 'À la limite, plus rien ne démarre, et ce qui est commencé se termine. Le temps ne compte pas quand Autopilot t’attend. Seuls les tokens que les IA donnent sont comptés.')),
   ].filter(Boolean), footer: button('play', 'Lancer', async () => {
@@ -48,7 +48,7 @@ function adjust(pid, mission) {
 }
 
 function stop(pid, mission) {
-  const m = modal({ title: 'Arrêter Autopilot ?', body: h('p', {}, 'Les IA qui travaillent sur le plan seront fermées. Les étapes faites restent cochées. Un travail commencé reste dans Historique › À valider.'),
+  const m = modal({ title: 'Arrêter Autopilot ?', body: h('p', {}, 'Les IA qui travaillent sur le plan seront fermées. Les tâches finies restent cochées. Un travail commencé reste dans Historique › À valider.'),
     footer: button('stop', 'Arrêter', async () => { await window.brique.taches.mission(pid, 'stop', { id: mission.id }); m.close(); }, 'danger') });
 }
 

@@ -13,6 +13,8 @@ const { term, fil } = window.brique;
 export const liveAll = () => all;
 export const liveOf = (projectId) => all.filter((s) => s.projectId === projectId);
 export const titleOf = (s) => titles.get(s.id) || '';
+// Its title until its conversation has one.
+export function nameIt(id, title) { if (!titles.get(id)) { titles.set(id, title.split('\n')[0].slice(0, 80)); old.add(id); } }
 export const isDone = (s) => done.has(s.id) && !s.asking && s.status === 'ready';
 export function onLive(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
@@ -26,7 +28,7 @@ export function says(s) {
 }
 
 // The conversation in front of the person.
-export const reading = () => (state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle && state.sessions.get(state.focusedId)?.meta.projectId === state.project?.id ? state.focusedId : null);
+export const reading = () => (state.view === 'workspace' && state.tab === 'swarm' && state.sessions.get(state.focusedId)?.meta.projectId === state.project?.id ? state.focusedId : null);
 export const markRead = () => done.delete(reading());
 const tell = () => { for (const fn of listeners) { try { fn(); } catch (err) { console.error(err); } } };
 

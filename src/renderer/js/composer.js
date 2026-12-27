@@ -17,10 +17,13 @@ import { ACCEPT, mention, saveFiles, fromClipboard, acceptDrops } from './attach
 const drafts = new Map(); // key -> { text, attached }
 const shown = new Set();
 
-// A request that did not leave: back in the box.
+// The box of a new agent has a draft of its own.
+export const newKey = (projectId) => `${projectId} nouveau`;
+// A request that did not leave: back in that box.
 export function keepDraft(projectId, text) {
-  drafts.set(projectId, { text, attached: [] });
-  update({ nouvelle: state.nouvelle, tab: state.tab, brouillon: projectId });
+  const had = drafts.get(newKey(projectId));
+  drafts.set(newKey(projectId), { text: [text, had?.text].filter(Boolean).join('\n'), attached: had?.attached || [] });
+  update({ brouillon: projectId });
 }
 
 // From another page (the brain): written in the box of the conversation being read, for the person to finish and send.
@@ -34,10 +37,11 @@ export function writeTo(projectId, text) {
 }
 
 // of(): what modeleMenu asks. talk(): the open conversation it writes to, or null. send(text, how): true once it left;
-// how is 'plan' when the steps are asked for. after(): the sending is over, whether it left or not.
-export function composer({ projectId, key = projectId, of, talk, send, target = null, after = null, placeholder = 'Écris ta demande' }) {
+// how is 'plan' when the steps are asked for, 'comparer' to compare. go: the word on the button. after(): the sending is over, whether it left or not.
+// target: under the text.
+export function composer({ projectId, key = projectId, of, talk, send, target = null, after = null, go = '', placeholder = 'Écris ta demande' }) {
   const input = h('textarea', { rows: 1, placeholder });
-  const sendBtn = h('button', { class: 'btn primary send-btn', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: () => submit() }, icon('up'));
+  const sendBtn = h('button', { class: 'btn primary send-btn', title: `${go || 'Envoyer'} (Entrée)`, 'aria-label': go || 'Envoyer', onclick: () => submit() }, icon(go ? 'play' : 'up'), go || null);
   let attached = [];
   const saveDraft = () => {
     if (input.value || attached.length) drafts.set(key, { text: input.value, attached: [...attached] });
@@ -49,7 +53,7 @@ export function composer({ projectId, key = projectId, of, talk, send, target = 
   picker.addEventListener('change', async () => { add(await saveFiles(picker.files, projectId)); picker.value = ''; });
   const modele = modeleMenu({ of });
   const saved = savedRequests({ text: () => input.value, onSend: (text) => submit(text), onEdit: addText });
-  const planBtn = h('button', { class: 'icon-btn plan-ask', title: 'En faire un plan : l’IA écrit les étapes dans « Plan », sans rien coder', onclick: () => submit(null, 'plan') }, icon('plan'));
+  const planBtn = h('button', { class: 'icon-btn plan-ask', title: 'En faire un plan : l’IA écrit les tâches dans « Tâches », sans rien coder', onclick: () => submit(null, 'plan') }, icon('plan'));
 
   // What it may do alone: at once for an open conversation, else for the next one.
   let next = 'auto';
@@ -169,7 +173,7 @@ export function composer({ projectId, key = projectId, of, talk, send, target = 
   }
   const restore = () => {
     const draft = drafts.get(key);
-    if (draft && !input.value) { input.value = draft.text; attached = [...draft.attached]; requestAnimationFrame(autosize); }
+    if (draft && input.value !== draft.text) { input.value = draft.text; attached = [...draft.attached]; requestAnimationFrame(autosize); }
     drawChips();
   };
   restore();

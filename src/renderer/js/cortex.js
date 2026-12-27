@@ -1,200 +1,352 @@
+// The brain in three dimensions: its volume (WebGL), and over it the files, the notes and the requests with their links.
 import { positions } from './brain-data.js';
-// Sagittal projection. The faint mesh is a backdrop, the selectable nodes are project data.
-const outline = 'M59 314 Q40 266 71 228 Q65 194 108 171 Q117 128 177 114 Q201 76 251 78 Q284 41 342 52 Q378 26 425 45 Q474 22 525 54 Q583 39 624 79 Q679 72 713 122 Q767 130 779 177 Q827 192 824 237 Q866 268 841 315 Q869 357 833 391 Q839 433 788 439 Q765 468 718 450 Q694 429 648 433 Q606 418 563 452 Q523 462 492 490 Q464 519 417 508 Q388 535 339 509 Q288 517 279 471 Q254 451 282 415 Q246 393 215 412 Q176 432 132 401 Q78 403 77 363 Q42 349 59 314Z';
-const cerebellum = 'M556 481 Q618 411 718 459 Q765 471 748 515 Q737 554 678 568 Q620 590 582 549 Q549 534 556 481Z';
-const stem = 'M464 501 Q498 483 540 464 Q550 509 558 534 Q570 573 617 632 L583 640 Q546 603 521 557 Q483 546 464 501Z';
-const folds = [
-'M61 309 Q133 267 153 312 T276 338 Q325 343 343 314',
-'M284 416 Q344 368 413 356 T493 326 Q545 280 643 326 T748 319',
-'M279 466 Q324 408 438 397 T588 360',
-'M335 508 Q363 450 437 445 T622 390',
-'M394 41 C364 139 478 158 420 224 Q393 260 423 305',
-'M493 40 C455 127 570 143 492 208 Q456 233 491 276',
-'M279 66 Q259 124 330 149 T364 247',
-'M107 171 C185 212 164 116 245 182 S299 251 241 274 Q190 289 204 328',
-'M66 242 Q125 203 161 253',
-'M205 403 Q230 372 176 359 T112 384',
-'M621 79 Q586 145 635 180 T609 251 Q580 290 534 261',
-'M714 120 Q677 159 699 205 T676 274',
-'M826 239 Q743 216 749 269 T837 302',
-'M829 390 Q751 347 730 394 T653 405',
-'M589 547 Q655 499 744 505'
-];
-export function random(seed=37) {
-  return () => {seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-}
-const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
-function layout() {
-  const rand=random(), c=document.createElement('canvas').getContext('2d');
-  const points=[],shell=new Path2D([outline,cerebellum,stem].join(' ')),cuts=new Path2D(folds.join(' '));
-  c.lineWidth=10;
-  while(points.length<3400) {
-    const x=42+rand()*820,y=22+rand()*620;
-    if(!c.isPointInPath(shell,x,y)|| (c.isPointInStroke(cuts,x,y)&&rand()<.88)) continue;
-    const heat=Math.exp(-((x-444)**2/41000+(y-314)**2/21000));
-    points.push({x,y,heat,size:.3+rand()**4*1.35});
+import { brainShape, random } from './brain-shape.js';
+
+const MAX = 2000; // things shown
+const SPOTS = 8; // places lit by an agent at work
+const HOME = { yaw: 0.62, pitch: 0.2, far: 3, x: 0, y: 0, z: 0 };
+const [NEAR, FAR] = [0.02, 20];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+const VERTEX = `#version 300 es
+in vec3 p; in vec3 n; in float f; uniform mat4 m; out vec3 at; out vec3 up; out float fold;
+void main() { at = p; up = n; fold = f; gl_Position = m * vec4(p, 1.); }`;
+const PIXEL = `#version 300 es
+precision highp float;
+in vec3 at; in vec3 up; in float fold; uniform vec3 eye; uniform float within; uniform vec4 spots[${SPOTS}]; out vec4 color;
+void main() {
+  vec3 v = normalize(eye - at), n = normalize(up);
+  if (within > .5 && abs(at.z) < .11) discard;
+  float inside = max(within, step(dot(n, v), -.4));
+  if (inside > .5) n = -n;
+  float light = max(dot(n, normalize(v + vec3(.15, .8, .1))), 0.), edge = pow(1. - max(dot(n, v), 0.), 2.4);
+  vec3 body = mix(vec3(.36, .37, .41), vec3(.1, .1, .115), fold);
+  vec3 c = body * (.16 + .78 * light * light) + edge * vec3(.3, .31, .35) + fold * vec3(.13, .045, .015);
+  c *= 1. - .35 * inside;
+  for (int i = 0; i < ${SPOTS}; i++) { vec3 d = at - spots[i].xyz; c += spots[i].w * exp(-dot(d, d) * 26.) * vec3(.95, .42, .18); }
+  color = vec4(c, 1.);
+}`;
+
+function volume(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true });
+  if (!gl) return null;
+  const { points, normals, folds, faces } = brainShape();
+  const program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, PIXEL]]) {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s, text);
+    gl.compileShader(s);
+    gl.attachShader(program, s);
   }
-  const lines=[];
-  const bins=new Map();
-  for(const a of points) {
-    const i=Math.floor(a.x/36),j=Math.floor(a.y/36),k=i+j*100;
-    const near=[];
-    for(const n of [-101,-100,-99,-1,0,1,99,100,101]) for(const b of bins.get(k+n)||[]) if(distance(a,b)<1350)near.push(b);
-    near.sort((u,v)=>distance(u,a)-distance(v,a));
-    for(const b of near.slice(0,4))lines.push([a,b]);
-    if(!bins.has(k)) bins.set(k,[]);
-    bins.get(k).push(a);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+  for (const [name, data, size] of [['p', points, 3], ['n', normals, 3], ['f', folds, 1]]) {
+    const at = gl.getAttribLocation(program, name);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(at);
+    gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0);
   }
-  return {points,lines,shell,cuts};
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
+  gl.enable(gl.DEPTH_TEST);
+  const [m, eye, spots, within] = ['m', 'eye', 'spots', 'within'].map((x) => gl.getUniformLocation(program, x));
+  return {
+    draw(matrix, from, lit, inside) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(m, false, matrix);
+      gl.uniform3fv(eye, from);
+      gl.uniform4fv(spots, lit);
+      gl.uniform1f(within, Number(inside));
+      gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_INT, 0);
+    },
+    // A lost page keeps its graphics card's memory until this.
+    destroy() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+  };
 }
-function glow(ctx,x,y,r,color) {
-  const g=ctx.createRadialGradient(x,y,0,x,y,r);
-  g.addColorStop(0,color);g.addColorStop(1,'transparent');
-  ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
-}
-function dot(c,x,y,r,color) {
-  c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();
-}
-function stroke(c,a,b) {c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);}
-// quiet: still until an AI works.
-export function cortex(canvas,tag,{onPick,onZoom,quiet=false}) {
-  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),c=base.getContext('2d');
-  const {points,lines,shell,cuts}=layout();
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let w=1,h=1,z=1,scale=1,dx=0,dy=0,drag,hover,focus,filter='',nodes=[],edges=[],paths=[],clock=0,prev=0,raf,paused=reduced.matches||quiet;
-  const rand=random(123);
-  const surface=points.slice().sort((a,b)=>a.y-b.y);
-  const shimmers=points.filter(()=>rand()<.1);
-  function paint() {
-    c.setTransform(base.width/900,0,0,base.height/680,0,0);
-    c.clearRect(0,0,900,680);
-    glow(c,438,310,300,'#81858b26');
-    glow(c,450,304,170,'#f26b2e2b');
-    c.save();c.clip(shell);
-    c.beginPath();
-    for(const [a,b] of lines)stroke(c,a,b);
-    c.strokeStyle='#c3c6cb24';c.lineWidth=.67;c.stroke();
-    c.strokeStyle='#c3c6cb26';c.lineWidth=1;c.stroke(cuts);
-    c.restore();
-    for(const p of points)dot(c,p.x,p.y,p.size,p.heat>.5?'#c3c6cb5c':'#c3c6cb38');
-    c.setLineDash([1,5]);c.lineWidth=1.6;c.strokeStyle='#a6a9ae70';c.stroke(shell);c.setLineDash([]);
-    for(const type of [false,true]) {
-      c.beginPath();
-      for(const [a,b] of edges)if((a.heat+b.heat>.85)===type)stroke(c,a,b);
-      c.lineWidth=type?.8:.65;c.strokeStyle=type?'#ededeb2e':'#ededeb1c';c.stroke();
-    }
-    for(const n of nodes){
-      const active=!filter || n.group===filter;
-      if(!active)c.globalAlpha=.12;
-      dot(c,n.x,n.y,n.r+1.2,'#18191b');dot(c,n.x,n.y,n.r,n.color);
-      c.globalAlpha=1;
-    }
+
+// back: the canvas of the volume. canvas: the one drawn over it, that takes the mouse. quiet: still until an agent works.
+export function cortex(back, canvas, tag, { onPick, onArea, onZoom, quiet = false }) {
+  const ctx = canvas.getContext('2d');
+  let solid = volume(back); // null without a graphics card: points then
+  back.addEventListener('webglcontextlost', () => { solid = null; if (paused) draw(); });
+  const { surface } = brainShape();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const cam = { ...HOME };
+  let goal = null; // where the view is going
+  let view = null;
+  let [w, h] = [0, 0];
+  let nodes = [];
+  let edges = [];
+  let areas = [];
+  let places = new Map();
+  let active = new Map();
+  let filter = '';
+  let hover = null;
+  let focus = null;
+  let drag = null;
+  let touched = 0;
+  let paused = reduced.matches || quiet;
+  let clock = 0;
+  let last = 0;
+  let raf = null;
+  let gone = false;
+
+  function look() {
+    const [cy, sy, cp, sp] = [Math.cos(cam.yaw), Math.sin(cam.yaw), Math.cos(cam.pitch), Math.sin(cam.pitch)];
+    const toEye = [sy * cp, sp, cy * cp];
+    const right = [cy, 0, -sy];
+    const up = [-sy * sp, cp, -cy * sp];
+    const at = [cam.x, cam.y, cam.z];
+    const dot = (a) => a[0] * at[0] + a[1] * at[1] + a[2] * at[2];
+    // A wider eye once inside.
+    const zoom = (0.46 + 0.76 * clamp((cam.far - 0.4) / 1.4, 0, 1)) * Math.min(w, h * 1.25);
+    view = { toEye, right, up, zoom, off: [dot(right), dot(up), dot(toEye)], eye: at.map((x, i) => x + toEye[i] * cam.far) };
+    const [ex, ey, ez] = view.eye;
+    view.inside = ex * ex + ((ey - 0.1) / 0.62) ** 2 + (ez / 0.74) ** 2 < 0.92;
   }
-  let locations=new Map(),active=new Map();
-  function load(data,links,domain='') {
-    filter=domain;
-    const randomPos=random(321);
-    if(!locations.size)locations=positions(data,surface,random(321));
-    const extra=data.slice(0,2000).filter(n=>!locations.has(n.id));
-    if(extra.length){
-      const taken=new Set(locations.values());
-      const available=surface.filter(p=>!taken.has(p));
-      if(extra.length>available.length)locations=positions(data,surface,random(321));
-      else for(const [id,p] of positions(extra,available,random(17)))locations.set(id,p);
+  // On the page: { x, y, depth }, or null behind the eye.
+  function see(p) {
+    const { toEye: b, right: r, up: u, off, zoom } = view;
+    const depth = cam.far - (b[0] * p.x + b[1] * p.y + b[2] * p.z - off[2]);
+    if (depth < 0.05) return null;
+    return { x: w / 2 + zoom * (r[0] * p.x + r[1] * p.y + r[2] * p.z - off[0]) / depth, y: h / 2 - zoom * (u[0] * p.x + u[1] * p.y + u[2] * p.z - off[1]) / depth, depth };
+  }
+  // From inside, everything around is in view.
+  const inFront = (p) => view.inside || p.nx * (view.eye[0] - p.x) + p.ny * (view.eye[1] - p.y) + p.nz * (view.eye[2] - p.z) > 0;
+  function matrix() {
+    const { toEye: b, right: r, up: u, off, zoom } = view;
+    const [sx, sy, k, c] = [2 * zoom / w, 2 * zoom / h, (FAR + NEAR) / (FAR - NEAR), -2 * FAR * NEAR / (FAR - NEAR)];
+    const far = cam.far + off[2];
+    return new Float32Array([0, 1, 2].flatMap((i) => [r[i] * sx, u[i] * sy, -b[i] * k, -b[i]]).concat([-off[0] * sx, -off[1] * sy, far * k + c, far]));
+  }
+
+  function load(data, links, domain = '') {
+    filter = domain;
+    const some = data.slice(0, MAX);
+    if (some.some((n) => !places.has(n.id))) {
+      const taken = new Set(places.values());
+      const free = surface.filter((p) => !taken.has(p));
+      const news = some.filter((n) => !places.has(n.id));
+      if (!places.size || news.length > free.length) places = positions(data, surface, random(321));
+      else for (const [id, p] of positions(news, free, random(17))) places.set(id, p);
     }
-    const size=data.length<60?1.9:data.length<300?1.4:1;
-    nodes=data.slice(0,2000).map(d=>{
-      const p=locations.get(d.id);
-      return {...p,...d,r:size*(1.6+randomPos()**4*2+Math.min(4,Math.sqrt(d.degree)*.7))};
+    const size = data.length < 60 ? 1.7 : data.length < 300 ? 1.3 : 1;
+    nodes = some.map((d) => ({ ...places.get(d.id), ...d, r: size * (2 + Math.min(3.2, Math.sqrt(d.degree) * 0.75)) }));
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const shown = (n) => !domain || n.group === domain;
+    edges = links.map((e) => [byId.get(e.from), byId.get(e.to)]).filter(([a, b]) => a && b && (shown(a) || shown(b))).slice(0, 6000);
+    // The name of a part of the project, on the file nearest to its middle.
+    const groups = new Map();
+    for (const n of nodes) if (n.area && !n.task && n.type !== 'fiche' && shown(n)) groups.set(n.area, [...(groups.get(n.area) || []), n]);
+    areas = [...groups].filter(([, its]) => its.length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 9).map(([name, its]) => {
+      const mid = ['x', 'y', 'z'].map((k) => its.reduce((sum, n) => sum + n[k], 0) / its.length);
+      const near = (n) => Math.hypot(n.x - mid[0], n.y - mid[1], n.z - mid[2]);
+      return { name, at: its.reduce((a, b) => (near(b) < near(a) ? b : a)) };
     });
-    const map=new Map(nodes.map(n=>[n.id,n]));
-    edges=links.map(e=>[map.get(e.from),map.get(e.to)]).filter(([a,b])=>a&&b&&(!domain||a.group===domain||b.group===domain)).slice(0,6500);
-    paths=edges.filter(([a,b])=>distance(a,b)>2500).slice(0,22);
-    hover=focus=null;paint();draw();
+    hover = null;
+    focus = focus && byId.get(focus.id) || null;
+    draw();
   }
-  function resize(){
-    w=canvas.clientWidth;h=canvas.clientHeight;
-    if(!w||!h)return;
-    const d=Math.min(devicePixelRatio,2);
-    canvas.width=w*d;canvas.height=h*d;
-    base.width=1800;base.height=1360;
-    ctx.setTransform(d,0,0,d,0,0);
-    scale=Math.min(w/847,h/643);
-    paint();draw();
+
+  function resize() {
+    [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    if (!w || !h) return;
+    const d = Math.min(devicePixelRatio, 2);
+    for (const c of [canvas, back]) { c.width = w * d; c.height = h * d; }
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    draw();
   }
-  function draw(){
-    ctx.clearRect(0,0,w,h);ctx.save();
-    ctx.translate(w/2+dx,h/2+dy);ctx.scale(scale*z,scale*z);ctx.translate(-450,-337);
-    ctx.drawImage(base,0,0,900,680);
-    for(let i=0;i<shimmers.length;i++){
-      const n=shimmers[i];ctx.globalAlpha=(1+Math.sin(i*927+clock*.002))*.2;
-      dot(ctx,n.x,n.y,n.size+1,'#ededeb');
+
+  const disc = (x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); };
+  function sign(text, x, y, color, border) {
+    const wide = ctx.measureText(text).width + 14;
+    const box = { x: x - wide / 2, y: y - 10, w: wide, h: 20 };
+    ctx.beginPath();
+    ctx.roundRect(box.x, box.y, box.w, box.h, 6);
+    ctx.fillStyle = '#18191bd9';
+    ctx.fill();
+    if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y + 0.5);
+    return box;
+  }
+
+  function draw() {
+    if (!w || !h || gone) return;
+    look();
+    const pulse = 0.5 + 0.5 * Math.sin(clock * 0.004);
+    const working = nodes.filter((n) => active.has(n.id) && (!filter || n.group === filter));
+    if (solid) {
+      const lit = new Float32Array(SPOTS * 4);
+      working.slice(0, SPOTS).forEach((n, i) => lit.set([n.x, n.y, n.z, 0.35 + 0.35 * pulse], i * 4));
+      solid.draw(matrix(), view.eye, lit, view.inside);
     }
-    ctx.globalAlpha=1;
-    ctx.globalCompositeOperation='lighter';
-    for(let i=0;i<paths.length;i++){
-      const [a,b]=paths[i],t=(clock*(.00019+(i%6)*.000025)+i*.38196)%1;
-      const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
-      ctx.globalAlpha=Math.sin(t*Math.PI);
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-(b.x-a.x)*.065,y-(b.y-a.y)*.065);
-      ctx.strokeStyle='#ff935fb0';ctx.lineWidth=1.2;ctx.stroke();
-      glow(ctx,x,y,9,'#ff935fa0');dot(ctx,x,y,1.55,'#ffd0b8');
-    }
-    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-    for(const item of nodes)if(active.has(item.id)&&(!filter||filter===item.group)){
-      ctx.beginPath();ctx.arc(item.x,item.y,10+Math.sin(clock*.005)*2,0,Math.PI*2);
-      ctx.strokeStyle='#ff935f';ctx.lineWidth=2;ctx.stroke();
-      dot(ctx,item.x,item.y,4,'#ffd0b8');
-    }
-    const n=hover||focus;
-    if(n){
+    ctx.clearRect(0, 0, w, h);
+    if (!solid) for (const p of surface) { const s = see(p); if (s) { ctx.fillStyle = inFront(p) ? '#c3c6cb80' : '#c3c6cb1f'; ctx.fillRect(s.x, s.y, 1.6, 1.6); } }
+    for (const n of nodes) { n.s = see(n); n.front = inFront(n); n.k = n.s ? clamp(2.6 / n.s.depth, 0.6, 3) : 0; }
+    // The links go through the brain, those of the thing looked at stand out.
+    const chosen = hover || focus;
+    const line = (list, color, width) => {
       ctx.beginPath();
-      for(const [a,b] of edges)if(a===n||b===n)stroke(ctx,a,b);
-      ctx.strokeStyle='#ededebb0';ctx.lineWidth=1.2;ctx.stroke();
-      ctx.beginPath();ctx.arc(n.x,n.y,13+Math.sin(clock*.004)*2,0,Math.PI*2);ctx.strokeStyle='#ededeb';ctx.stroke();
-      dot(ctx,n.x,n.y,Math.max(6,n.r),n.color);
+      for (const [a, b] of list) if (a.s && b.s) { ctx.moveTo(a.s.x, a.s.y); ctx.lineTo(b.s.x, b.s.y); }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    line(edges.filter(([a, b]) => a.front && b.front), chosen ? '#ededeb1a' : '#ededeb3d', 0.8);
+    line(edges.filter(([a, b]) => !(a.front && b.front)), '#ededeb12', 0.7);
+    for (const pass of [false, true]) {
+      for (const n of nodes) {
+        if (!n.s || n.front !== pass) continue;
+        ctx.globalAlpha = filter && n.group !== filter ? 0.08 : n.front ? 1 : 0.2;
+        if (n.front) disc(n.s.x, n.s.y, n.r * n.k + 1.3, '#121315');
+        disc(n.s.x, n.s.y, n.r * n.k, n.color);
+      }
     }
-    ctx.restore();
-    tag.hidden=!n;
-    if(n){
-      tag.textContent=n.name+(active.has(n.id)?' · '+[...active.get(n.id)].join(', '):'');
-      tag.style.left=Math.max(86,Math.min(w-86,(n.x-450)*scale*z+w/2+dx))+'px';
-      tag.style.top=canvas.offsetTop+Math.max(32,(n.y-337)*scale*z+h/2+dy-23)+'px';
+    ctx.globalAlpha = 1;
+    if (chosen?.s) {
+      line(edges.filter(([a, b]) => a === chosen || b === chosen), '#ff935fd0', 1.4);
+      for (const n of chosen.near || []) { const o = nodes.find((x) => x.id === n.id); if (o?.s) disc(o.s.x, o.s.y, o.r * o.k + 1, o.color); }
+      disc(chosen.s.x, chosen.s.y, chosen.r * chosen.k + 4, '#ededeb');
+      disc(chosen.s.x, chosen.s.y, chosen.r * chosen.k + 2, chosen.color);
+    }
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Two names never cover each other: the agents at work go first.
+    const boxes = [];
+    const write = (n, text, color, border) => {
+      const wide = ctx.measureText(text).width + 14;
+      const [x, y] = [n.s.x, n.s.y - n.r * n.k - 17];
+      if (boxes.some((o) => Math.abs(o.x + o.w / 2 - x) < (o.w + wide) / 2 + 4 && Math.abs(o.y + 10 - y) < 23)) return null;
+      const box = sign(text, x, y, color, border);
+      boxes.push(box);
+      return box;
+    };
+    for (const n of working) {
+      if (!n.s) continue;
+      ctx.beginPath();
+      ctx.arc(n.s.x, n.s.y, n.r * n.k + 5 + pulse * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff935f';
+      ctx.globalAlpha = n.front ? 1 : 0.4;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      if (n !== chosen) write(n, `${[...active.get(n.id)].join(', ')} · ${n.name}`, '#ffd0b8', '#f26b2e');
+    }
+    for (const a of areas) a.box = a.at.front && a.at.s && a.at !== chosen && !quiet ? write(a.at, a.name, '#ededeb', '#ffffff24') : null;
+    tag.hidden = !chosen?.s;
+    if (chosen?.s) {
+      tag.textContent = chosen.name + (active.has(chosen.id) ? ` · ${[...active.get(chosen.id)].join(', ')}` : '');
+      tag.style.left = `${clamp(chosen.s.x, 90, w - 90)}px`;
+      tag.style.top = `${canvas.offsetTop + clamp(chosen.s.y - chosen.r * chosen.k - 9, 32, h)}px`;
     }
   }
-  function frame(t){
-    if(w&&h&&!paused&&!document.hidden&&t-prev>=32){clock+=Math.min(60,t-prev);prev=t;draw();}
-    if(!paused)raf=requestAnimationFrame(frame);
+
+  function frame(t) {
+    raf = null;
+    if (gone) return;
+    const dt = Math.min(60, t - last);
+    if (t - last >= 30 && !document.hidden && w) {
+      last = t;
+      if (!paused) clock += dt;
+      if (goal) {
+        let left = 0;
+        for (const k of Object.keys(goal)) { const d = goal[k] - cam[k]; cam[k] += reduced.matches ? d : d * Math.min(1, dt * 0.008); left += Math.abs(goal[k] - cam[k]); }
+        if (left < 0.004) goal = null;
+        said();
+      } else if (!paused && !drag && !hover && !focus && t - touched > 3000) cam.yaw += dt * 0.00009;
+      draw();
+    }
+    if (!paused || goal) wake();
+  }
+  function wake() { if (raf === null && !gone) raf = requestAnimationFrame(frame); }
+  const said = () => onZoom(Math.round(100 * HOME.far / cam.far));
+  function moved() { touched = performance.now(); goal = null; said(); if (paused) draw(); }
+  function fly(to) { goal = to; wake(); }
+  // The side of the brain where it is, facing the person.
+  function face(n) {
+    let yaw = Math.atan2(n.x * 0.7 + n.nx, n.z * 0.9 + n.nz);
+    yaw += Math.round((cam.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI;
+    fly({ yaw, pitch: clamp(Math.asin(clamp((n.y + n.ny) / 1.7, -0.9, 0.9)), -1.2, 1.2), far: Math.min(cam.far, 2.3), x: 0, y: 0, z: 0 });
+  }
+  function slide(dx, dy, ahead = 0) {
+    const { right, up, toEye } = view;
+    ['x', 'y', 'z'].forEach((k, i) => { cam[k] = clamp(cam[k] + right[i] * dx + up[i] * dy - toEye[i] * ahead, -2, 2); });
+    moved();
   }
   function zoom(factor) {
-    if(!factor){z=1;dx=dy=0;}else z=Math.min(3.2,Math.max(.7,z*factor));
-    onZoom(Math.round(z*100));draw();
+    if (!factor) { fly({ ...HOME, yaw: HOME.yaw + Math.round((cam.yaw - HOME.yaw) / (2 * Math.PI)) * 2 * Math.PI }); return; }
+    cam.far = clamp(cam.far / factor, 0.3, 6);
+    moved();
   }
-  function hit(e){
-    const box=canvas.getBoundingClientRect();
-    const point={x:(e.clientX-box.left-w/2-dx)/(scale*z)+450,y:(e.clientY-box.top-h/2-dy)/(scale*z)+337};
-    let best=(14/(scale*z))**2,found=null;
-    for(const n of nodes)if(!filter||n.group===filter){
-      const d=distance(point,n);if(d<best){best=d;found=n;}
+
+  const spot = (e) => { const box = canvas.getBoundingClientRect(); return { x: e.clientX - box.left, y: e.clientY - box.top }; };
+  function hit(e) {
+    const m = spot(e);
+    let best = 15;
+    let found = null;
+    for (const n of nodes) {
+      if (!n.s || !n.front || (filter && n.group !== filter)) continue;
+      const d = Math.hypot(n.s.x - m.x, n.s.y - m.y) - n.r * n.k * 0.5;
+      if (d < best) { best = d; found = n; }
     }
     return found;
   }
-  canvas.onpointermove=e=>{
-    if(drag){dx=drag.dx+e.clientX-drag.x;dy=drag.dy+e.clientY-drag.y;hover=null;}
-    else hover=hit(e);
-    canvas.style.cursor=drag?'grabbing':hover?'pointer':'grab';draw();
+  const area = (e) => { const m = spot(e); return areas.find((a) => a.box && m.x > a.box.x && m.x < a.box.x + a.box.w && m.y > a.box.y && m.y < a.box.y + a.box.h); };
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); drag = { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], slide: e.button !== 0 || e.shiftKey }; };
+  canvas.onpointermove = (e) => {
+    if (!drag) {
+      const name = area(e);
+      const now = name ? null : hit(e);
+      canvas.style.cursor = name || now ? 'pointer' : 'grab';
+      if (now !== hover) { hover = now; if (paused) draw(); }
+      return;
+    }
+    const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+    [drag.x, drag.y] = [e.clientX, e.clientY];
+    canvas.style.cursor = 'grabbing';
+    hover = null;
+    if (drag.slide) { slide(-dx * cam.far / view.zoom, dy * cam.far / view.zoom); return; }
+    cam.yaw -= dx * 0.0065;
+    cam.pitch = clamp(cam.pitch + dy * 0.0065, -1.45, 1.45);
+    moved();
   };
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,dx,dy};};
-  canvas.onpointerup=e=>{
-    if(drag&&Math.hypot(drag.x-e.clientX,drag.y-e.clientY)<5){focus=hit(e);onPick(focus);}
-    drag=null;draw();
+  canvas.onpointerup = (e) => {
+    const still = drag && Math.hypot(drag.from[0] - e.clientX, drag.from[1] - e.clientY) < 5;
+    drag = null;
+    if (!still) return;
+    const name = area(e);
+    if (name) { face(name.at); onArea(name.name); return; }
+    focus = hit(e);
+    onPick(focus);
+    draw();
   };
-  canvas.onpointercancel=()=>{drag=null;};
-  canvas.onpointerleave=()=>{hover=null;draw();};
-  canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.12:1/1.12);};
-  function toggle(){paused=!paused;draw();cancelAnimationFrame(raf);if(!paused)raf=requestAnimationFrame(frame);}
-  const observer=new ResizeObserver(resize);observer.observe(canvas);resize();frame(0);
-  return {load,zoom,live(files){active=files;if(quiet&&!reduced.matches&&paused===files.size>0)toggle();draw();},select(id){focus=nodes.find(n=>n.id===id);hover=null;draw();},
-    get paused(){return paused;},toggle,
-    destroy(){paused=true;cancelAnimationFrame(raf);observer.disconnect();}};
+  canvas.onpointercancel = () => { drag = null; };
+  canvas.onpointerleave = () => { if (hover) { hover = null; draw(); } };
+  canvas.onwheel = (e) => { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0016)); };
+  const KEYS = { ArrowLeft: () => { cam.yaw -= 0.12; moved(); }, ArrowRight: () => { cam.yaw += 0.12; moved(); }, ArrowUp: () => { cam.pitch = clamp(cam.pitch + 0.1, -1.45, 1.45); moved(); }, ArrowDown: () => { cam.pitch = clamp(cam.pitch - 0.1, -1.45, 1.45); moved(); },
+    KeyW: () => slide(0, 0, 0.09), KeyS: () => slide(0, 0, -0.09), KeyA: () => slide(-0.07, 0), KeyD: () => slide(0.07, 0), KeyE: () => slide(0, 0.07), KeyQ: () => slide(0, -0.07), Home: () => zoom(0) };
+  canvas.onkeydown = (e) => { if (KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); KEYS[e.code](); } };
+  canvas.tabIndex = 0;
+
+  function toggle() { paused = !paused; draw(); wake(); }
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  resize();
+  wake();
+  return {
+    load, zoom, toggle,
+    live(files) { active = files; if (quiet && !reduced.matches && paused === files.size > 0) toggle(); draw(); },
+    select(id) { const n = nodes.find((x) => x.id === id) || null; if (n && n !== focus) face(n); focus = n; hover = null; draw(); },
+    goTo(name) { const a = areas.find((x) => x.name === name)?.at || nodes.find((n) => n.area === name); if (a) face(a); },
+    // Where a thing is on the page, for a test.
+    at: (id) => { const n = nodes.find((x) => x.id === id); return n?.s && { ...n.s, front: n.front, yaw: cam.yaw, far: cam.far }; },
+    get paused() { return paused; },
+    destroy() { gone = true; cancelAnimationFrame(raf); observer.disconnect(); solid?.destroy(); },
+  };
 }

@@ -17,7 +17,7 @@
   const say = (s, text) => window.brique.term.send(s.id, text);
 
   const project = await window.brique.projects.create({ name: 'Equipe Arrets ' + Date.now() });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
   const chief = agents()[0];

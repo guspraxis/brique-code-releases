@@ -2,17 +2,19 @@
 // and « Signaler un problème », a ready report (version, PC, what happened, Brique's log) to paste to whoever helps.
 // Also « Ctrl+K »: type a few letters to go to a game, a tab or a page.
 import { h, icon, toast, modal } from './ui.js';
-import { state, update, newTalk } from './store.js';
-import { startAgent } from './agents.js';
+import { state, update, newAgent } from './store.js';
+import { reopenTalk } from './agents.js';
 import { openInFiles } from './files.js';
 import { keyWindow } from './cles-ui.js';
 import { folderWindow, readFolders } from './lieu-ui.js';
 
 const GLOSSARY = [
-  ['IA', 'Claude Code, Codex, Antigravity… Chacune travaille dans ton projet avec ton abonnement. Une IA peut en lancer d’autres pour l’aider : ses aides.'],
-  ['Projets', 'L’accueil : tous tes projets, leurs IA ouvertes, où en est leur plan. Le menu « … » épingle, renomme ou supprime.'],
+  ['Agent', 'Une conversation avec une IA (Claude Code, Codex, Antigravity…), qui travaille dans ton projet avec ton abonnement. Tu peux en lancer plusieurs, et chacun peut lancer des sous-agents.'],
+  ['Projets', 'L’accueil : tous tes projets, leurs agents, où en sont leurs tâches. Le menu « … » épingle, renomme ou supprime.'],
+  ['Projet', 'La page d’un projet. Écris une demande, « Lancer », et l’agent démarre : la zone est libre pour le suivant. En dessous : ce que fait chaque agent, ce qui reste à faire, GitHub.'],
+  ['Tâches', 'Ce qu’il reste à faire. « Lancer un agent » sur une tâche : elle passe dans « En cours », puis dans « Fini » quand il l’a vérifiée.'],
   ['En direct', 'Les conversations de tous tes projets, côte à côte. Tu lis et tu réponds sans changer de page.'],
-  ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. En haut à droite : toutes côte à côte, une seule, ou les vrais terminaux.'],
+  ['Agents', 'L’onglet où tu parles à tes agents : ta demande, ce qu’ils font, leurs captures d’écran, leur réponse, les fichiers changés. En haut à droite : tous côte à côte, un seul, ou les vrais terminaux.'],
   ['Cerveau', 'Tout ce que Brique sait du projet : ses fichiers, tes règles, ce que les IA ont appris et ce qui a été fait. En onglet, ou à côté de ton travail avec Ctrl + B.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
   ['Clé API', 'Le mot de passe d’un service (ElevenLabs, OpenAI…) pour ton projet. Rangée dans Connexions › Clés : ton projet s’en sert, tes IA ne la voient pas.'],
@@ -21,7 +23,7 @@ const GLOSSARY = [
 ];
 
 const SHORTCUTS = [
-  ['Ctrl + N', 'Nouvelle conversation'],
+  ['Ctrl + N', 'Nouvel agent'],
   ['Ctrl + B', 'Ouvrir ou fermer le cerveau à côté'],
   ['Ctrl + K', 'Tout retrouver : projet, page, fichier, dossier du PC, phrase dite à une IA'],
   ['F8', 'Parler au lieu d’écrire (dictée)'],
@@ -82,16 +84,15 @@ export function initPalette(list) {
       e.preventDefault();
       openPalette();
     }
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !document.querySelector('.modal')) { e.preventDefault(); newTalk(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !document.querySelector('.modal')) { e.preventDefault(); newAgent(); }
   });
 }
 
 // The conversation found: its project, then itself.
 async function reopen(c, games) {
-  if (state.project?.id !== c.projectId) await window.__brique.openProject(games.find((g) => g.id === c.projectId), { ready: false });
+  if (state.project?.id !== c.projectId) await window.__brique.openProject(games.find((g) => g.id === c.projectId), { ready: false, tab: 'swarm' });
   if (state.project?.id !== c.projectId) return;
-  update({ view: 'workspace', tab: 'swarm' });
-  await startAgent(c.agentId, { conversation: c.id });
+  await reopenTalk(c);
 }
 
 export async function openPalette() {
@@ -112,7 +113,7 @@ export async function openPalette() {
       { label: 'Ajouter une clé', hint: 'API, token', icon: 'plus', run: () => keyWindow() },
       { label: 'Ouvrir un dossier du PC', hint: 'Un projet que tu as déjà', icon: 'folder', run: async () => { const p = await folderWindow(); if (p) window.__brique.openProject(p); } },
     ]),
-    { label: 'Nouvelle conversation', hint: 'Ctrl N', icon: 'plus', run: newTalk },
+    { label: 'Nouvel agent', hint: 'Ctrl N', icon: 'plus', run: newAgent },
     { label: 'Réglages', hint: 'La tablette, les mises à jour, le journal', icon: 'gear', run: go({ view: 'settings' }) },
     ...(window.brique.web ? [] : [{ label: 'Skills', hint: 'Des façons de faire et des règles, pour toutes tes IA', icon: 'bolt', run: go({ view: 'skills' }) }]),
     { label: 'Bien démarrer', hint: 'Vérifier l’installation', icon: 'check', run: go({ view: 'setup' }) },

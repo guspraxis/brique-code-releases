@@ -14,7 +14,7 @@
   const ready = (test) => until(() => agents().some((s) => s.status === 'ready' && test(s)));
 
   const project = await window.brique.projects.create({ name: `Modeles ${Date.now()}` });
-  await b.openProject(project);
+  await b.openProject(project, { tab: 'swarm' });
   check(await until(() => button()?.textContent === 'Opus 9'), `the account's model is said (${button()?.textContent})`);
   button().click();
   check(menu().querySelectorAll('[data-modele]').length === 3, 'its models, and the account’s');
@@ -27,8 +27,8 @@
   check(button().textContent === 'Opus 9 · Moyen', button().textContent);
   check(await until(async () => (await window.brique.agents.modeles('claude')).choix.effort === 'medium'), 'kept');
 
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await ready((s) => has(s, 'opus', 'medium')), 'started with it');
   const first = agents()[0];
 

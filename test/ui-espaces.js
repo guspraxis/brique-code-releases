@@ -13,13 +13,13 @@
   const tab = (label) => [...document.querySelectorAll('.tab')].find((t) => t.textContent.startsWith(label)).click();
   const card = () => document.querySelector('.change-card');
 
-  await b.openProject(await window.brique.projects.create({ name: 'Copies' }));
+  await b.openProject(await window.brique.projects.create({ name: 'Copies' }), { tab: 'swarm' });
   document.querySelector('.agent-pick').click();
   check(await until(() => agents()[0]?.status === 'ready'), 'chief ready');
   const chief = agents()[0];
   check(!chief.meta.espace, 'the chief works in the project');
-  document.querySelector('.side-new').click();
-  document.querySelector('.agent-pick').click();
+  document.querySelector('.add-ai').click();
+  document.querySelector('.pane-menu [data-ia=claude]').click();
   check(await until(() => agents().length === 2 && agents()[1].status === 'ready'), 'second agent ready');
   check(!agents()[1].meta.espace, 'the second one works in the project too');
   const started = await window.brique.term.startAgent({ projectId: b.state.project.id, agentId: agents()[1].meta.agentId, team: 'menu', cols: 100, rows: 30 });

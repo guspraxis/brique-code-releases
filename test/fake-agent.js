@@ -5,6 +5,7 @@
 // - "FAIRE <path>" as a helper's task: it writes that file;
 // - "EQUIPE <json>" calls Brique's MCP tool « equipe » with these arguments, through the project's own MCP server;
 // - "APERCU <json>", "WEB <json>": the same for the tools « apercu » and « web »;
+// - "IMAGE <path>" makes a small picture and looks at it; "SOUS-AGENT <s> <name>" starts one for that many seconds;
 // - "ATTENDRE <s>" works that many seconds (a long task: Brique counts a task as finished after 8 s of work), also
 //   inside a helper's brief;
 // - "QUESTIONS" asks its terminal what CLIs ask: where the cursor is, what terminal it is, its status (ConPTY answers
@@ -82,6 +83,17 @@ function actLike(text) {
       if (tool[1] !== 'EQUIPE') { uses('z', `mcp__Brique__${tool[1].toLowerCase()}`, input); gives('z', content); }
       process.stdout.write(`\r\nOutil : ${content.map((c) => c.text || c.type).join(' / ').replace(/\s+/g, ' ')}\r\n> `);
     });
+  }
+  const image = /^IMAGE (\S+)/.exec(text)?.[1];
+  if (image) {
+    fs.writeFileSync(path.resolve(image), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64'));
+    uses('i', 'Read', { file_path: path.resolve(image) }); gives('i', 'vu');
+  }
+  const sub = /^SOUS-AGENT (\d+) (.+)/.exec(text);
+  if (sub) {
+    const now = turn;
+    uses('s', 'Task', { description: sub[2], prompt: sub[2] });
+    setTimeout(() => { const then = turn; turn = now; gives('s', 'fait'); turn = then; }, sub[1] * 1000);
   }
   const task = /Ta tâche : FAIRE (\S+)/.exec(text); // a helper that changes a file
   if (task) {
