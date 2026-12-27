@@ -241,6 +241,22 @@ function keyKept(root) {
   return wrong;
 }
 
+// « Internet »: a site of the web, on this PC.
+const SITE = Number(process.env.BRIQUE_UI_SITE_PORT) || 41873;
+function siteFake() {
+  const site = (port) => {
+    const page = (title, body) => `<!doctype html><title>${title}</title><nav><a href="/">Accueil</a><a href="/tarifs">Tarifs</a></nav><main>${body}</main><footer>Mentions du pied</footer>`;
+    const pages = {
+      '/': page('Guitares', `<h1>Guitares</h1>${Array.from({ length: 400 }, (_, i) => `<p>Modèle ${i}, une guitare comme une autre.</p>`).join('')}<p>Livraison offerte dès 80 euros.</p>`),
+      '/tarifs': page('Tarifs', '<h1>Tarifs</h1><p>La folk coûte 210 euros.</p><input placeholder="Un modèle"><input type="password" placeholder="Code"><button onclick="document.querySelector(\'#r\').textContent=\'Trouvé : \'+document.querySelector(\'input\').value">Chercher</button><p id="r"></p><a href="http://127.0.0.1:9/box">Ma box</a>'),
+    };
+    require('http').createServer((q, r) => { r.writeHead(pages[q.url] ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }); r.end(pages[q.url] || page('Perdu', 'Rien ici')); }).listen(Number(port), '127.0.0.1');
+    setTimeout(() => process.exit(), 170000);
+  };
+  spawn(process.execPath, ['-e', `(${site})(process.argv[1])`, String(SITE)], { stdio: 'ignore' }).unref();
+  return { BRIQUE_FAKE_WEB: `http://127.0.0.1:${SITE}` };
+}
+
 // « Skills »: a folder the person chooses, then what a project got.
 const skillFolder = path.join(os.tmpdir(), `brique-skill-${process.pid}`);
 function skillFiles() {
@@ -282,6 +298,7 @@ const tests = [
   { name: 'skills', script: 'ui-skills.js', env: { BRIQUE_FAKE_FOLDER: skillFolder }, setup: skillFiles, after: skillsGiven },
   { name: 'tools', script: 'ui-outils.js' },
   { name: 'eyes', script: 'ui-yeux.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
+  { name: 'internet', script: 'ui-web.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' }, envFor: siteFake, data: { SITE: `http://127.0.0.1:${SITE}` } },
   { name: 'github', script: 'ui-github.js', envFor: gitHubFake, after: gitHubSent },
   { name: 'limits', script: 'ui-limites.js' },
   { name: 'team helpers that stop', script: 'ui-team-stops.js' },

@@ -170,7 +170,7 @@ class Fil {
       const all = result.structuredPatch.flatMap((p) => p.lines || []);
       Object.assign(more, { plus: all.filter((l) => l[0] === '+').length, minus: all.filter((l) => l[0] === '-').length, lines: all.slice(0, MAX_LINES).map((l) => cut(l, 500)) });
     }
-    if (['lancer', 'outil', 'apercu', 'github', 'aide', 'question', 'memoire'].includes(item.kind) || b.is_error) this.output(item, out, more);
+    if (['lancer', 'outil', 'apercu', 'web', 'github', 'aide', 'question', 'memoire'].includes(item.kind) || b.is_error) this.output(item, out, more);
     this.change(item, more);
   }
 
@@ -266,7 +266,7 @@ function command(text, why) {
   return { kind: 'lancer', what: cut(String(why || c).split('\n')[0], 160), detail: cut(c, MAX_OUT), test: TEST_COMMAND.test(c) || undefined };
 }
 
-const STEPS = { cliquer: 'clic sur', ecrire: 'écrit dans', touche: 'touche', aller: 'page', defiler: 'défile', attendre: 'attend', taille: 'taille', recharger: 'recharge', relancer: 'relance', arreter: 'ferme' };
+const STEPS = { cliquer: 'clic sur', ecrire: 'écrit dans', touche: 'touche', aller: 'page', defiler: 'défile', attendre: 'attend', taille: 'taille', recharger: 'recharge', relancer: 'relance', arreter: 'ferme', retour: 'page d’avant' };
 
 function tool(name, x) {
   const [, server, own] = /^(?:mcp__)?([\w-]+?)__(.+)$/.exec(name || '') || [null, '', name || 'outil'];
@@ -276,6 +276,7 @@ function tool(name, x) {
     const steps = (Array.isArray(x.etapes) ? x.etapes : []).map((s) => [STEPS[s?.action] || s?.action, s?.quoi && `« ${s.quoi} »`].filter(Boolean).join(' '));
     return { kind: 'apercu', what: cut(steps.join(', '), 160), detail: '' };
   }
+  if (/^brique$/i.test(server) && own === 'web') return { kind: 'web', what: cut([x.page, x.trouver && `« ${x.trouver} »`, ...(Array.isArray(x.etapes) ? x.etapes : []).map((s) => [STEPS[s?.action] || s?.action, s?.quoi && `« ${s.quoi} »`].filter(Boolean).join(' '))].filter(Boolean).join(', '), 160) };
   if (/^brique$/i.test(server) && own === 'outils') return { kind: 'outil', what: [x.service || 'un service', x.outil && String(x.outil).replace(/[_-]/g, ' ')].filter(Boolean).join(' · '), detail };
   if (/^brique$/i.test(server) && own === 'cles') return { kind: 'outil', what: ['Clés', { voir: 'celles du projet', demander: `demande ${x.nom || x.service || ''}`, appeler: `essaie ${x.nom || ''}` }[x.action]].filter(Boolean).join(' · '), detail };
   if (/^brique$/i.test(server) && own === 'memoire') return { kind: 'memoire', what: x.action || '', detail };

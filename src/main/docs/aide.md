@@ -51,6 +51,10 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   Les IA s'en servent aussi : elles ouvrent ton site, cliquent, écrivent, changent la taille et lisent les erreurs, dans une
   fenêtre cachée à elles. Une app Electron se teste pareil. Un autre programme : elles voient sa fenêtre (sous Windows) et ce
   qu'il dit, sans cliquer.
+- **Internet** : les IA cherchent sur Internet, ouvrent des pages, cliquent et écrivent, dans une fenêtre cachée. Elles lisent
+  surtout du texte, court, pour peu de tokens. Clique la ligne « A regardé sur Internet » pour voir ce qu'elles ont lu.
+  Aucun de tes comptes n'y est connecté : une page qui demande de se connecter, c'est à toi de l'ouvrir. Certains sites
+  refusent les robots. Un projet reçu d'une autre personne attend « J'ai regardé ce projet ».
 - **Historique** : trois pages. Le nombre sur l'onglet, c'est le travail qui attend ton avis.
   - **Versions et demandes** : les versions du code, les demandes faites, les tokens et les copies du jour. « Résultats
     par IA » compare tes IA et leurs modèles, « Comparaisons » garde les demandes données à deux IA.

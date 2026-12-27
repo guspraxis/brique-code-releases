@@ -4,7 +4,7 @@
 // - a helper brief ("écris equipe/rapports/<nom>.md") gets a short report written when the work is done;
 // - "FAIRE <path>" as a helper's task: it writes that file;
 // - "EQUIPE <json>" calls Brique's MCP tool « equipe » with these arguments, through the project's own MCP server;
-// - "APERCU <json>": the same for the tool « apercu »;
+// - "APERCU <json>", "WEB <json>": the same for the tools « apercu » and « web »;
 // - "ATTENDRE <s>" works that many seconds (a long task: Brique counts a task as finished after 8 s of work), also
 //   inside a helper's brief;
 // - "QUESTIONS" asks its terminal what CLIs ask: where the cursor is, what terminal it is, its status (ConPTY answers
@@ -76,10 +76,10 @@ function actLike(text) {
 <form><label>Nom <input name="nom" required></label><label>Téléphone <input type="tel" name="tel" required></label><label>Jour <input type="date" name="jour" required></label><button>Réserver</button></form><p id="ok"></p>
 <script>document.querySelector('form').onsubmit = (e) => { e.preventDefault(); document.querySelector('#ok').textContent = 'Merci ' + e.target.nom.value; };</script></html>`);
   }
-  const tool = /^(EQUIPE|APERCU) ([{[].*[}\]])/.exec(text);
+  const tool = /^(EQUIPE|APERCU|WEB) ([{[].*[}\]])/.exec(text);
   for (const input of tool ? [JSON.parse(tool[2])].flat() : []) {
     callTool(tool[1].toLowerCase(), input).then((content) => {
-      if (tool[1] === 'APERCU') { uses('z', 'mcp__Brique__apercu', input); gives('z', content); }
+      if (tool[1] !== 'EQUIPE') { uses('z', `mcp__Brique__${tool[1].toLowerCase()}`, input); gives('z', content); }
       process.stdout.write(`\r\nOutil : ${content.map((c) => c.text || c.type).join(' / ').replace(/\s+/g, ' ')}\r\n> `);
     });
   }

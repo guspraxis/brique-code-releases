@@ -1,6 +1,7 @@
 // MCP Brique: the tools every agent gets from the app (mcp/brique-mcp.js forwards each call here, on 127.0.0.1 with a
 // secret token). etat: the project and its agents; equipe: who does what (equipe.js); memoire: what the AIs know (souvenirs.js); presenter: ask the person
-// (asks.js); apercu: see and use the site or the app (yeux.js); github: send the project (github.js); aide: how the app works (aide.js).
+// (asks.js); apercu: see and use the site or the app (yeux.js); web: read and use a site of the Internet (web.js);
+// github: send the project (github.js); aide: how the app works (aide.js).
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -24,8 +25,8 @@ class McpBridge {
   // file: where the port and token are written. notify(ask, project): the desktop notification.
   // agentName(projectId, tag): « Claude Code #2 » for the tag the agent's MCP copy sends (BRIQUE_TAG), else null.
   // agentIn(project, folder): the tag of the AI that works alone in that folder.
-  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, confier = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, cles = null, yeux = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
-    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, confier, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, cles, yeux, droits, direct, said, onMemory, file, log });
+  constructor({ projects, asks = null, equipe = null, github = null, notify = null, notifyGithub = null, confier = null, agentName = null, avis = null, agentIn = null, agentDir = null, terminalOf = null, refuses = null, services = null, cles = null, yeux = null, web = null, droits = null, direct = null, said = null, onMemory = null, file, log = null }) {
+    Object.assign(this, { projects, asks, equipe, github, notify, notifyGithub, confier, agentName, avis, agentIn, agentDir, terminalOf, refuses, services, cles, yeux, web, droits, direct, said, onMemory, file, log });
     this.githubDone = new Map(); // project id -> what came of the last github request
     this.afterWork = new Map(); // `${project id}/${tag}` -> what to send once that agent's copy is in the project
     this.githubWait = 150 * 1000;
@@ -160,6 +161,11 @@ class McpBridge {
       return text(res.text, !res.ok);
     }
     if (tool === 'apercu') return this.apercuTool(project, args, tag);
+    if (tool === 'web') {
+      if (!this.web) throw new Error('Internet n’est pas prêt dans Brique.');
+      if (this.projects.untrustedImport?.(project)) throw new Error('Ce projet vient d’une autre personne : pas d’Internet avant qu’elle ait cliqué « J’ai regardé ce projet ».');
+      return this.seen(await this.web.use({ id: `${project.id}/${tag}`, projectId: project.id }, args, this.terminalOf?.(project.id, tag) || null));
+    }
     if (tool === 'cles') {
       const res = await this.clesTool(project, args, tag, agent);
       return text(res.text, !res.ok);
@@ -178,7 +184,10 @@ class McpBridge {
     if (this.projects.untrustedImport?.(project)) throw new Error('Ce projet vient d’une autre personne : Brique ne le lance pas avant qu’elle ait cliqué « J’ai regardé ce projet ».');
     const own = this.agentDir?.(project, tag);
     const place = own ? { id: `${project.id}/${tag}`, dir: own, projectId: project.id } : { id: project.id, dir: project.dir, projectId: project.id };
-    const res = await this.yeux.use(place, args, this.terminalOf?.(project.id, tag) || null);
+    return this.seen(await this.yeux.use(place, args, this.terminalOf?.(project.id, tag) || null));
+  }
+
+  seen(res) {
     const answer = text(res.text, res.failed);
     if (res.jpeg) answer.content.push({ type: 'image', data: res.jpeg.toString('base64'), mimeType: 'image/jpeg' });
     return answer;

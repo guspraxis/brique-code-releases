@@ -272,6 +272,7 @@ function teamGone(ctx, meta) {
   if (meta?.kind !== 'agent' || !meta.projectId) return;
   const tag = tagOf(meta);
   ctx.yeux?.leave(`${meta.projectId}/${tag}`);
+  ctx.web?.leave(`${meta.projectId}/${tag}`);
   try { ctx.mcpBridge?.equipe?.parti(meta.projectId, tag); } catch { /* the game is gone */ }
 }
 

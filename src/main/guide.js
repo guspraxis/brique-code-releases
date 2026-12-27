@@ -41,6 +41,7 @@ ${lieuText(project)}
 - Un nouvel écran, une refonte, un autre style : skill \`brique-interface\`, montre d'abord une maquette cliquable (outil
   \`presenter\` de \`Brique\`) et attends son oui.
 - Ce qui se voit : outil \`apercu\`. Ouvre, clique, écris, regarde la photo et les erreurs, avant de dire que c'est fini.
+- Internet : ta recherche web, puis l'outil \`web\` avec \`trouver\`. Jamais une page entière par \`curl\`.
 - Va vite : cherche avant d'ouvrir un gros fichier, lance ensemble ce qui est indépendant. Teste ce que tu touches ; tout,
   une seule fois, à la fin.
 - Le moins de code possible qui règle tout le problème : ce qui existe déjà dans le projet, puis ce que le langage sait

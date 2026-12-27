@@ -1,4 +1,12 @@
-# Brique Code 0.37.0
+# Brique Code 0.38.0
+
+Outil MCP `web` : `web.js` lit une page dans une fenêtre de `yeux.js` (`siteWindow` avec `allowed`). `onInternet` refuse le PC et le réseau local, page et requêtes comprises. `passages` choisit les lignes utiles, `PART` coupe le reste. Après une étape, seul le texte nouveau revient.
+
+La recherche reste celle de chaque IA. Celle d’OpenCode est allumée par `OPENCODE_ENABLE_EXA` (agents.js).
+
+Tests : `node --test test/web.test.js`, puis `npm run test:ui -- internet`.
+
+## Brique Code 0.37.0
 
 Une seule liste : memoire-ia/plan.md. `plan-etapes.js` lit et écrit les étapes (`Attend`, `IA`), `before` donne ce qu’une étape attend. `taches.js` ne garde dans taches.json que la mission et ses étapes (`etape` = le texte dans le plan) et écrit leur état dans le plan (`mark`). Avant chaque départ, `fit` relit le plan. Les tâches et missions d’avant sont versées dans le plan une fois (`adopt`).
 

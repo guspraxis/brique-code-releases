@@ -102,10 +102,14 @@ class Page {
       this.note(this.notes, `La page a affiché un message : « ${p.message} » (accepté).`);
       this.send('Page.handleJavaScriptDialog', { accept: true, promptText: p.defaultPrompt || '' }).catch(() => {});
     } else if (method === 'Network.requestWillBeSent' && !/^(data|blob|ws)/.test(p.request.url) && p.type !== 'EventSource') this.loading.add(p.requestId);
+    else if (method === 'Network.responseReceived' && p.type === 'Document' && (!this.main || p.frameId === this.main)) this.doc = { status: p.response.status, mime: p.response.mimeType };
     else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') this.loading.delete(p.requestId);
   }
 
-  async ready() { for (const d of ['Page', 'Runtime', 'Log', 'Network']) await this.send(`${d}.enable`); }
+  async ready() {
+    for (const d of ['Page', 'Runtime', 'Log', 'Network']) await this.send(`${d}.enable`);
+    this.main = (await this.send('Page.getFrameTree').catch(() => null))?.frameTree?.frame.id;
+  }
 
   async run(fn, ...args) {
     const r = await this.send('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true });
@@ -113,11 +117,11 @@ class Page {
     return r.result.value;
   }
 
-  // Loaded, and nothing moving on the network for a moment (4 s at most).
+  // Loaded, and nothing moving on the network for a moment (4 s at most, 15 for another page of the Internet).
   async calm() {
     await sleep(250);
-    for (const end = Date.now() + 4000; Date.now() < end; await sleep(100)) {
-      if (this.loading.size) continue;
+    for (const start = Date.now(); Date.now() < start + (this.busy?.() ? 15000 : 4000); await sleep(100)) {
+      if (this.loading.size || this.busy?.()) continue;
       if (await this.run(() => document.readyState === 'complete').catch(() => false)) break;
     }
     this.loading.clear();
@@ -202,8 +206,9 @@ class Page {
 }
 
 // ---- Where the page is ----
-// A site: a hidden window that keeps nothing, sees nothing of Brique and opens no other site.
-async function siteWindow(url) {
+// A site: a hidden window that keeps nothing, sees nothing of Brique and opens no other site. allowed(url): goes where
+// this says yes instead (web.js).
+async function siteWindow(url, { allowed = null } = {}) {
   const { BrowserWindow } = require('electron');
   const win = new BrowserWindow({
     show: false, width: 1280, height: 800, useContentSize: true, paintWhenInitiallyHidden: true,
@@ -211,10 +216,20 @@ async function siteWindow(url) {
   });
   const wc = win.webContents;
   const { origin } = new URL(url);
-  const inside = (u) => { try { return new URL(u).origin === origin; } catch { return false; } };
+  const inside = (u) => { try { return allowed ? /^https?:$/.test(new URL(u).protocol) : new URL(u).origin === origin; } catch { return false; } };
   wc.setAudioMuted(true);
   wc.session.setPermissionRequestHandler((_wc, _what, answer) => answer(false));
   wc.session.on('will-download', (e) => e.preventDefault());
+  if (allowed) {
+    const known = new Map();
+    wc.session.webRequest.onBeforeRequest((d, answer) => {
+      if (/^(about|data|blob):/.test(d.url)) { answer({}); return; }
+      if (d.resourceType === 'media') { answer({ cancel: true }); return; }
+      const { origin: from } = new URL(d.url);
+      if (!known.has(from)) known.set(from, allowed(d.url));
+      known.get(from).then((yes) => answer({ cancel: !yes }), () => answer({ cancel: true }));
+    });
+  }
   wc.debugger.attach('1.3');
   const page = new Page((method, params) => wc.debugger.sendCommand(method, params));
   wc.debugger.on('message', (_e, method, params) => page.event(method, params));
@@ -226,6 +241,16 @@ async function siteWindow(url) {
   page.go = (u) => wc.loadURL(u).catch((err) => { if (!/ERR_ABORTED/.test(err.message)) throw new Error(`la page ne s’ouvre pas (${err.code || err.message})`); });
   page.close = () => { if (!win.isDestroyed()) win.destroy(); };
   page.alive = () => !win.isDestroyed();
+  if (allowed) {
+    page.busy = () => !win.isDestroyed() && wc.isLoadingMainFrame();
+    const { go } = page;
+    page.go = (u) => Promise.race([go(u), sleep(20000)]);
+    page.back = () => {
+      const { navigationHistory: past } = wc;
+      if (past.getActiveIndex() < 2) throw new Error('pas de page d’avant'); // the first is about:blank
+      past.goBack();
+    };
+  }
   await page.go(url);
   await page.resize('ordinateur');
   return page;
@@ -398,4 +423,4 @@ class Yeux {
   }
 }
 
-module.exports = { Yeux, Page, look, find };
+module.exports = { Yeux, Page, siteWindow, look, find };

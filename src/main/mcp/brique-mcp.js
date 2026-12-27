@@ -107,6 +107,33 @@ const TOOLS = [
     },
   },
   {
+    name: 'web',
+    description: 'Un site d’Internet, lu en texte, court exprès. "page" l’ouvre ; "trouver" ne rend que les passages utiles : à préférer. Puis "etapes" pour cliquer ou écrire. Pour chercher sur Internet, prends d’abord ton propre outil de recherche. Aucun compte n’y est connecté. N’envoie, ne publie et n’achète rien sans l’accord de la personne.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        page: { type: 'string', description: 'L’adresse. Vide : la page déjà ouverte.' },
+        trouver: { type: 'string', description: 'Quelques mots cherchés dans la page.' },
+        suite: { type: 'integer', description: 'Lire à partir de cette lettre.' },
+        etapes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', enum: ['cliquer', 'ecrire', 'touche', 'defiler', 'attendre', 'retour', 'recharger'] },
+              quoi: { type: 'string', description: 'Le texte visible, le nom du champ ou un sélecteur CSS ; touche : Entrée.' },
+              texte: { type: 'string' },
+            },
+            required: ['action'],
+            additionalProperties: false,
+          },
+        },
+        photo: { type: 'boolean', description: 'true : aussi une image, chère. Seulement si l’aspect compte.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'github',
     description: 'Le compte GitHub de la personne, déjà connecté : passe par ici, pas par gh. Ce projet : "etat" ; "envoyer" crée le dépôt privé s’il manque et envoie tout, en une fois. La personne dit oui la première fois seulement. Tout le compte : "lire" et "ecrire" avec un chemin de l’API GitHub (repos, fichiers, tickets, demandes de fusion). Écris seulement si la personne vient de te le demander. Dis-lui ensuite le lien, ou l’erreur exacte.',
     inputSchema: {

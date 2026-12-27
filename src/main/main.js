@@ -25,6 +25,7 @@ const { Comparer } = require('./comparer');
 const { Services } = require('./services');
 const { Apercu } = require('./apercu');
 const { Yeux } = require('./yeux');
+const { Web } = require('./web');
 const { Direct } = require('./direct');
 const { freeOutput, answer } = require('./agent-hook');
 const { accord } = require('./accord');
@@ -363,6 +364,7 @@ app.whenReady().then(() => {
     keys: ({ id }) => { const p = projects.get(String(id).split('/')[0]); return p && !projects.untrustedImport(p) ? ctx.cles?.env(p.id) || {} : {}; },
   });
   ctx.yeux = new Yeux({ apercu: ctx.apercu, dir: path.join(app.getPath('userData'), 'photos-ia'), send });
+  ctx.web = new Web({ keep: (jpeg) => ctx.yeux.keep(jpeg), send });
   // A shared project not looked at yet always asks (accord.js).
   const droitsOf = (id) => {
     const meta = terminals.snapshot(id, { buffer: false })?.meta;
@@ -642,7 +644,7 @@ app.whenReady().then(() => {
   });
   ctx.cles.on('asked', (a) => notifyDesktop(`${a.agent || 'Une IA'} a besoin de ta clé ${a.name}.`));
   mcpBridge = new McpBridge({
-    projects, equipe, log, services: ctx.services, cles: ctx.cles, yeux: ctx.yeux, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
+    projects, equipe, log, services: ctx.services, cles: ctx.cles, yeux: ctx.yeux, web: ctx.web, direct: ctx.direct, asks: ctx.asks, github: ctx.github, file: process.env.BRIQUE_PONT_FILE,
     agentName: (projectId, tag) => {
       const s = terminals.list((m) => m.kind === 'agent' && m.projectId === projectId).find((x) => tagOf(x.meta) === tag);
       return s ? `${s.meta.name} #${s.meta.number}` : null;
@@ -738,6 +740,7 @@ async function shutdownSteps() {
   whisper?.stopServer();
   terminals?.killAll();
   ctx.yeux?.closeAll();
+  ctx.web?.closeAll();
   ctx.apercu?.stopAll();
   mcpBridge?.stop();
   ctx.services?.stop();

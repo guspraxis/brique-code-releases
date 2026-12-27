@@ -284,7 +284,8 @@ function launchCommand(agentId, project, { resume = false, sessionId = null, reg
   // OpenCode also reads Claude Code's files: the person's own ~/.claude/CLAUDE.md and skills, and the game's
   // .claude/skills (the same guides AGENTS.md names), all re-sent with every request (22 000 characters measured on
   // 2026-11-11, OpenCode 1.19.5). Off, as the person's CLAUDE.md is for Claude Code (claudeMdExcludes).
-  if (command && agent.id === 'opencode') command.env = { ...(command.env || {}), OPENCODE_DISABLE_CLAUDE_CODE: '1' };
+  // Its web search is off by itself with a provider of one's own; no key needed.
+  if (command && agent.id === 'opencode') command.env = { ...(command.env || {}), OPENCODE_DISABLE_CLAUDE_CODE: '1', ...(require('./projects').untrustedImport(project) ? {} : { OPENCODE_ENABLE_EXA: '1' }) };
   if (command) {
     const file = (name) => path.join(project.dir, '.brique', name);
     if (agent.id === 'opencode' && !project.nu) command.env.OPENCODE_CONFIG = file('opencode.json');

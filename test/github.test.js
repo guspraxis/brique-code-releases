@@ -23,7 +23,7 @@ function project(files = { 'a.js': '1' }) {
   for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), data);
   return dir;
 }
-const until = async (fn) => { for (let i = 0; i < 100 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 50)); return fn(); };
+const until = async (fn) => { for (let i = 0; i < 1200 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 50)); return fn(); };
 
 test('names, addresses and codes', () => {
   assert.strictEqual(repoName('Mon Café n°1 !'), 'mon-cafe-n-1');

@@ -22,6 +22,12 @@ Sur le PC, dans **Aperçu**, lance ton site puis choisis **Studio · Modifier en
 
 La prévisualisation peut être limitée par les styles prioritaires du site. Pour joindre une capture annotée, utilise **Montrer**.
 
+## Internet · 0.38.0
+
+Les IA cherchent sur Internet et y ouvrent des pages, dans une fenêtre cachée à elles. Elles lisent du texte, 4 000 lettres à la fois, ou seulement les passages qu’elles cherchent. Une photo part seulement si elles la demandent.
+
+Aucun compte n’est connecté dans cette fenêtre, les mots de passe y sont refusés, et ton réseau (box, imprimante, autres programmes) reste fermé. Un projet reçu d’une autre personne attend que tu l’aies regardé.
+
 ## Plan et Autopilot · 0.37.0
 
 L’onglet **Plan** contient une seule liste d’étapes. Écris-les une par ligne, ou clique **Faire le plan par l’IA** : elle lit le projet et n’écrit que le plan. Dans la conversation, le bouton Plan sous ta demande fait la même chose. Le plan est un fichier du projet, `memoire-ia/plan.md` :
@@ -99,7 +105,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.37.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.38.0](REPRISE.md)
 
 ## Lancer
 
