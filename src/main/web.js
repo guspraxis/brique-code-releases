@@ -15,8 +15,8 @@ const cut = (t, max) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim();
 
 // This PC and what is on its network (box, printer, other programs) are not the Internet.
 const PRIVATE = new net.BlockList();
-for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]]) PRIVATE.addSubnet(ip, bits);
-for (const [ip, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) PRIVATE.addSubnet(ip, bits, 'ipv6');
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) PRIVATE.addSubnet(ip, bits);
+for (const [ip, bits] of [['::', 127], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) PRIVATE.addSubnet(ip, bits, 'ipv6');
 const isPrivate = (ip) => PRIVATE.check(ip, net.isIPv6(ip) ? 'ipv6' : 'ipv4');
 
 async function onInternet(address, lookup = dns.lookup) {

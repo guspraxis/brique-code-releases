@@ -3,7 +3,7 @@
 const listeners = new Set();
 
 export const state = {
-  view: 'home', // home | workspace | accounts | settings | skills | setup
+  view: 'home', // home | direct | workspace | accounts | settings | skills | setup
   branche: 'ia', // the open tab of « Connexions »
   project: null,
   tab: 'swarm',
@@ -15,9 +15,12 @@ export const state = {
   maximizedId: null, // agent pane shown alone, big (button on its head, or swipe between agents)
 };
 
-// How a project's AIs are shown: 'conversation', or 'terminal' (their real terminals, side by side). Kept on this device.
+// How a project's AIs are shown: 'cote' (their conversations side by side), 'conversation' (one at a time) or 'terminal'
+// (their real terminals). Kept on this device.
 export function vue() {
-  try { return localStorage.getItem('brique-vue') === 'terminal' ? 'terminal' : 'conversation'; } catch { return 'conversation'; }
+  let kept = '';
+  try { kept = localStorage.getItem('brique-vue'); } catch { /* private mode */ }
+  return ['cote', 'conversation', 'terminal'].includes(kept) ? kept : window.innerWidth < 1100 ? 'conversation' : 'cote';
 }
 export function setVue(value) {
   try { localStorage.setItem('brique-vue', value); } catch { /* private mode */ }
@@ -33,15 +36,6 @@ export function update(changes) {
 export function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
-}
-
-// Opens another game (app.js sets it: it owns openProject). True when that game is the open one after.
-let gameOpener = null;
-export function setGameOpener(fn) { gameOpener = fn; }
-export async function openGame(projectId) {
-  if (!projectId) return false;
-  if (state.project?.id !== projectId && gameOpener) await gameOpener(projectId);
-  return state.project?.id === projectId;
 }
 
 // Calls fn once when the open game is no longer projectId: a window about one game closes when the person opens

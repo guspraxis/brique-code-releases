@@ -1,5 +1,5 @@
 // « Copies du jour »: every game gets one copy a day of its folder (the same content as « Partager »: memory, plan,
-// scripts written by the agents, a saved .rbxl place; never keys nor agent settings), kept in Brique's own folder, the
+// scripts written by the agents; never keys nor agent settings), kept in Brique's own folder, the
 // 7 newest, and one for each of the 2 weeks before them. « Restaurer » puts a copy's files back over the game: a copy of the game as it is now is made first,
 // and nothing is deleted (files made since stay). Nothing to click: a beginner afraid of breaking everything gets back.
 const fs = require('fs');

@@ -1,11 +1,12 @@
 // The line at the bottom: what the AIs are doing, Autopilot, what waits for a yes, the project's folder and GitHub, how
-// much of each subscription is left.
-import { h, icon, toast, whenIs, whileShown } from './ui.js';
-import { state, update, subscribe } from './store.js';
+// much of each subscription is left, and what happened (« Activité »).
+import { h, icon, toast, modal, whenIs, whileShown } from './ui.js';
+import { state, update, subscribe, agentInfo } from './store.js';
+import { liveAll, onLive, titleOf } from './live.js';
 import { toDecide } from './changes.js';
 import { progress, isOver } from './pilot.js';
 
-export function initHud(el) {
+export function initHud(el, { openTalk, openMission }) {
   const go = (tab) => () => state.project && update({ view: 'workspace', tab });
   const item = (props, ...what) => h('button', { ...props, class: `hud-item ${props.class || ''}` }, ...what);
   const status = item({ id: 'titlebar-status', title: 'Voir les IA', onclick: go('swarm') });
@@ -14,10 +15,10 @@ export function initHud(el) {
   const place = h('span', { class: 'hud-place' });
   const usages = item({ class: 'hud-usages', onclick: () => update({ view: 'accounts', branche: 'ia' }) });
   const big = h('button', { class: 'icon-btn', id: 'big-screen', title: 'Grand écran : rien que le travail (pratique sur tablette)' }, icon('expand'));
-  el.replaceChildren(status, pilot, review, h('span', { class: 'spacer' }), place, usages, big);
+  el.replaceChildren(status, pilot, review, h('span', { class: 'spacer' }), place, usages, window.brique.web ? '' : activityButton({ openTalk, openMission }), big);
 
   function drawStatus() {
-    const all = [...state.sessions.values()].filter((x) => x.meta.kind === 'agent' && x.status !== 'exited');
+    const all = [...state.sessions.values()].filter((x) => x.meta.kind === 'agent' && x.meta.projectId === state.project?.id && x.status !== 'exited');
     // An AI that asks the person something waits for them: said first, from any page.
     const asking = all.filter((x) => x.asking).length;
     const busy = all.filter((x) => x.status === 'busy' && !x.asking).length;
@@ -83,6 +84,42 @@ export function initHud(el) {
     }
   });
   bigScreen(big);
+}
+
+// The notifications of this session, and the AIs that wait for the person.
+function activityButton({ openTalk, openMission }) {
+  const records = [];
+  let unread = 0;
+  let panel = null;
+  const waiting = () => liveAll().filter((s) => s.asking);
+  const button = h('button', { class: 'hud-item hud-activity', title: 'Ce qui s’est passé depuis l’ouverture de Brique', onclick: () => {
+    unread = 0;
+    const body = h('div', { class: 'activity' });
+    const m = modal({ title: 'Activité', body, onClose: () => { panel = null; } });
+    panel = { body, close: m.close };
+    draw();
+  } });
+  function draw() {
+    button.replaceChildren(icon('bell'), `Activité${unread ? ` · ${unread}` : ''}`);
+    if (!panel) return;
+    const go = (pid, id) => { panel.close(); openTalk(pid, id); };
+    const rows = [
+      ...waiting().map((s) => h('div', { class: 'activity-row' }, h('span', { class: 'dot yellow pulse' }), h('span', {}, h('b', {}, s.project), ` · ${titleOf(s) || `${agentInfo(s.agentId).name} #${s.number}`}`), h('button', { class: 'btn small', onclick: () => go(s.projectId, s.id) }, 'Répondre'))),
+      ...records.map(({ body, at, channel, payload }) => h('div', { class: 'activity-row' }, h('small', { class: 'faint' }, new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), h('span', {}, body),
+        channel === 'agent:open' && payload?.projectId ? h('button', { class: 'btn subtle small', onclick: () => go(payload.projectId, payload.id) }, 'Voir l’IA') : null,
+        channel === 'taches:open' && payload?.projectId ? h('button', { class: 'btn subtle small', onclick: () => { panel.close(); openMission(payload.projectId); } }, 'Voir la mission') : null)),
+    ];
+    panel.body.replaceChildren(...(rows.length ? rows : [h('p', { class: 'muted' }, 'Aucune notification pour le moment.')]));
+  }
+  window.brique.term.onActivity?.((item) => {
+    records.unshift(item);
+    records.length = Math.min(60, records.length);
+    if (!panel) unread++;
+    draw();
+  });
+  onLive(draw);
+  draw();
+  return button;
 }
 
 // « Grand écran »: only the work shows, and the browser goes full screen when it can. A floating button brings

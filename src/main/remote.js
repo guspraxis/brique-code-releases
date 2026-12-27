@@ -25,26 +25,24 @@ const MAX_BODY = 40 * 1024 * 1024;
 const COOKIE = 'brique_appareil';
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-// Channels a device may never call: they act on the PC itself (keys, clipboard, file windows, Explorer) or on
-// this remote access.
+// What a device may call: these families only, less PC_ONLY (what acts on the PC itself).
+const OPEN = /^(app|update|setup|projects|agents|presets|claude|costs|limites|modeles|orchestre|droits|term|agent|fil|versions|espaces|memoire|taches|comparer|history|copies|demandes|attach|whisper|asks):/;
 const PC_ONLY = [
   // The PC's clipboard: never read from a device, nor written over (a device copies on itself, xterms.js copyHere).
-  /^taches:mission$/, /^remote:/, /^secrets:/, /^clipboard:/, /^attach:fromClipboard$/, /^app:openExternal$/,
+  /^taches:mission$/, /^attach:fromClipboard$/, /^app:openExternal$/,
   /^projects:(reveal|export|exportAll|import|openFolder)$/, /^agents:(locate|canal)$/, /^whisper:install$/,
   // Deleting a game stops its agents and fills the PC's Recycle Bin, clearing its history too: decided in front of the
   // PC (only its Recycle Bin gives them back).
-  /^projects:remove$/, /^fil:supprimer$/, /^(graphe|fichiers|apercu|depot|site|locale|connexion|essai|banc|services|skills|cles|dossiers):/, /^history:clear$/,
+  /^projects:remove$/, /^fil:supprimer$/, /^history:clear$/,
   // Restarting Brique on a new version closes the PC's window and its agents: decided in front of the PC.
   /^update:install$/,
   // Installing programs on the PC (Node.js, Git, the agents) is decided in front of it.
   /^term:startHelper$/, /^comparer:(essayer|fermer)$/,
-  // Windows dictation listens to the PC's own microphone: never switched on from another device.
-  /^voice:/,
   // Opens Brique's log folder in the PC's Explorer (the log's text can be copied from anywhere: app:log).
   /^app:openLogs$/,
 ];
 function pcOnly(channel, args = []) {
-  if (PC_ONLY.some((re) => re.test(channel))) return true;
+  if (!OPEN.test(channel) || PC_ONLY.some((re) => re.test(channel))) return true;
   // Claude's settings can be read from a device, not changed.
   if (channel === 'claude:settings') return Object.keys(args[0] || {}).length > 0;
   return false;
@@ -145,13 +143,10 @@ const STATIC = [
   ['/src/renderer/', 'src/renderer/'],
   ['/node_modules/@xterm/xterm/', 'node_modules/@xterm/xterm/'],
   ['/node_modules/@xterm/addon-fit/', 'node_modules/@xterm/addon-fit/'],
-  ['/src/main/library/apercus/', 'src/main/library/apercus/'],
-  // The animated-texture gallery (ui-templates.js): each tile is one flipbook's own sheet.
-  ['/src/main/library/flipbooks/', 'src/main/library/flipbooks/'],
   ['/build/icon.png', 'build/icon.png'],
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' };
-const CSP = "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const CSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 class RemoteServer extends EventEmitter {
   // invoke(channel, args) → { ok, value | error }; fire(channel, args, from) for "send" channels (from: the page,
@@ -382,7 +377,7 @@ class RemoteServer extends EventEmitter {
     this.pairing.delete(ip);
     const lockedNow = this.locks.get(ip) || 0;
     if (lockedNow > this.now()) return fail(`Trop d’essais. Réessaie dans ${Math.ceil((lockedNow - this.now()) / 60000)} min, avec un nouveau code.`);
-    if (!this.code || this.code.until <= this.now()) return fail('Pas de code en cours : crée-en un sur le PC (Comptes → Accès depuis la tablette).');
+    if (!this.code || this.code.until <= this.now()) return fail('Pas de code en cours : crée-en un sur le PC (Réglages → Accès depuis la tablette).');
     if (!sameText(cleanCode(data.code), cleanCode(this.code.text))) {
       const tries = (this.tries.get(ip) || 0) + 1;
       this.tries.set(ip, tries);

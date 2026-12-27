@@ -7,7 +7,7 @@ const { tmpDir } = require('./tmp');
 
 test('this PC and its network are not the Internet', async () => {
   const at = (address) => async () => [{ address }];
-  for (const url of ['http://localhost:3000', 'http://127.0.0.1', 'http://0x7f.1/', 'http://192.168.1.1', 'http://10.2.3.4', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://[fd00::1]/', 'http://[::ffff:192.168.1.1]/', 'http://box/', 'http://nas.local/', 'file:///c:/x', 'javascript:alert(1)', 'pas une adresse']) {
+  for (const url of ['http://localhost:3000', 'http://127.0.0.1', 'http://0x7f.1/', 'http://192.168.1.1', 'http://10.2.3.4', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://[fd00::1]/', 'http://[::ffff:192.168.1.1]/', 'http://[64:ff9b::7f00:1]/', 'http://[2002:7f00:1::]/', 'http://box/', 'http://nas.local/', 'file:///c:/x', 'javascript:alert(1)', 'pas une adresse']) {
     assert.strictEqual(await onInternet(url, at('93.184.216.34')), false, url);
   }
   assert.strictEqual(await onInternet('https://piege.example/', at('192.168.0.1')), false);

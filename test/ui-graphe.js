@@ -26,7 +26,7 @@
   await write('prix.js', '');
   await write('memoire-ia/achat.md', '# Achat\nLe panier et les prix.\nFichiers : panier.js, prix.js\n');
 
-  press('.tab', 'Mémoire');
+  press('.tab', 'Cerveau');
   press('.subtab', 'Carte');
   const part = (name) => [...document.querySelectorAll('.part')].find((x) => x.querySelector('b').textContent === name);
   check(await until(() => part('Achat') && part('À la racine')), `parts: ${document.querySelector('.parts')?.textContent}`);

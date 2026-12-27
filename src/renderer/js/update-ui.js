@@ -44,9 +44,9 @@ function describe(s) {
     case 'checking': return 'Recherche d’une nouvelle version…';
     case 'downloading': return `Téléchargement de Brique ${s.nouvelle || ''} : ${s.progres || 0} %`;
     case 'ready': return `Brique ${s.nouvelle} est téléchargée. Redémarre pour l’installer (tes projets et réglages sont gardés).`;
-    case 'uptodate': return s.source === 'dossier' ? 'Tu as la dernière version (Brique regarde le dossier où ses nouvelles versions sont construites sur ce PC).' : 'Tu as la dernière version.';
+    case 'uptodate': return 'Tu as la dernière version.';
     case 'error': return s.erreur || 'La recherche de mise à jour a échoué.';
-    default: return s.source === 'dossier' ? 'Brique cherche ses nouvelles versions dans le dossier où elles sont construites sur ce PC, toutes les 30 minutes.' : 'Brique cherche les nouvelles versions tout seul, toutes les 6 heures.';
+    default: return 'Brique cherche les nouvelles versions tout seul, toutes les 6 heures.';
   }
 }
 

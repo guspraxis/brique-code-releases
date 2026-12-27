@@ -1,5 +1,5 @@
-// Share a game: one .zip with what the person made (game card, plan, memory, images, animations, attachments, a
-// saved .rbxl place). Brique's own files (guides, skills, kits, agent settings) are left out: Brique rewrites them on
+// Share a game: one .zip with what the person made (game card, plan, memory, images, animations,
+// attachments). Brique's own files (guides, skills, kits, agent settings) are left out: Brique rewrites them on
 // the other PC. No API key or account is ever in a game folder (keys live encrypted in Brique's user data).
 // A game reaches hundreds of Mo: the .zip is written and read file by file, in chunks, never whole in memory, and
 // without stopping the window (compression runs on Node's thread pool).

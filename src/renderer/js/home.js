@@ -1,17 +1,19 @@
-// Home: a new conversation, in a new folder, a folder of the PC or a GitHub repository; and the projects.
+// « Projets »: a new conversation, in a new folder, a folder of the PC or a GitHub repository; and every project.
 import { h, icon, toast, timeAgo, clear, moreMenu } from './ui.js';
-import { state, update, subscribe } from './store.js';
+import { state, update, subscribe, agentInfo } from './store.js';
 import { askAgent, preferredAgent } from './agents.js';
 import { ACCEPT, mention, saveFiles } from './attach.js';
 import { droitsMenu } from './droits-ui.js';
 import { modeleMenu } from './modele-ui.js';
-import { keepDraft } from './swarm.js';
+import { keepDraft } from './composer.js';
 import { lieuPicker, lieuIcon, lieuText } from './lieu-ui.js';
 import { micButton, settleDictation } from './voice-ui.js';
-import { gameMenu } from './delete-game.js';
+import { gameMenu, isPinned } from './delete-game.js';
+import { liveOf, onLive, says, titleOf } from './live.js';
 import { trustButton } from './shared-game.js';
 
-export function renderHome(root, { openProject }) {
+export function renderHome(root, { openProject, openTalk }) {
+  const cards = projectCards({ openProject, openTalk });
   const input = h('textarea', { placeholder: 'Pose une question ou décris ce que tu veux faire', rows: 3 });
   const send = h('button', { class: 'btn primary send-btn home-send', title: 'Envoyer (Entrée)', 'aria-label': 'Envoyer', onclick: start }, icon('up'));
   const who = h('select', { title: 'L’IA qui reçoit la demande' });
@@ -27,7 +29,7 @@ export function renderHome(root, { openProject }) {
   modele.refresh();
   const droits = droitsMenu({ onPick: (value) => window.brique.agents.nextDroits(value).then(droits.show, (err) => toast(err.message, 'error')) });
   window.brique.agents.nextDroits().then(droits.show, () => {});
-  const lieu = lieuPicker({ onPick: () => { input.focus(); loadProjects(list, openProject); } });
+  const lieu = lieuPicker({ onPick: () => { input.focus(); cards.load(); } });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } });
 
   // Pictures pasted before the folder exists: kept here, saved in it at the first message.
@@ -76,8 +78,6 @@ export function renderHome(root, { openProject }) {
     } catch (err) { toast(err.message, 'error'); } finally { send.disabled = false; }
   }
 
-  const list = h('div', { class: 'projects' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
-
   const more = moreMenu([
     ['Ouvrir un projet partagé', 'download', 'Un fichier .zip reçu d’un ami', '', (e) => importShared(openProject, e.currentTarget)],
     window.brique.web ? null : ['Exporter tous mes projets', 'send', 'Pour changer d’ordinateur : un fichier par projet, à ouvrir sur l’autre PC avec « Ouvrir un projet partagé »', 'export-all', (e) => exportAll(e.currentTarget)],
@@ -91,8 +91,8 @@ export function renderHome(root, { openProject }) {
         h('div', { class: 'send-tools' },
           h('button', { class: 'icon-btn', title: 'Joindre une image ou un document', onclick: () => picker.click() }, icon('clip')), who, modele.el, droits.el,
           h('span', { class: 'spacer' }), micButton(input), send), picker), missing),
-    h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), more.el),
-    list));
+    h('div', { class: 'section-title' }, h('h2', {}, 'Mes projets'), h('span', { class: 'spacer' }), cards.search, more.el),
+    cards.list));
 
   // A folder dropped here is opened, a picture goes with the message.
   page.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); page.classList.add('drop'); } });
@@ -105,13 +105,12 @@ export function renderHome(root, { openProject }) {
     else if (e.dataTransfer?.files.length) add(e.dataTransfer.files);
   });
   clear(root).append(page);
-  loadProjects(list, openProject);
   setTimeout(() => input.focus(), 50);
   const offCatalog = subscribe((_s, changes) => { if ('catalog' in changes) { drawWho(); modele.refresh(); drawMissing(); } });
   // A project deleted, here or in another window: its card goes.
-  const offRemoved = window.brique.deleteGame.onRemoved(() => loadProjects(list, openProject));
+  const offRemoved = window.brique.deleteGame.onRemoved(cards.load);
   const offGithub = window.brique.web ? null : window.brique.depot.onAccount(drawMissing);
-  return () => { modele.dispose(); offCatalog(); offRemoved?.(); offGithub?.(); };
+  return () => { cards.dispose(); modele.dispose(); offCatalog(); offRemoved?.(); offGithub?.(); };
 }
 
 // A .zip made by « Partager ce projet » on another PC becomes a new game here. Its memory was written by someone else:
@@ -141,20 +140,61 @@ async function importShared(openProject, button = null) {
   }
 }
 
-async function loadProjects(list, openProject) {
-  let projects = [];
-  try { projects = await window.brique.projects.list(); } catch (err) { toast(err.message, 'error'); }
-  clear(list);
-  if (!projects.length) {
-    list.append(h('p', { class: 'muted' }, 'Aucun projet pour l’instant.'));
-    return;
+// The projects as cards: which AIs work in each, how far its plan is, and its brain one click away.
+function projectCards({ openProject, openTalk }) {
+  let projects = null;
+  let progress = {};
+  const search = h('input', { type: 'search', class: 'input projects-find', placeholder: 'Filtrer', 'aria-label': 'Filtrer les projets', hidden: true, oninput: () => draw() });
+  const list = h('div', { class: 'projects' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  const fold = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  function card(p) {
+    const team = liveOf(p.id);
+    const rank = (s) => (s.asking ? 0 : s.status === 'busy' ? 1 : 2);
+    const talks = team.filter((s) => !s.teamName || s.asking).sort((a, b) => rank(a) - rank(b));
+    const plan = progress[p.id];
+    const asking = team.filter((s) => s.asking).length;
+    const busy = team.filter((s) => s.status === 'busy' && !s.asking).length;
+    const now = asking ? ['yellow pulse', `${asking} attend${asking > 1 ? 'ent' : ''} ta réponse`] : busy ? ['orange pulse', `${busy} au travail`] : team.length ? ['green', `${team.length} IA ouverte${team.length > 1 ? 's' : ''}`] : null;
+    return h('article', { class: `project-card-wrap${asking ? ' due' : ''}`, 'data-id': p.id },
+      h('div', { class: 'project-top' },
+        h('button', { class: 'project-card', title: p.dir, onclick: () => openProject(p) },
+          h('b', {}, p.name), h('span', { class: 'project-folder' }, icon(lieuIcon(p)), h('span', { class: 'hud-path' }, h('bdi', {}, lieuText(p))))),
+        isPinned(p.id) ? h('span', { class: 'project-pin', title: 'Épinglé' }, icon('pin')) : null,
+        gameMenu(p)),
+      h('div', { class: 'project-talks' }, ...talks.slice(0, 3).map((s) => {
+        const [dot, words] = says(s);
+        const name = agentInfo(s.agentId).name;
+        return h('button', { class: 'project-talk', title: titleOf(s) || name, onclick: () => openTalk(p.id, s.id) }, h('span', { class: `dot ${dot}` }), h('span', {}, titleOf(s) || `${name} #${s.number}`), h('small', {}, words));
+      }), talks.length > 3 ? h('small', { class: 'faint' }, `et ${talks.length - 3} autres`) : null),
+      plan ? h('button', { class: 'project-plan', title: 'Ouvrir le plan', onclick: () => openIn(p, 'game') }, h('span', {}, 'Plan'), h('span', { class: 'project-bar' }, h('i', { style: { width: `${(100 * plan.done) / plan.all}%` } })), h('small', {}, `${plan.done}/${plan.all}`)) : null,
+      h('div', { class: 'project-foot' }, now ? h('span', { class: 'project-state' }, h('span', { class: `dot ${now[0]}` }), now[1]) : h('span', { class: 'faint' }, timeAgo(p.openedAt || p.createdAt)),
+        h('span', { class: 'spacer' }), window.brique.web ? null : h('button', { class: 'btn subtle small project-brain', title: 'Ses fichiers, sa mémoire et ses demandes', onclick: () => openIn(p, 'brain') }, icon('brain'), 'Cerveau')));
   }
-  for (const p of projects) {
-    list.append(h('div', { class: 'project-card-wrap', 'data-id': p.id },
-      h('button', { class: 'project-card', title: p.dir, onclick: () => openProject(p) },
-        icon(lieuIcon(p)), h('b', {}, p.name), h('span', { class: 'project-folder' }, lieuText(p)), h('span', { class: 'project-when' }, timeAgo(p.openedAt || p.createdAt))),
-      gameMenu(p)));
+  async function openIn(p, tab) {
+    await openProject(p, { ready: false });
+    if (state.project?.id === p.id) update({ tab });
   }
+
+  function draw() {
+    if (!projects) return;
+    search.hidden = projects.length < 7;
+    const words = fold(search.value.trim());
+    const score = (p) => (isPinned(p.id) ? 4 : 0) + (liveOf(p.id).some((s) => s.asking) ? 2 : 0) + (liveOf(p.id).some((s) => s.status === 'busy') ? 1 : 0);
+    const shown = projects.filter((p) => fold(`${p.name} ${lieuText(p)}`).includes(words)).map((p) => [score(p), p]).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
+    list.replaceChildren(...(shown.length ? shown.map(card) : [h('p', { class: 'muted' }, projects.length ? 'Aucun projet de ce nom.' : 'Aucun projet pour l’instant.')]));
+  }
+  async function load() {
+    try {
+      const all = await window.brique.projects.list();
+      progress = await window.brique.projects.progress().catch(() => ({}));
+      projects = all;
+      draw();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  load();
+  const offs = [onLive(() => { if (!list.querySelector('.game-menu-btn.open')) draw(); }), subscribe((_s, changes) => { if ('projets' in changes) load(); else if ('catalog' in changes) draw(); })];
+  return { list, search, load, dispose: () => offs.forEach((f) => f()) };
 }
 
 function guessName(description) {

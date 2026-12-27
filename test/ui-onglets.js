@@ -12,7 +12,7 @@
   const one = await window.brique.projects.create({ name: 'Un' });
   const two = await window.brique.projects.create({ name: 'Deux' });
   await b.openProject(one);
-  check(names('.tab') === 'Conversation, Plan, Fichiers, Aperçu, Mémoire, Historique', `tabs: ${names('.tab')}`);
+  check(names('.tab') === 'Conversation, Plan, Fichiers, Aperçu, Cerveau, Historique', `tabs: ${names('.tab')}`);
   check(names('.subtab') === '' && on() === 'Conversation', 'no page under « Conversation »');
   press('.tab', 'Plan');
   check(on() === 'Plan' && document.querySelector('.step-list') && !names('.subtab'), `the plan, alone: ${on()}`);
@@ -20,10 +20,12 @@
     press('.tab', label);
     check(document.querySelector(el) && on() === label && !names('.subtab'), `${label}: ${on()}`);
   }
-  press('.tab', 'Mémoire');
-  check(document.querySelector('.memory') && on() === 'Mémoire, Règles et fiches' && document.querySelector('.open-brain'), `memory: ${on()}`);
+  press('.tab', 'Cerveau');
+  check(document.querySelector('.brain') && on() === 'Cerveau, Vue d’ensemble' && names('.subtab') === 'Vue d’ensemble, Carte, Règles et fiches, Contrôle', `brain: ${on()} / ${names('.subtab')}`);
+  press('.subtab', 'Règles et fiches');
+  check(document.querySelector('.memory') && on() === 'Cerveau, Règles et fiches', `memory: ${on()}`);
   press('.subtab', 'Carte');
-  check(document.querySelector('.graph-page') && on() === 'Mémoire, Carte', `map: ${on()}`);
+  check(document.querySelector('.graph-page') && on() === 'Cerveau, Carte', `map: ${on()}`);
   press('.tab', 'Historique');
   check(names('.subtab') === 'Versions et demandes, À valider, GitHub', `pages: ${names('.subtab')}`);
   check(on() === 'Historique, Versions et demandes', `nothing to decide: ${on()}`);
@@ -40,7 +42,7 @@
   check(on() === 'Fichiers', `a page opens its tab: ${on()}`);
 
   // Nothing wider than the window, on every page.
-  for (const tab of ['swarm', 'game', 'files', 'preview', 'memory', 'graph', 'changes', 'history', 'github']) {
+  for (const tab of ['swarm', 'game', 'files', 'preview', 'brain', 'memory', 'graph', 'check', 'changes', 'history', 'github']) {
     b.update({ tab });
     await wait(150);
     const wide = [...document.querySelectorAll('.topbar, .hud, .subtabs, .content, .view')].filter((x) => x.scrollWidth > x.clientWidth + 1);

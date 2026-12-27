@@ -1,4 +1,24 @@
-# Brique Code 0.38.0
+# Brique Code 0.39.0
+
+Affichage des IA : `vue()` (store.js) vaut `cote`, `conversation` ou `terminal`. `swarm.js` choisit, `talk.js` fait une colonne (`columnsView`), `composer.js` la zone d’écriture (une par colonne, son brouillon par projet et `slot`). `direct.js` reprend les mêmes colonnes pour tous les projets.
+
+`live.js` suit les IA de tous les projets pour la colonne de gauche, l’accueil et « En direct ». `chat.js` ne dépend plus du projet ouvert, seulement de sa session.
+
+Cerveau : `brain.js` (`brainView`, page ou panneau `compact`), `check.js` (« Contrôle »), `cortex.js` (le dessin), `brain-data.js` (les liens). La fenêtre `intelligence.js` n’existe plus. `writeTo` (composer.js) écrit dans la zone utilisée.
+
+`projects:avances` donne l’avancée des plans. Les projets épinglés sont dans le localStorage de l’appareil.
+
+Tests : `node --test test/brain.test.js`, puis `npm run test:ui -- workspace` et `tabs`.
+
+## Brique Code 0.38.1
+
+Garde-fou (`askReason`, agent-hook.js) : `KEYS` demande avant de lire des clés hors du projet, `ASK_FIRST` et `DELETES` couvrent plus de façons d’effacer ou de lancer un programme pris sur internet. Il lit la commande, il n’enferme pas l’IA : un script qu’elle écrit peut tout faire.
+
+Tablette : `OPEN` (remote.js) liste les familles de canaux permises. Une nouvelle famille est fermée tant qu’elle n’y est pas.
+
+Tests : `node --test test/libre.test.js test/remote.test.js test/web.test.js`.
+
+## Brique Code 0.38.0
 
 Outil MCP `web` : `web.js` lit une page dans une fenêtre de `yeux.js` (`siteWindow` avec `allowed`). `onInternet` refuse le PC et le réseau local, page et requêtes comprises. `passages` choisit les lignes utiles, `PART` coupe le reste. Après une étape, seul le texte nouveau revient.
 
@@ -25,8 +45,6 @@ L’historique note `modele`, `bilan` (ce qu’est devenu le travail d’une cop
 Tests : `node --test test/taches.test.js test/resultats.test.js`, puis `npm run test:ui -- autopilot`.
 
 ## Brique Code 0.35.0
-
-Le cerveau s’ouvre par src/renderer/js/intelligence.js. brain-data.js calcule les groupes et les liens, brain.js les pages, cortex.js le dessin. Détails dans docs/0.35.md.
 
 Autopilot démarre ses IA en mode Auto. pilot.clock (src/main/pilot.js) arrête le temps quand la mission attend la personne et donne la raison dans mission.waiting. Une étape sans modification est finie seulement si la réponse de l’IA se termine par « ÉTAPE VALIDÉE » (Taches.verify).
 

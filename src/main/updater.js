@@ -9,19 +9,16 @@ const CHECK_MS = 6 * 60 * 60 * 1000;
 class Updater extends EventEmitter {
   // updater: electron-updater's autoUpdater (tests pass a fake), or load: gives it at the first check (it takes about
   // 0.3 s to load: never before the window shows). enabled: false in dev and tests.
-  // beforeInstall(): Brique's own shutdown (Plays stopped, agents closed…), awaited before the installer takes over:
+  // beforeInstall(): Brique's own shutdown (agents closed…), awaited before the installer takes over:
   // quitAndInstall quits without the usual « window-all-closed » steps.
-  // source: 'dossier' (local-updates.js, the build folder of this PC) or 'github'.
-  constructor({ updater = null, load = null, enabled, log, currentVersion, beforeInstall = null, source = 'github' }) {
+  constructor({ updater = null, load = null, enabled, log, currentVersion, beforeInstall = null }) {
     super();
-    // The build folder is on this PC and cheap to read: every 30 minutes; GitHub every 6 hours.
-    this.everyMs = source === 'dossier' ? 30 * 60 * 1000 : CHECK_MS;
     this.load = load;
     this.beforeInstall = beforeInstall;
     this.enabled = Boolean(enabled && (updater || load));
     this.log = log;
     // etat: 'off' (dev), 'idle', 'checking', 'downloading', 'ready', 'uptodate', 'error'.
-    this.state = { etat: this.enabled ? 'idle' : 'off', version: currentVersion, nouvelle: null, progres: 0, erreur: null, verifie: null, source };
+    this.state = { etat: this.enabled ? 'idle' : 'off', version: currentVersion, nouvelle: null, progres: 0, erreur: null, verifie: null };
     if (this.enabled && updater) this.wire(updater);
   }
 
@@ -65,7 +62,7 @@ class Updater extends EventEmitter {
   start() {
     if (!this.enabled) return;
     this.check();
-    this.timer = setInterval(() => this.check(), this.everyMs);
+    this.timer = setInterval(() => this.check(), CHECK_MS);
     this.timer.unref?.();
   }
 
@@ -104,8 +101,6 @@ class Updater extends EventEmitter {
 // What the person reads: no stack, no URL soup.
 function plain(error) {
   const text = String(error?.message || error || '');
-  // The build folder's own messages (local-updates.js) are already in plain words.
-  if (/^L’installeur /.test(text)) return text;
   if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::/i.test(text)) return 'Pas de connexion à Internet.';
   // A 404 means no version is online yet.
   if (/404|latest\.yml|No published versions/i.test(text)) return 'Aucune version de Brique en ligne pour l’instant.';

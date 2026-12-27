@@ -1,10 +1,12 @@
-// The left of the window: new conversation, search, the projects with the open one's conversations under it, the settings.
+// The left of the window: new conversation, search, the projects page, the AIs of the other projects, the last projects with
+// the open one's conversations under it, the settings.
 import { chiefOf, helpersOf, helperSays } from './equipe-ui.js';
 import { h, icon, timeAgo, modal, toast } from './ui.js';
 import { state, update, subscribe, projectSessions, agentInfo, newTalk } from './store.js';
 import { startAgent } from './agents.js';
 import { openPalette, showHelp } from './help.js';
-import { gameMenu, confirmForget } from './delete-game.js';
+import { gameMenu, confirmForget, isPinned } from './delete-game.js';
+import { liveAll, liveOf, onLive, says, isDone, titleOf, markRead } from './live.js';
 import { lieuIcon, lieuText } from './lieu-ui.js';
 import { onAsks } from './cles-ui.js';
 
@@ -13,7 +15,7 @@ const MAX = 12;
 const PROJECTS = 8;
 const FILTER_FROM = 6;
 
-export function initSidebar(el, { openProject, openTalk, openMission }) {
+export function initSidebar(el, { openProject, openTalk }) {
   const projects = h('div', { class: 'side-list side-projects' });
   const busy = h('div', { class: 'side-list side-now' });
   const talks = h('div', { class: 'side-list side-talks' });
@@ -46,47 +48,20 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
   const accounts = item('open-accounts', 'plug', 'Connexions', () => update({ view: 'accounts' }));
   const skills = window.brique.web ? null : item('open-skills', 'bolt', 'Skills', () => update({ view: 'skills' }));
   const settings = item('open-settings', 'gear', 'Réglages', () => update({ view: 'settings' }));
-  const records = [];
-  let unread = 0;
-  let panel = null;
-  const activity = h('button', { class: 'side-item', onclick: () => {
-    unread = 0;
-    const body = h('div');
-    const m = modal({ title: 'Activité de cette session', body, onClose: () => { panel = null; } });
-    panel = { body, close: m.close };
-    drawActivity();
-  } });
-  function drawActivity() {
-    const waiting = everywhere.filter((s) => s.asking);
-    activity.replaceChildren(icon('plan'), h('span', {}, 'Activité' + (unread ? ' · ' + unread : '')),
-      waiting.length ? h('small', {}, waiting.length + ' en attente') : '');
-    if (!panel) return;
-    const go = (pid, id) => { panel.close(); openTalk(pid, id); };
-    const rows = waiting.map((x) => h('button', { class: 'btn small', onclick: () => go(x.projectId, x.id) }, x.project + ' · Répondre à ' + agentInfo(x.agentId).name));
-    for (const { body, at, channel, payload } of records) {
-      const target = channel === 'agent:open' && payload?.projectId;
-      const mission = channel === 'taches:open' && payload?.projectId;
-      rows.push(h('p', {}, h('small', { class: 'faint' }, new Date(at).toLocaleTimeString() + ' · '), body,
-        target ? h('button', { class: 'btn subtle small', onclick: () => go(target, payload.id) }, 'Voir l’IA') : null,
-        mission ? h('button', { class: 'btn subtle small', onclick: () => { panel.close(); openMission(mission); } }, 'Voir la mission') : null));
-    }
-    panel.body.replaceChildren(...(rows.length ? rows : ['Aucune notification pour le moment.']));
-  }
-  window.brique.term.onActivity?.((item) => {
-    records.unshift(item);
-    records.length = Math.min(60, records.length);
-    if (!panel) unread++;
-    drawActivity();
-  });
+  const home = item('open-home', 'home', 'Projets', () => update({ view: 'home' }));
+  const direct = item('open-direct', 'live', 'En direct', () => update({ view: 'direct' }));
+  direct.title = 'Les conversations de tous tes projets, côte à côte';
+  const count = h('small', { class: 'side-count' });
+  direct.append(count);
   el.append(
     h('button', { class: 'brand', id: 'go-home', title: 'Accueil', onclick: () => update({ view: 'home' }) }, h('span', { class: 'brand-mark' }), 'Brique Code'),
     plus,
-    window.brique.web ? null : activity,
     h('button', { class: 'side-item side-find', onclick: openPalette }, icon('search'), h('span', {}, 'Rechercher'), h('kbd', {}, 'Ctrl K')),
-    h('div', { class: 'side-scroll' }, busy, h('div', { class: 'side-title' }, 'Projets', h('button', { class: 'icon-btn', title: 'Nouveau dossier, dossier du PC ou dépôt GitHub', onclick: () => update({ view: 'home' }) }, icon('plus'))), projects),
+    home, direct, busy,
+    h('div', { class: 'side-scroll' }, h('div', { class: 'side-title' }, 'Projets récents'), projects),
     h('div', { class: 'side-foot' }, accounts, skills, settings, item('open-help', 'help', 'Aide', showHelp)));
   // A narrow window: the column opens over the page, and leaves once something is picked in it.
-  el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .side-new, .side-foot button, .side-find, .brand')) el.classList.remove('open'); });
+  el.addEventListener('click', (e) => { if (e.target.closest('.side-row, .side-item, .brand')) el.classList.remove('open'); });
   document.addEventListener('pointerdown', (e) => { if (!el.contains(e.target)) el.classList.remove('open'); });
 
   let past = [];
@@ -94,13 +69,6 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
   let starting = false;
   let games = [];
   let order = [];
-
-  function says(s) {
-    if (s.status === 'exited') return ['red', 'arrêté'];
-    if (s.asking) return ['yellow pulse', 'attend ta réponse'];
-    if (s.meta.limite && s.status === 'ready') return ['yellow', 'limite atteinte'];
-    return { busy: ['orange pulse', 'travaille'], starting: ['yellow pulse', 'démarre'] }[s.status] || ['green', 'prêt'];
-  }
 
   const line = (row, more, c) => h('div', { class: 'side-line' }, row,
     c ? h('button', { class: 'side-act side-edit', title: 'Renommer ou épingler', onclick: () => customize(c) }, icon('pencil')) : null, more);
@@ -169,37 +137,33 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
     drawTalks();
   }
 
-  // The AIs of every project but the one being read: the ones that wait for the person, that work, that are done.
-  let everywhere = [];
-  const done = new Set();
-  const reading = () => (state.view === 'workspace' && state.tab === 'swarm' && !state.nouvelle && state.sessions.get(state.focusedId)?.meta.projectId === state.project?.id ? state.focusedId : null);
+  // The AIs of the other projects that wait for the person, work or are done.
   function drawNow() {
-    drawActivity();
-    done.delete(reading());
-    const group = (title, dot, list) => (list.length ? [h('div', { class: 'side-title' }, title), ...list.map((s) => h('button', { class: 'side-row now', onclick: () => openTalk(s.projectId, s.id) },
-      h('span', { class: `dot ${dot}` }), h('span', { class: 'side-text' }, h('b', {}, s.project)), h('small', {}, `${short[s.agentId] || agentInfo(s.agentId).name} #${s.number}`)))] : []);
-    const rest = everywhere.filter((s) => s.id !== reading() && (s.asking || !s.teamName));
-    busy.replaceChildren(...group('Attend ta réponse', 'yellow pulse', rest.filter((s) => s.asking)),
-      ...group('Travaille', 'orange pulse', rest.filter((s) => !s.asking && s.status === 'busy')),
-      ...group('Terminé', 'green', rest.filter((s) => !s.asking && s.status === 'ready' && done.has(s.id))));
+    const all = liveAll();
+    const asking = all.filter((s) => s.asking).length;
+    count.textContent = asking ? `${asking} attend${asking > 1 ? 'ent' : ''}` : all.length || '';
+    count.classList.toggle('due', asking > 0);
+    markRead();
+    const rank = (s) => (s.asking ? 0 : s.status === 'busy' ? 1 : 2);
+    const rows = state.view === 'direct' ? [] : all.filter((s) => s.projectId !== state.project?.id && (s.asking || (!s.teamName && (s.status === 'busy' || isDone(s))))).sort((a, b) => rank(a) - rank(b));
+    busy.replaceChildren(...rows.slice(0, 6).map((s) => {
+      const [dot, words] = says(s);
+      return h('button', { class: 'side-row now', title: titleOf(s), onclick: () => openTalk(s.projectId, s.id) }, h('span', { class: `dot ${dot}` }),
+        h('span', { class: 'side-text' }, h('b', {}, s.project), h('small', {}, `${short[s.agentId] || agentInfo(s.agentId).name} ${words}`)));
+    }));
   }
-  let soon = null;
-  function loadNow() {
-    soon ||= setTimeout(async () => { soon = null; everywhere = await window.brique.term.everywhere().catch(() => []); drawNow(); }, 100);
-  }
-  for (const on of ['onStatus', 'onStarted', 'onClosed', 'onMeta', 'onExit']) window.brique.term[on](loadNow);
-  window.brique.term.onFinished(({ id }) => { done.add(id); loadNow(); });
+  onLive(() => { drawNow(); drawProjects(); });
 
   function drawProjects() {
     const open = state.project?.id;
-    const shown = order.map((id) => games.find((p) => p.id === id)).filter(Boolean);
+    const shown = order.map((id) => games.find((p) => p.id === id)).filter(Boolean).sort((a, b) => Number(isPinned(b.id)) - Number(isPinned(a.id)));
     const list = shown.slice(0, PROJECTS);
     if (open && !list.some((p) => p.id === open)) list.unshift(...shown.filter((p) => p.id === open));
     projects.replaceChildren(...list.flatMap((p) => {
-      const team = [...state.sessions.values()].filter((s) => s.meta.kind === 'agent' && s.meta.projectId === p.id && s.status !== 'exited');
+      const team = liveOf(p.id);
       const wants = p.id === open ? null : team.find((s) => s.asking) || team.find((s) => s.status === 'busy');
       const row = line(h('button', { class: `side-row project${p.id === open ? ' open' : ''}`, title: lieuText(p), onclick: () => (p.id === open ? update({ view: 'workspace' }) : openProject(p)) },
-        icon(lieuIcon(p)), h('span', { class: 'side-text' }, h('b', {}, p.name)), wants ? h('span', { class: `dot ${says(wants)[0]}` }) : null), window.brique.web ? null : gameMenu(p));
+        icon(lieuIcon(p)), h('span', { class: 'side-text' }, h('b', {}, p.name)), isPinned(p.id) ? h('span', { class: 'side-pin', title: 'Épinglé' }, icon('pin')) : null, wants ? h('span', { class: `dot ${says(wants)[0]}` }) : null), window.brique.web ? null : gameMenu(p));
       return p.id === open ? [row, tools, talks] : [row];
     }), shown.length > PROJECTS ? h('button', { class: 'side-more', onclick: () => update({ view: 'home' }) }, `Tous mes projets (${shown.length})`) : '');
   }
@@ -213,6 +177,8 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
 
   function drawPlace() {
     plus.replaceChildren(icon('plus'), h('span', {}, 'Nouvelle conversation'), state.project ? h('kbd', {}, 'Ctrl N') : '');
+    home.classList.toggle('on', state.view === 'home');
+    direct.classList.toggle('on', state.view === 'direct');
     accounts.classList.toggle('on', state.view === 'accounts');
     skills?.classList.toggle('on', state.view === 'skills');
     settings.classList.toggle('on', state.view === 'settings');
@@ -227,14 +193,13 @@ export function initSidebar(el, { openProject, openTalk, openMission }) {
   window.brique.agents.onLogin?.((c) => { if (c.perdu) lost.add(c.agentId); else if (c.ok) lost.delete(c.agentId); drawCare(); });
   if (!window.brique.web) onAsks((all) => { keys = all.length; drawCare(); });
 
-  drawActivity();
   drawPlace();
   loadProjects();
-  loadNow();
+  drawNow();
   let pid = null;
   subscribe((_s, changes) => {
     if (state.project?.id !== pid) { pid = state.project?.id; search.value = ''; past = []; all = false; last = 0; loadTalks(); }
-    if ('project' in changes || 'view' in changes) { drawPlace(); loadProjects(); }
+    if ('project' in changes || 'view' in changes || 'projets' in changes) { drawPlace(); loadProjects(); }
     if ('sessions' in changes) { loadTalks(); drawProjects(); }
     if (['sessions', 'focusedId', 'nouvelle', 'tab', 'catalog', 'view', 'project'].some((k) => k in changes)) { drawTalks(); drawNow(); }
   });

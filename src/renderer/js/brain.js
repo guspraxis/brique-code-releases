@@ -1,313 +1,198 @@
-import { understand, runningFiles, relation } from './brain-data.js';
+// « Cerveau »: the files, the notes and the requests of a project as one brain, with their links and what the AIs touch
+// now. A page of the project, or a panel kept beside any other page (compact).
+import { h, icon, clear, toast, timeAgo, whileShown } from './ui.js';
+import { state, update, agentInfo } from './store.js';
+import { openInFiles } from './files.js';
+import { writeTo } from './composer.js';
+import { projectGraph, understand, runningFiles, relation } from './brain-data.js';
 import { cortex } from './cortex.js';
 
-const icons={
-  recent:'M4 5H20M4 12H20M4 19H14',
-  network:'M9 6A3 3 0 1 1 3 6A3 3 0 1 1 9 6M21 7A3 3 0 1 1 15 7A3 3 0 1 1 21 7M14 18A3 3 0 1 1 8 18A3 3 0 1 1 14 18M7 9L10 15M13 15L17 10M9 6L15 7',
-  adjust:'M3 7H8M12 7H21M3 17H13M17 17H21M8 5H12V9H8ZM13 15H17V19H13Z',
-  brain:'M12 5C11 1 5 2 5 7C1 8 1 14 4 15C3 20 9 23 12 19C15 23 21 20 20 15C23 14 23 8 19 7C19 2 13 1 12 5V19M5 7Q9 7 8 11M19 7Q15 7 16 11M4 15Q8 13 9 17M20 15Q16 13 15 17',
-  stack:'M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17',
-  pulse:'M2 12H7L10 3L14 21L17 12H22',time:'M3 5V10H8M3 10A9 9 0 1 1 4 17M12 7V12L16 14',
-  search:'M18 10A7.5 7.5 0 1 1 3 10A7.5 7.5 0 1 1 18 10M16 16L22 22',
-  file:'M5 2H14L19 7V22H5ZM14 2V8H19M9 13H15M9 17H13',
-  chat:'M3 4H21V17H10L3 22ZM7 9H17M7 13H12',
-  close:'M6 6L18 18M6 18L18 6',plus:'M4 12H20M12 4V20',minus:'M4 12H20',
-  fit:'M8 3H3V8M16 3H21V8M3 16V21H8M21 16V21H16',wide:'M3 4H21V20H3ZM8 4V20M16 4V20',
-  pause:'M8 5V19H10V5ZM15 5V19H17V5Z',play:'M7 4L20 12L7 20Z',calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21',
-  right:'M9 6L15 12L9 18',link:'M9 15L15 9M6 12L4 14A4 4 0 0 0 10 20L13 17M11 7L14 4A4 4 0 0 1 20 10L18 12'
-};
-const svg=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
-const escape=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const num=n=>n.toLocaleString('fr-FR');
-const many=(n,word)=>num(n)+' '+word+(n>1?'s':'');
-const day=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
-const btn=(id,label,k='',cls='')=>`<button class="bc-btn ${cls}" data-action="${id}" title="${escape(label)}">${k?svg(k):''}${cls==='solo'?'':escape(label)}</button>`;
-const section=s=>`<div class="bc-section">${s}</div>`;
-const card=(title,s)=>`<div class="bc-card"><h3>${escape(title)}</h3>${s}</div>`;
-const line=(a,b)=>`<div class="bc-line">${a}${b}</div>`;
-const palette=['#e8c274','#94c7b5','#adbccd','#c1997e','#879b8a','#ccb6ab','#dd9255'];
-function activity(tasks){
-  const count=new Map(),agents=new Map();
-  let tokens=0;
-  for(const t of tasks){
-    const d=new Date(t.at).toDateString(),a=t.agentId||t.agent||'Autre';
-    count.set(d,(count.get(d)||0)+1);
-    agents.set(a,(agents.get(a)||0)+1);
-    tokens+=(t.usage?.input||0)+(t.usage?.output||0);
+// A kind of point keeps its colour in every project.
+const KINDS = [['Code', '#3987e5'], ['Demandes', '#d95926'], ['Tests', '#199e70'], ['Mémoire', '#c98500'], ['Interface', '#d55181'], ['Configuration', '#008300'], ['Documentation', '#9085e9']];
+const COLOR = new Map(KINDS);
+const num = (n) => n.toLocaleString('fr-FR');
+const many = (n, word) => `${num(n)} ${word}${n > 1 ? 's' : ''}`;
+const day = (at) => at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+
+async function read(pid) {
+  const [graph, tasks, memory] = await Promise.all([window.brique.graph.read(pid), window.brique.history.list(pid, 1000), window.brique.memoire.read(pid)]);
+  const { nodes, links } = projectGraph(graph, tasks);
+  const byId = new Map(nodes.map((n) => [n.id, Object.assign(n, { color: COLOR.get(n.group), near: new Set() })]));
+  for (const { from, to } of links) {
+    const [a, b] = [byId.get(from), byId.get(to)];
+    if (a && b) { a.near.add(b); b.near.add(a); }
   }
-  const days=Array.from({length:126},(_,i)=>{
-    const date=new Date();date.setDate(date.getDate()+i-125);
-    return {n:count.get(date.toDateString())||0,date};
-  });
-  const max=list=>Math.max(1,...list.map(d=>d.n)),recent=days.slice(-14);
-  const heat=['#24312f','#304943','#477967','#87bba3','#e8c274'];
-  const tile=(i,title='')=>`<i title="${title}" style="background:${heat[i]}"></i>`;
-  const stat=(k,label,v)=>`<div class="bc-stat">${svg(k)}${label}<b>${v}</b></div>`;
-  return section(line('<h2>Activité IA</h2>','<span class="hot">'+svg('pulse')+'</span>')+
-    `<div class="bc-chart"><small>Aujourd’hui</small><div><span class="bc-num">${recent.at(-1).n}</span> demande${recent.at(-1).n>1?'s':''}</div>
-    <div class="bc-bars">${recent.map(d=>`<i title="${day(d.date)} · ${d.n}" style="height:${100*d.n/max(recent)}%"></i>`).join('')}</div>
-    ${line('<small>'+day(recent[0].date)+'</small>','<small>Aujourd’hui</small>')}</div>`)+
-    section(stat('chat','Demandes',num(tasks.length))+stat('calendar','Jours actifs',count.size)+stat('stack','Tokens mesurés',tokens?num(tokens):'—'))+
-    section(line('<h3>Rythme de travail</h3>','<small>18 semaines</small>')+
-      '<div class="bc-heat">'+days.map(d=>tile(Math.ceil(4*d.n/max(days)),day(d.date)+' · '+d.n)).join('')+'</div><div class="bc-key"><small>Moins</small>'+heat.map((_,i)=>tile(i)).join('')+'<small>Plus</small></div>')+
-    section('<h3>Demandes par IA</h3>'+([...agents].sort((a,b)=>b[1]-a[1]).map(([a,n],i)=>{
-      const p=100*n/tasks.length;
-      return `<div class="bc-agent">${line('<span>'+escape(a[0].toUpperCase()+a.slice(1))+'</span>','<small>'+num(+p.toFixed(1))+' %</small>')}<div class="bc-meter"><i style="width:${p}%;background:${palette[i%6]}"></i></div></div>`;
-    }).join('')||'<p>Aucune demande enregistrée</p>'));
+  for (const n of nodes) n.degree = n.near.size;
+  return { nodes, links, tasks, memory, report: understand(nodes, links, memory) };
 }
 
-export function mount(root,data,actions={}){
-  const {nodes,links,tasks,memory,context,versions}=data;
-  const groups=[...new Set(nodes.map(n=>n.group))];
-  const byId=new Map(nodes.map((n,i)=>[n.id,Object.assign(n,{i,groupIndex:groups.indexOf(n.group),color:palette[groups.indexOf(n.group)%palette.length],near:new Set()})]));
-  for(const {from,to} of links){
-    if(byId.has(from)&&byId.has(to)){byId.get(from).near.add(byId.get(to));byId.get(to).near.add(byId.get(from));}
-  }
-  nodes.forEach(n=>n.degree=n.near.size);
-  const report=understand(nodes,links,memory);
-  const tabs=['Cerveau','Contexte','Diagnostic','Historique'];
-  const row=n=>`<button class="bc-row" data-action="node-${n.i}">${svg(n.task?'chat':'file')}<span class="bc-trunc"><strong>${escape(n.name)}</strong><small>${escape(n.group)}${n.at?' · '+day(n.at):''}</small></span>${svg('right')}</button>`;
-  const list=groups.map((name,i)=>({name,i,size:nodes.filter(n=>n.group===name).length})).sort((a,b)=>b.size-a.size);
-  const groupsHTML=list.map(g=>`<button class="bc-row" data-action="filter-${g.i}"><i class="bc-dot" style="--hue:${palette[g.i%palette.length]}"></i><span class="bc-trunc">${escape(g.name)}</span><small>${num(g.size)}</small></button>`).join('');
-  const recent=nodes.filter(n=>n.at).sort((a,b)=>b.at-a.at);
-  const library=section('<h3>Domaines</h3>'+groupsHTML)+section('<h3>'+(recent.length?'Éléments récents':'Éléments du projet')+'</h3><div class="bc-recent">'+(recent.length?recent:nodes).slice(0,8).map(row).join('')+'</div>');
-  root.innerHTML=`<div class="bc">
-   <div class="bc-top">
-    <div class="bc-group bc-brand"><svg viewBox="0 0 32 34"><path fill="#fce4a7" d="M1 8L16 0L31 8L16 16Z"/><path fill="#ecc263" d="M1 12L16 20L31 12V18L16 26L1 18Z"/><path fill="#cb973a" d="M1 22L16 30L31 22V27L16 34L1 27Z"/></svg>Brique<span class="bc-slash">/</span><span class="bc-project">${escape(data.name)}</span></div>
-   <div class="bc-nav">${tabs.map((t,i)=>btn('tab-'+i,t,['brain','stack','pulse','time'][i])).join('')}</div>
-    <div class="bc-group"><span class="bc-badge bc-group ${data.demo?'demo':''}"><i class="bc-dot"></i>${data.demo?'Démo':'Projet local'}</span>${btn('activity','Activité','pulse')}${actions.close?btn('close','Fermer','close','solo'):''}</div>
-   </div>
-   <div class="bc-map">
-    <div class="bc-stage">
-    <div class="bc-tools">    <div class="bc-search">${svg('search')}<input type="search" aria-label="Rechercher" placeholder="Rechercher dans le projet"><kbd>/</kbd><div class="bc-results" hidden></div></div>
-<div class="bc-group">${btn('library','Explorer','adjust')}${btn('wide','Mode immersion','wide','solo')}</div></div>
-    <div class="bc-graphic"><canvas aria-label="Réseau du projet. Utilise la recherche pour sélectionner un élément."></canvas><div hidden class="bc-tooltip"></div></div>
-    ${!nodes.length?'<div class="bc-empty">Aucune fiche ni demande dans ce projet.</div>':''}
-    <div class="bc-bottom">
-      <div class="bc-time">${btn('pause','Animation','pause','solo')}<span class="bc-motion"></span>${btn('linked','Points reliés','link')}</div>
+export function renderBrain(root) {
+  const view = brainView();
+  clear(root).append(view.el);
+  return view.dispose;
+}
 
-      <span class="bc-count" aria-live="polite"></span><div class="bc-zoom">${btn('minus','Réduire','minus','solo')}<small>100 %</small>${btn('plus','Agrandir','plus','solo')}<i></i>${btn('fit','Recentrer','fit','solo')}</div>
-    </div>
-    </div>
-    <div class="bc-panel bc-summary">
-      <div class="bc-section"><div class="bc-kicker">Mémoire</div><h2>${escape(data.name)}</h2>
-      <div class="bc-totals"><div><div class="bc-num">${num(nodes.length)}</div><small>Nœuds</small></div><div><div class="bc-num">${num(links.length)}</div><small>Connexions</small></div></div></div>
-      <div class="bc-learn">${btn('learn','Comprendre le projet','stack')}<div class="bc-running" hidden></div></div>
-      <div class="bc-section"><h3>Domaines</h3><div class="bc-segments">${list.map(g=>`<i style="flex:${g.size};background:${palette[g.i]}"></i>`).join('')}</div>${groupsHTML}</div>
-      <div class="bc-section"><h3>Récents</h3><div class="bc-recent">${(recent.length?recent:nodes).slice(0,5).map(row).join('')}</div></div>
-    </div>
-    <div hidden class="bc-panel bc-focus"></div>
-   </div><div class="bc-page" hidden><div class="bc-sheet"></div></div></div>`;
-  const q=s=>root.querySelector(s),map=q('.bc-map'),side=q('.bc-focus'),search=q('input'),results=q('.bc-results'),sheet=q('.bc-sheet');
-  const chart=activity(tasks)+(data.demo?'':'<p class="bc-muted">Activité des demandes chargées, dans la limite des 1 000 dernières.</p>'),graph=cortex(q('canvas'),pick,p=>q('.bc-zoom small').textContent=p+' %');
-  let domain='',tab=0,filtered=false;
-  function show(n){
-    if(tab)page(0);
-    domain='';linked=false;q('.bc-count').textContent='';q('[data-action=linked]').setAttribute('aria-pressed','false');
-    root.querySelectorAll('.bc-active').forEach(b=>b.classList.remove('bc-active'));
-    if(n.i>=2000||filtered)graph.load(n.i>=2000?[n,...nodes]:nodes,links);
-    filtered=n.i>=2000;
-    graph.zoom(0);pick(n);
+export function brainView({ compact = false, onClose = null } = {}) {
+  const pid = state.project.id;
+  let data = null;
+  let shown = [];
+  let kind = '';
+  let linked = false;
+  let selected = null;
+  let running = new Map();
+  let gone = false;
+
+  const canvas = h('canvas', { 'aria-label': 'Le cerveau du projet. La recherche permet de choisir un élément.' });
+  const tip = h('div', { class: 'brain-tip', hidden: true });
+  const search = h('input', { type: 'search', class: 'input', placeholder: 'Un fichier, une fiche, une demande', 'aria-label': 'Chercher dans le cerveau' });
+  const results = h('div', { class: 'brain-results', hidden: true });
+  const says = h('div', { class: 'brain-says faint' }, 'Lecture du projet…');
+  const level = h('small', {}, '100 %');
+  const tool = (name, title, onclick, cls = '') => h('button', { class: `icon-btn ${cls}`, title, 'aria-label': title, onclick }, icon(name));
+  const pauseBtn = tool('pause', 'Suspendre l’animation', () => { graph.toggle(); drawPause(); });
+  const linkedBtn = h('button', { class: 'btn small subtle', 'aria-pressed': 'false', title: 'Cacher les éléments sans lien', onclick: () => { linked = !linked; load(); } }, 'Reliés seulement');
+  const side = h('div', { class: 'brain-side' });
+  const el = h('div', { class: `brain${compact ? ' compact' : ''}` },
+    compact ? h('div', { class: 'brain-head' }, icon('brain'), h('b', {}, 'Cerveau'), h('span', { class: 'spacer' }),
+      tool('expand', 'Ouvrir en grand', () => update({ tab: 'brain' })), tool('x', 'Fermer (Ctrl+B)', onClose)) : null,
+    h('div', { class: 'brain-stage' }, canvas, tip,
+      h('div', { class: 'brain-search' }, icon('search'), search, results), says,
+      h('div', { class: 'brain-tools' }, compact ? null : [pauseBtn, linkedBtn], h('span', { class: 'spacer' }), level,
+        tool('minus', 'Réduire', () => graph.zoom(1 / 1.2)), tool('plus', 'Agrandir', () => graph.zoom(1.2)), tool('shrink', 'Recentrer', () => graph.zoom(0)))),
+    side);
+  const graph = cortex(canvas, tip, { onPick: (n) => pick(n), onZoom: (n) => { level.textContent = `${n} %`; }, quiet: compact });
+  function drawPause() {
+    pauseBtn.replaceChildren(icon(graph.paused ? 'play' : 'pause'));
+    pauseBtn.title = graph.paused ? 'Animer' : 'Suspendre l’animation';
   }
-  let selected=null;
-  function pick(n){
-    selected=n;
-    side.hidden=!n;
-    graph.select(n?.id);
-    side.innerHTML=n?section(line('<div class="bc-kicker">'+escape(n.group)+'</div>',btn('back','Fermer la fiche','close','solo'))+
-      '<h2>'+escape(n.name)+'</h2><p>'+escape(n.said)+'</p>'+(actions.open&&n.path?btn('open-'+n.i,'Ouvrir le fichier','file','bc-primary'):''))+
-      section('<h3>Connexions · '+n.degree+'</h3>'+Array.from(n.near,other=>
-        '<div class="bc-edge">'+row(other)+btn('why-'+other.i,'Expliquer')+'</div>').join('')):'';
-    side.scrollTop=0;
+
+  function load() {
+    const some = linked ? data.nodes.filter((n) => n.degree) : data.nodes;
+    // The map holds 2 000 points: the ones asked for go first.
+    shown = kind ? [...some.filter((n) => n.group === kind), ...some.filter((n) => n.group !== kind)] : some;
+    if (selected && !shown.slice(0, 2000).includes(selected)) shown = [selected, ...shown.filter((n) => n !== selected)];
+    graph.load(shown, data.links, kind);
+    graph.live(running);
+    graph.select(selected?.id);
+    linkedBtn.setAttribute('aria-pressed', String(linked));
+    const n = some.filter((x) => !kind || x.group === kind).length;
+    says.textContent = !data.nodes.length ? 'Le cerveau se remplit avec les premiers fichiers et les premières demandes.' : kind || linked ? `${kind || 'Reliés'} · ${num(n)}` : '';
   }
-  function immersion(on){
-    map.classList.toggle('bc-zen',on);
-    const b=q('[data-action=wide]');
-    b.setAttribute('aria-pressed',String(on));
-    b.title=on?'Quitter le mode immersion':'Mode immersion';
+
+  function pick(n) {
+    selected = n || null;
+    if (n && !shown.slice(0, 2000).includes(n)) load(); else graph.select(n?.id);
+    drawSide();
+    side.scrollTop = 0;
   }
-  function drawer(content,title){
-    if(tab)page(0);
-    graph.select();
-    side.hidden=false;
-    side.innerHTML=line('<div class="bc-kicker">'+title+'</div>',btn('back','Fermer','close','solo'))+content;
-    side.scrollTop=0;
+
+  const row = (n, note = n.group) => h('button', { class: 'brain-row', title: n.path || n.name, onclick: () => pick(n) },
+    h('i', { style: { background: n.color } }), h('span', {}, h('b', {}, n.name), note ? h('small', {}, note) : null));
+  const part = (title, ...body) => h('section', {}, title ? h('h3', {}, title) : null, ...body);
+
+  function drawSide() {
+    if (!data) return;
+    side.replaceChildren(...(selected ? focus(selected) : summary()).filter(Boolean));
   }
-  function learn(){
-    const {areas,tech,files,isolated,duplicates,imports}=report;
-    const important=files.filter(n=>n.degree).slice(0,5);
-    const warning=issues.length+duplicates.length;
-    const parts=areas.map(a=>'<details><summary>'+escape(a.name)+' · '+a.items.length+'</summary>'+
-      a.items.slice(0,30).map(row).join('')+(a.items.length>30?'<small>30 premiers fichiers par nombre de liens</small>':'')+'</details>').join('');
-    drawer(section('<h2>'+escape(data.name)+'</h2><p>'+many(files.length,'fichier')+' · '+many(imports,'lien')+' de code · '+many(memory.fiches.length,'fiche')+'</p>'+
-      '<small>'+escape(tech.join(' · ')||'Technologies non identifiées')+'</small>')+
-      section('<h3>Organisation</h3><p>Regroupement par fiche, puis par dossier ou type de fichier. Un fichier partagé peut apparaître plusieurs fois.</p>'+ (parts||'<small>Aucun fichier indexé.</small>'))+
-      section('<h3>Fichiers les plus reliés</h3>'+ (important.map(n=>line(row(n),'<small>'+n.degree+'</small>')).join('')||'<p>Aucun lien enregistré.</p>'))+
-      section('<h3>À vérifier</h3><p>'+many(isolated.length,'fichier')+' sans lien connu. '+many(issues.length,'fiche')+' à relire. '+many(duplicates.length,'titre')+' en double.</p>'+
-        (warning?btn('tab-2','Voir le diagnostic','pulse'):'')+isolated.slice(0,3).map(row).join(''))+
-      section('<h3>Recommandation</h3><p>'+(warning?'Vérifie les fiches signalées avant de transmettre le contexte.':isolated.length?'Vérifie si les fichiers isolés méritent une fiche. Un fichier sans lien peut être utile.':important.length?'Commence la revue par '+escape(important[0].path||important[0].name)+', le fichier ayant le plus de liens connus.':'Ajoute une première fiche décrivant le point d’entrée du projet.')+'</p>'+
-      btn('tab-3','Voir l’évolution','time')), 'Comprendre le projet');
+
+  function focus(n) {
+    const talk = (text) => writeTo(pid, text);
+    const near = [...n.near];
+    return [
+      h('div', { class: 'brain-focus' }, h('small', {}, n.group, n.at ? ` · ${timeAgo(n.at)}` : ''), h('h2', {}, n.name), n.said && n.said !== n.name ? h('p', {}, n.said) : null,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn small primary brain-ask', onclick: () => talk(n.task ? `À propos de ta demande « ${n.name.slice(0, 200)} » : ` : `À propos de ${n.path || n.name} : `) }, icon('chat'), 'En parler à l’IA'),
+          n.path ? h('button', { class: 'btn small brain-open', onclick: () => openInFiles(n.path) }, icon('file'), 'Ouvrir') : null,
+          h('span', { class: 'spacer' }), tool('x', 'Revenir au résumé', () => pick(null)))),
+      running.get(n.id) ? part('', h('p', { class: 'brain-now' }, h('span', { class: 'dot orange pulse' }), `${[...running.get(n.id)].join(', ')} y travaille`)) : null,
+      part(near.length ? `Relié à ${many(near.length, 'élément')}` : 'Aucun lien connu', ...near.slice(0, 60).map((x) => h('div', { class: 'brain-edge' }, row(x, relation(n, x, data.links)),
+        tool('help', 'Demander à l’IA d’expliquer ce lien', () => talk(`Explique ce lien en vérifiant les sources du projet. Cite les fichiers concernés et précise ce qui reste incertain. Ne modifie rien.\n${relation(n, x, data.links)}`)))),
+      near.length > 60 ? h('small', { class: 'faint' }, `et ${near.length - 60} autres`) : null),
+    ];
   }
-  let stopped=false,timer;
-  async function poll(){
-    if(stopped)return;
-    const bar=q('.bc-running');
-    if(!document.hidden&&!tab){
-      try{
-        const files=runningFiles(await actions.live());
-        if(stopped)return;
-        graph.live(files);
-        const here=nodes.filter(n=>files.has(n.id));
-        bar.hidden=!here.length;
-        bar.innerHTML=here.length?'<small>IA actives · '+here.length+' fichier(s) sur la carte</small>'+
-          here.slice(0,4).map(n=>row({...n,group:[...files.get(n.id)].join(', ')})).join(''):'';
-      }catch{
-        if(stopped)return;
-        graph.live(new Map());bar.hidden=false;bar.textContent='Activité en direct indisponible';
-      }
-    }
-    timer=setTimeout(poll,3000);
+
+  function summary() {
+    const { nodes, links, tasks, memory, report } = data;
+    const here = nodes.filter((n) => running.has(n.id));
+    const recent = nodes.filter((n) => n.at).sort((a, b) => b.at - a.at).slice(0, 5);
+    const top = report.files.filter((n) => n.degree).slice(0, 5);
+    const wrong = memory.fiches.filter((n) => n.soucis?.length).length + report.duplicates.length;
+    return [
+      compact ? null : part('', h('div', { class: 'brain-totals' }, ...[[report.files.length, 'fichier'], [memory.fiches.length, 'fiche'], [tasks.length, 'demande'], [links.length, 'lien']].map(([n, word]) => h('div', {}, h('b', {}, num(n)), h('small', {}, `${word}${n > 1 ? 's' : ''}`)))),
+        report.tech.length ? h('small', { class: 'faint' }, report.tech.join(' · ')) : null),
+      here.length ? part('En ce moment', ...here.slice(0, 6).map((n) => row(n, [...running.get(n.id)].join(', '))), here.length > 6 ? h('small', { class: 'faint' }, `et ${here.length - 6} autres`) : null) : null,
+      part('Ce qu’il contient', h('div', { class: 'brain-kinds' }, ...KINDS.map(([name, color]) => [name, color, nodes.filter((n) => n.group === name).length]).filter(([,, n]) => n)
+        .map(([name, color, n]) => h('button', { class: `brain-kind${kind === name ? ' on' : ''}`, 'aria-pressed': String(kind === name), title: kind === name ? 'Tout revoir' : `Ne montrer que : ${name}`, onclick: () => { kind = kind === name ? '' : name; load(); drawSide(); } },
+          h('i', { style: { background: color } }), name, h('small', {}, num(n)))))),
+      wrong ? part('', h('button', { class: 'brain-warn', onclick: () => update({ tab: 'check' }) }, icon('warn'), `${many(wrong, 'point')} à vérifier dans la mémoire`)) : null,
+      recent.length ? part('Dernières demandes', ...recent.map((n) => row(n, timeAgo(n.at)))) : null,
+      top.length ? part('Les fichiers les plus reliés', ...top.map((n) => row(n, many(n.degree, 'lien')))) : null,
+      compact || !tasks.length ? null : activity(tasks),
+    ];
   }
-  function animation(){
-    const b=q('[data-action=pause]');
-    q('.bc-motion').textContent=graph.paused?'En pause':'Impulsions';
-    b.title=graph.paused?'Animer':'Suspendre les impulsions';
-    b.innerHTML=svg(graph.paused?'play':'pause');
+
+  function find() {
+    const words = search.value.toLowerCase().trim();
+    results.hidden = !words;
+    if (!words || !data) return;
+    const found = data.nodes.filter((n) => `${n.name} ${n.said || ''}`.toLowerCase().includes(words)).slice(0, 25);
+    results.replaceChildren(...(found.length ? found.map((n) => row(n)) : [h('p', { class: 'faint' }, 'Rien trouvé.')]));
   }
-  graph.load(nodes,links);pick(null);animation();
-  let linked=false;
-  function refresh(){
-    const visible=linked?nodes.filter(n=>n.degree>0):nodes;
-    const displayed=domain&&visible.length>2000?[...visible.filter(x=>x.group===domain),...visible.filter(x=>x.group!==domain)]:visible;
-    filtered=linked||!!domain;
-    graph.load(displayed,links,domain);
-    graph.zoom(0);pick(null);
-    const count=visible.filter(n=>!domain||n.group===domain).length;
-    q('.bc-count').textContent=filtered?(domain||'Points reliés')+' · '+num(count):'';
-    q('[data-action=linked]').setAttribute('aria-pressed',String(linked));
-    root.querySelectorAll('[data-action^=filter]').forEach(x=>x.classList.toggle('bc-active',!!domain&&x.dataset.action==='filter-'+groups.indexOf(domain)));
+  search.addEventListener('input', find);
+  search.addEventListener('focus', find);
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') results.querySelector('button')?.click();
+    if (e.key === 'Escape') { search.value = ''; results.hidden = true; search.blur(); e.stopPropagation(); }
+  });
+  el.addEventListener('click', (e) => { if (e.target !== search) results.hidden = true; });
+
+  async function reload() {
+    try {
+      const now = await read(pid);
+      if (gone) return;
+      const kept = selected?.id;
+      data = now;
+      selected = kept ? data.nodes.find((n) => n.id === kept) || null : null;
+      load();
+      drawSide();
+      live();
+    } catch (err) { if (!gone) { says.textContent = ''; toast(err.message, 'error'); } }
   }
-  search.oninput=search.onfocus=()=>{
-    const word=search.value.toLowerCase().trim();
-    results.innerHTML=nodes.filter(n=>(n.name+' '+(n.said||'')).toLowerCase().includes(word)).slice(0,25).map(row).join('')||'Aucun résultat';
-    results.hidden=false;
-  };
-  search.onkeydown=e=>{if(e.key==='Enter')results.querySelector('button')?.click();};
-  function keys(e){
-    if(e.key==='Escape'){
-      e.preventDefault();
-      if(!results.hidden){results.hidden=true;search.blur();}
-      else if(!side.hidden)pick(null);
-      else if(map.classList.contains('bc-zen'))immersion(false);
-      else actions.close?.();
-    }else if(e.key==='/'&&!/INPUT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();search.focus();}
-    e.stopPropagation();
+  async function live() {
+    const files = runningFiles(await window.brique.graph.live(pid).catch(() => []));
+    if (gone || !data) return;
+    const key = (m) => JSON.stringify([...m].map(([id, who]) => [id, ...who]));
+    if (key(files) === key(running)) return;
+    running = files;
+    graph.live(files);
+    drawSide();
   }
-  root.addEventListener('keydown',keys);
-  let draft=data.summary;
-  const issues=memory.fiches.filter(n=>n.soucis?.length);
-  const failed=tasks.filter(t=>/err|fail|échec|stopped/i.test(t.status));
-  function page(i){
-    if(tab===1)draft=q('textarea').value;
-    side.hidden=true;tab=i;
-    graph.visible(!i);
-    map.hidden=!!i;q('.bc-page').hidden=!i;
-    q('.bc-page').scrollTop=0;
-    root.querySelectorAll('.bc-nav button').forEach((b,j)=>{
-      b.classList.toggle('bc-on',j===i);
-      b.setAttribute('aria-pressed',String(j===i));
-    });
-    if(!i)return;
-    const options=(items,selected)=>items.map(([v,label])=>`<option value="${escape(v)}" ${selected===v?'selected':''}>${escape(label)}</option>`).join('');
-    sheet.innerHTML='<h2>'+tabs[i]+'</h2>';
-    if(i===1)sheet.innerHTML+=card('Contexte transmis aux IA',`<p>Guide · ${num(context.guide)} caractères &nbsp; / &nbsp; Index · ${num(context.index)} caractères</p>
-    <label>Budget des rappels facultatifs<select>${options([0,240,480,900].map(v=>[v,v?v+' caractères':'Désactivé']),context.budget)}</select></label>${btn('budget','Enregistrer le budget')}`)+
-    card('Suggestions de mémoire',memory.idees.map((idea,j)=>!idea?'':`<div><p>${escape(idea)}</p><div class="bc-group">${btn('keep-'+j,'Garder')}${btn('ignore-'+j,'Ignorer')}</div></div>`).join('')||'<p>Aucune suggestion en attente.</p>')+
-    card('Passer le relais','<p>Relis le résumé avant de l’envoyer dans une nouvelle conversation.</p><textarea aria-label="Résumé" rows="8">'+escape(draft)+'</textarea><select aria-label="Assistant">'+options(data.agents)+'</select>'+ (data.agents.length?btn('send','Envoyer à l’IA sélectionnée','chat'):'<p>Aucune IA installée.</p>'));
-    if(i===2)sheet.innerHTML+=card('Vérification du projet',btn('test',data.demo?'Simuler les tests':'Lancer les tests du projet','pulse')+'<pre></pre>'+btn('review','Préparer une demande de correction'))+
-      card('Fiches à vérifier · '+issues.length,issues.map(n=>'<p>'+escape(n.title||n.name)+' — '+escape(n.soucis)+'</p>').join(''))+
-      card('Titres de fiches identiques · '+report.duplicates.length,report.duplicates.map(pair=>'<p>'+escape(pair.join(' et '))+'</p>').join(''))+
-      card('Demandes interrompues ou en échec · '+failed.length,failed.slice(0,15).map(t=>'<p>'+escape(t.request)+'</p>').join(''));
-    if(i===3&&versions.length){
-      const buckets=new Map();
-      for(const v of versions){
-        const date=new Date(v.at).toLocaleDateString('fr-FR',{month:'short',year:'numeric'});
-        buckets.set(date,(buckets.get(date)||0)+1);
-      }
-      const peak=Math.max(...buckets.values());
-      sheet.innerHTML+=card('Évolution · versions enregistrées par mois',[...buckets].map(([month,total])=>
-        '<div class="bc-agent">'+line('<span>'+escape(month)+'</span>','<small>'+total+'</small>')+
-        '<div class="bc-meter"><i style="width:'+100*total/peak+'%"></i></div></div>').join(''));
-    }
-    if(i===3)sheet.innerHTML+=(actions.history?btn('history','Ouvrir l’historique et les options de restauration','time'):'')+
-      (versions.map((v,j)=>card(v.message,'<p>'+escape(new Date(v.at).toLocaleString('fr-FR'))+' · '+escape(v.hash.slice(0,8))+'</p>'+btn('diff-'+j,'Voir les modifications')+'<pre></pre>')).join('')||'<p>Aucune version enregistrée.</p>');
+  reload();
+  drawPause();
+  const stop = whileShown(el, live, 3000);
+  let soon = null;
+  const off = window.brique.versions.onChanged((info) => { if (info?.projectId === pid) { clearTimeout(soon); soon = setTimeout(reload, 1500); } });
+  return { el, dispose() { gone = true; stop(); off?.(); clearTimeout(soon); graph.destroy(); } };
+}
+
+// How much the project was worked on.
+function activity(tasks) {
+  const perDay = new Map();
+  const perAgent = new Map();
+  let tokens = 0;
+  for (const t of tasks) {
+    const d = new Date(t.at).toDateString();
+    const who = t.agentId || t.agent || 'Autre';
+    perDay.set(d, (perDay.get(d) || 0) + 1);
+    perAgent.set(who, (perAgent.get(who) || 0) + 1);
+    tokens += (t.usage?.input || 0) + (t.usage?.output || 0);
   }
-  page(0);
-  if(actions.live)poll();
-  root.onclick=async e=>{
-    const b=e.target.closest('button');
-    if(e.target!==search)results.hidden=true;
-    if(!b||!b.dataset.action)return;
-    const [key,id]=b.dataset.action.split('-'),n=nodes[id];
-    if(['keep','ignore','send','budget','test','diff'].includes(key))b.disabled=true;
-    try{
-      switch(key){
-        case 'tab': page(+id);break;
-        case 'close': actions.close();break;
-        case 'learn':learn();break;
-        case 'why':{
-          if(!selected?.near.has(n))break;
-          const detail=relation(selected,n,links);
-          drawer(section('<h2>Pourquoi ce lien ?</h2><p>'+escape(detail)+'</p><small>La proximité visuelle ne crée aucun lien.</small>')+
-            section(row(selected)+row(n)+btn('ask-'+n.i,'Préparer une question','chat')),'Connexion');
-          break;
-        }
-        case 'ask':{
-          if(!selected?.near.has(n))break;
-          const detail=relation(selected,n,links);
-          page(1);
-          const input=q('textarea');
-          input.value+=(input.value?'\n\n':'')+'Explique ce lien en vérifiant les sources du projet. Cite les fichiers concernés et précise ce qui reste incertain. Ne modifie rien.\n'+detail;
-          input.focus();input.scrollTop=input.scrollHeight;break;
-        }
-        case 'activity':drawer(chart,'Statistiques');break;
-        case 'library':drawer(library+'<p class="bc-muted">La trame de fond est décorative. La carte affiche jusqu’à 2 000 points et 6 500 liens.</p>','Explorer le projet');break;
-        case 'wide':pick(null);immersion(!map.classList.contains('bc-zen'));break;
-        case 'pause': graph.toggle();animation();break;
-        case 'plus': graph.zoom(1.2);break;
-        case 'minus': graph.zoom(1/1.2);break;
-        case 'fit': graph.zoom(0);break;
-        case 'back': pick(null);break;
-        case 'node': show(n);break;
-        case 'filter':
-          domain=domain===groups[id]?'':groups[id];
-          refresh();break;
-        case 'linked':linked=!linked;refresh();break;
-        case 'open': actions.open(n.path);break;
-        case 'history': actions.history();break;
-        case 'budget':
-          await actions.budget(+sheet.querySelector('select').value);
-          context.budget=+sheet.querySelector('select').value;b.textContent='Budget enregistré';break;
-        case 'keep':case 'ignore':
-          await actions[key](memory.idees[id]);memory.idees[id]=null;
-          if(memory.idees.some(Boolean))b.parentElement.parentElement.remove();
-          else b.parentElement.parentElement.innerHTML='<p>Aucune suggestion en attente.</p>';break;
-        case 'send':
-          if(!q('textarea').value.trim())throw Error('Résumé vide');
-          await actions.send(q('textarea').value,q('textarea + select').value);b.textContent='Envoi simulé';break;
-        case 'review':{
-          const output=b.previousElementSibling.textContent;
-          page(1);
-          q('textarea').value='Vérifie les problèmes signalés et propose une correction ciblée.\n'+
-            issues.map(n=>n.name+' · '+n.soucis.join(', ')).join('\n')+'\n'+output.slice(-3000);
-          q('textarea').focus();break;
-        }
-        case 'test':case 'diff':
-          b.nextElementSibling.textContent='Chargement…';
-          b.nextElementSibling.textContent=await actions[key](versions[id]?.hash);break;
-      }
-    }catch(error){b.title=error.message;b.textContent=error.message;}
-    finally{b.disabled=false;}
-  };
-  return ()=>{stopped=true;clearTimeout(timer);graph.destroy();root.onclick=null;root.removeEventListener('keydown',keys);root.replaceChildren();};
+  const days = Array.from({ length: 14 }, (_, i) => { const at = new Date(); at.setDate(at.getDate() + i - 13); return { at, n: perDay.get(at.toDateString()) || 0 }; });
+  const max = Math.max(1, ...days.map((d) => d.n));
+  return h('details', { class: 'brain-activity' }, h('summary', {}, 'Activité des 14 derniers jours'),
+    h('div', { class: 'brain-bars' }, ...days.map((d) => h('span', { title: `${day(d.at)} : ${many(d.n, 'demande')}` }, h('i', { style: { height: `${(100 * d.n) / max}%` } })))),
+    h('div', { class: 'row faint' }, h('small', {}, day(days[0].at)), h('span', { class: 'spacer' }), h('small', {}, 'Aujourd’hui')),
+    ...[...perAgent].sort((a, b) => b[1] - a[1]).map(([id, n]) => h('p', {}, agentInfo(id).name || id, h('b', {}, many(n, 'demande')))),
+    h('p', {}, 'Jours actifs', h('b', {}, num(perDay.size))),
+    tokens ? h('p', {}, 'Tokens mesurés', h('b', {}, num(tokens))) : null);
 }

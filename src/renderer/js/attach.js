@@ -24,12 +24,12 @@ function readThem(files) {
 }
 
 // File objects (from a paste, a drop or the file picker) -> saved files.
-export async function saveFiles(fileList) {
-  if (!state.project) { toast('Ouvre d’abord un projet.', 'error'); return []; }
+export async function saveFiles(fileList, projectId = state.project?.id) {
+  if (!projectId) { toast('Ouvre d’abord un projet.', 'error'); return []; }
   const saved = [];
   for (const file of [...fileList].slice(0, 10)) {
     try {
-      saved.push(await window.brique.attach.save(state.project.id, file.name || 'image-collee.png', await file.arrayBuffer()));
+      saved.push(await window.brique.attach.save(projectId, file.name || 'image-collee.png', await file.arrayBuffer()));
     } catch (err) {
       toast(`${file.name} : ${err.message}`, 'error', 7000);
     }
@@ -39,16 +39,16 @@ export async function saveFiles(fileList) {
 
 // Image or Explorer files on the clipboard (Ctrl+V with no text). A file refused before it was read (too big) comes
 // back with its reason.
-export async function fromClipboard() {
-  if (!state.project) return [];
+export async function fromClipboard(projectId = state.project?.id) {
+  if (!projectId) return [];
   let items = [];
-  try { items = await window.brique.attach.fromClipboard(state.project.id); } catch (err) { toast(err.message, 'error'); return []; }
+  try { items = await window.brique.attach.fromClipboard(projectId); } catch (err) { toast(err.message, 'error'); return []; }
   for (const item of items.filter((i) => i.error)) toast(`${item.name} : ${item.error}`, 'error', 7000);
   return items.filter((i) => !i.error);
 }
 
 // Lets an element accept dropped files; onFiles(saved) gets what was saved.
-export function acceptDrops(el, onFiles) {
+export function acceptDrops(el, onFiles, projectId) {
   el.addEventListener('dragover', (e) => {
     if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
     e.preventDefault();
@@ -59,7 +59,7 @@ export function acceptDrops(el, onFiles) {
     if (!e.dataTransfer?.files?.length) return;
     e.preventDefault();
     el.classList.remove('drop-target');
-    const saved = await saveFiles(e.dataTransfer.files);
+    const saved = await saveFiles(e.dataTransfer.files, projectId);
     if (saved.length) onFiles(saved);
   });
 }

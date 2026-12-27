@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('brique', {
     update: (id, changes) => call('projects:update', id, changes),
     reveal: (id) => call('projects:reveal', id),
     steps: (id) => call('projects:etapes', id),
+    progress: () => call('projects:avances'),
     step: (id, what) => call('projects:etape', id, what),
     getPlan: (id) => call('projects:getPlan', id),
     savePlan: (id, text, base, prefer) => call('projects:savePlan', id, text, base, prefer),

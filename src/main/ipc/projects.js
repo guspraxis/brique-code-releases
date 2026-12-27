@@ -46,6 +46,10 @@ function register(ctx) {
   handle('projects:update', (id, changes) => {
     const rest = { ...(changes && typeof changes === 'object' ? changes : {}) };
     delete rest.agents;
+    if ('name' in rest) {
+      rest.name = String(rest.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!rest.name) throw new Error('Donne un nom à ton projet.');
+    }
     const before = projects.get(id);
     const wasUntrusted = Boolean(before && projects.untrustedImport(before));
     const updated = projects.update(id, rest);
@@ -124,6 +128,11 @@ function register(ctx) {
   handle('projects:getPlan', (id) => projects.readPlan(id));
   // « Le projet »: what the person typed, merged with what an agent changed since the window read the plan.
   handle('projects:etapes', (id) => etapes.parse(projects.readPlan(id)));
+  // How far each project's plan is, for the projects page: { id: { done, all } }.
+  handle('projects:avances', () => Object.fromEntries(projects.list().map((p) => {
+    const steps = etapes.parse(projects.readPlan(p.id));
+    return [p.id, { done: steps.filter((x) => x.state === 'faite').length, all: steps.length }];
+  }).filter(([, x]) => x.all)));
   handle('projects:etape', (id, what) => { ctx.taches.step(id, what || {}); return etapes.parse(projects.readPlan(id)); });
   handle('projects:savePlan', (id, text, base, prefer) => projects.savePlan(id, text, base, prefer));
 

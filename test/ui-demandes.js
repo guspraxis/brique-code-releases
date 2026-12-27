@@ -103,9 +103,9 @@
 
   // Another project meanwhile.
   await b.openProject(other);
-  const now = (title) => { const row = all('.side-now > *'); const i = row.findIndex((x) => x.textContent === title); return i < 0 ? '' : row[i + 1].textContent; };
-  check(await until(() => now('Travaille').includes('Mon site de guitare')), `on the left: ${$('.side-now').textContent}`);
-  check(await until(() => now('Terminé').includes('Mon site de guitare'), 30000), `done: ${$('.side-now').textContent}`);
+  const now = (words) => all('.side-now .side-row').find((x) => x.textContent.endsWith(words))?.textContent || '';
+  check(await until(() => now('travaille').includes('Mon site de guitare')), `on the left: ${$('.side-now').textContent}`);
+  check(await until(() => now('a fini').includes('Mon site de guitare'), 30000), `done: ${$('.side-now').textContent}`);
   $('.side-now .side-row').click();
   check(await until(() => b.state.project?.id === project.id && $('.chat-list .me')), 'its conversation opens');
   check(await until(() => !$('.side-now').textContent), 'read: gone from the list');
@@ -115,7 +115,7 @@
   send('DEMANDER');
   check(await until(() => agent()?.asking), 'it asks');
   await b.openProject(other);
-  check(await until(() => now('Attend ta réponse').includes('Mon site de guitare')), `asks on the left: ${$('.side-now').textContent}`);
+  check(await until(() => now('attend ta réponse').includes('Mon site de guitare')), `asks on the left: ${$('.side-now').textContent}`);
   $('.side-now .side-row').click();
   await click('.chat-choices .btn');
   await ready();

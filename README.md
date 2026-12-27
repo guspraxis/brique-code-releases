@@ -10,9 +10,15 @@ Tu écris ta demande, tu vois ce que l'IA fait, sa réponse et les fichiers chan
 Pour Windows : prends le fichier `.exe` de la [dernière version](https://github.com/guspraxis/brique-code-releases/releases/latest).
 Ensuite, l'appli se met à jour toute seule.
 
-## Cerveau · 0.35.0
+## Tous tes projets, en même temps · 0.39.0
 
-Sur le PC, ouvre **Cerveau** dans l’onglet **Mémoire** : la carte des fichiers, des fiches de mémoire et des demandes, avec leurs liens. **Comprendre le projet** liste les parties du projet et les fichiers les plus reliés. **Contexte**, **Diagnostic** et **Historique** montrent ce que les IA reçoivent, les fiches à relire et les versions. Le dessin du cerveau est un décor : seuls les points sélectionnables viennent de ton projet. [Détails](docs/0.35.md)
+**Projets** montre une fiche par projet : ses conversations ouvertes, où en est son plan, et celui qui attend ta réponse en premier. Le menu « … » l’épingle, le renomme ou ouvre son dossier.
+
+Dans un projet, les conversations sont **côte à côte**, chacune avec sa zone d’écriture. **En direct** réunit celles de tous tes projets : tu lis et tu réponds sans changer de page.
+
+## Cerveau · 0.39.0
+
+L’onglet **Cerveau** (sur le PC) réunit tout ce que Brique sait du projet : les fichiers, les fiches de mémoire et les demandes avec leurs liens, la carte des parties, tes règles et les contrôles. **Ctrl+B** le garde à côté de n’importe quelle page. Clique un élément puis **En parler à l’IA** : c’est écrit dans ta demande.
 
 ## Studio · 0.33.0
 
@@ -57,7 +63,7 @@ Dans **GitHub**, ouvre **Choisir les fichiers** pour décocher les changements �
 
 Sous **Branche**, consulte les 25 derniers commits, crée ou ouvre une branche locale sur un dépôt propre. Après envoi de la branche, indique la branche cible et le titre pour créer une pull request. **GitHub Actions** charge les 15 dernières exécutions de la branche. **Issues ouvertes** affiche les tickets parmi les 100 derniers éléments ouverts. Relis le titre du ticket avant de l’ajouter au plan.
 
-Sur PC, **Activité** regroupe les demandes en attente et les 60 derniers événements de la session. Les notifications système apparaissent quand Brique est en arrière-plan.
+Sur PC, **Activité**, tout en bas, regroupe les demandes en attente et les 60 derniers événements de la session. Les notifications système apparaissent quand Brique est en arrière-plan.
 
 ## Nouveautés de la 0.30.0
 
@@ -69,7 +75,7 @@ Dans **Historique**, **Comparaisons** montre les demandes données à deux IA. L
 
 ## Mémoire du projet
 
-Dans **Mémoire**, crée une fiche avec une phrase, un module comme `Interface/Navigation`,
+Dans **Cerveau › Règles et fiches**, crée une fiche avec une phrase, un module comme `Interface/Navigation`,
 des étiquettes et les fichiers concernés. Filtre par module, type ou étiquette. Les archives
 restent consultables. Pour effacer une fiche, archive-la, place-la dans la corbeille, puis
 confirme la suppression. Les versions antérieures conservent leurs propres copies.
@@ -105,7 +111,7 @@ Les versions plus anciennes restent accessibles pour le code seul.
 Ces sauvegardes restent sur le même disque. Conserve une copie séparée du projet avec ses
 dossiers `memoire-ia/` et `.brique/` pour pouvoir le récupérer sur une autre machine.
 
-[Notes pour reprendre le développement de Brique Code 0.38.0](REPRISE.md)
+[Notes pour reprendre le développement de Brique Code 0.39.0](REPRISE.md)
 
 ## Lancer
 

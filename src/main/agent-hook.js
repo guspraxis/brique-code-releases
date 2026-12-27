@@ -704,28 +704,33 @@ function collisionOutput(input, { env = here(), dir = gameDir(), now = Date.now(
 // ---- Free in the project ----
 // The agent acts alone in the project folder. What leaves it, or deletes a lot, waits for the person.
 const REGENERATED = /^(node_modules|dist|build|out|coverage|target|\.next|\.nuxt|\.cache|\.parcel-cache|\.turbo|\.vite|__pycache__|\.pytest_cache|tmp|temp|\.venv|venv)$/i;
+const GETS = '\\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\\b';
 const ASK_FIRST = [
   [/\b(npm|pnpm|yarn|bun)(\.cmd)?\s+publish\b|\b(vercel|netlify|firebase|wrangler|surge|flyctl|heroku)\b(?!\s+(dev|--version|-v)\b)/i, 'met quelque chose en ligne'],
   [/\bgit\s+(reset\s+--hard|clean\b|filter-branch|branch\s+-D|stash\s+(drop|clear))/i, 'peut effacer du travail'],
-  [/\b(sudo|runas|shutdown|schtasks|diskpart|bcdedit|setx|Set-ExecutionPolicy)\b|\breg(\.exe)?\s+(add|delete|import)\b|\bformat\s+[a-z]:/i, 'change des réglages du PC'],
+  [/\b(sudo|runas|shutdown|schtasks|diskpart|bcdedit|setx|Set-ExecutionPolicy|Stop-Computer|Restart-Computer|Format-Volume|Clear-Disk|Register-ScheduledTask)\b|\bcrontab\s+(?!-l\b)|\bmkfs|\bdd\s.*\bof=\/dev\/(?!null)|\breg(\.exe)?\s+(add|delete|import)\b|\bformat\s+[a-z]:/i, 'change des réglages du PC'],
   [/\b(ssh|scp|sftp|rsync|ftp)\s/i, 'se connecte à une autre machine'],
-  [/\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|]*\|\s*(ba|z)?(sh|iex|powershell|Invoke-Expression)\b/i, 'lance un programme pris sur internet'],
+  [new RegExp(`${GETS}[^|]*\\|\\s*(sudo\\s+)?((ba|z)?sh|iex|powershell|pwsh|Invoke-Expression)\\b|\\b(iex|Invoke-Expression)\\b.*${GETS}|\\b(ba|z)?sh\\s[^;|&]*[<$]\\(\\s*${GETS}`, 'i'), 'lance un programme pris sur internet'],
+  [/\bbase64\s+(-d|-D|--decode)\b[^|]*\|\s*(ba|z)?sh\b|\b(powershell|pwsh)(\.exe)?(\s.*)?\s-e(nc?|ncodedcommand)?\s/i, 'lance un programme caché'],
 ];
+// Keys and passwords of this PC, outside the project.
+const KEYS = /[\\/]\.(ssh|aws|gnupg|kube|azure)([\\/]|$)|[\\/]\.(claude|codex|gemini)[\\/](.*[\\/])?[^\\/]*(credentials|auth|oauth)[^\\/]*$|[\\/](\.env(\.[^\\/]*)?|\.git-credentials|\.netrc|\.npmrc|pont-mcp\.json|(secrets?|credentials)\.json|id_(rsa|ed25519)|[^\\/]+\.(pem|pfx|p12|kdbx))$/i;
 const INSTALLS = /\b(npm|pnpm|yarn|bun)(\.cmd)?\s+(?:\S+\s+)*(-g|--global|global)\b|\b(winget|choco|scoop|brew|apt|apt-get)\s+(install|uninstall|remove|upgrade)\b/i;
 const REMOVES = /\b(uninstall|remove|rm|un)\b/i;
 const ERASES = /^\s*(rm|rmdir|rd|del|erase|Remove-Item|ri|unlink)\b/i;
 const WRITES = /\b(rm|rmdir|mv|cp|del|erase|move|copy|xcopy|robocopy|mkdir|md|touch|tee|ln|chmod|New-Item|Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|Rename-Item)\b|>/i;
-const DELETES = /\brm\s+(?:-\S+\s+)*-\w*r|\brm\s+.*--recursive|\bRemove-Item\b.*-Recurse|\b(rmdir|rd)\s+\/s|\bdel\s+(?:\/\S\s+)*\/s/i;
+const DELETES = /\bri\s.*-r|\bfind\s.*\s-delete\b|\bfind\s.*-exec(dir)?\s+rm\b|\brm\s+(?:-\S+\s+)*-\w*r|\brm\s+.*--recursive|\bRemove-Item\b.*-Recurse|\b(rmdir|rd)\s+\/s|\bdel\s+(?:\/\S\s+)*\/s/i;
 
 // The words of a command that look like paths, quotes removed.
 function words(command) {
   return (command.match(/"[^"]*"|'[^']*'|[^\s;|&<>()]+/g) || []).map((w) => w.replace(/^["']|["']$/g, ''));
 }
 
+const HOME = /^(~|\$\{?HOME\}?|(\$env:|\$\{?|%)(USERPROFILE|HOME|APPDATA|LOCALAPPDATA)[}%]?)(?=[\\/]|$)/i;
 // Outside the project (the PC's temporary folder and devices do not count).
 function isOutside(word, from, roots) {
   let p = word.replace(/^\/([a-z])(?=\/|$)/i, (_, d) => (process.platform === 'win32' ? `${d}:/` : `/${d}`));
-  if (/^(\$HOME|%USERPROFILE%|\$env:USERPROFILE|~)(?=[\\/]|$)/i.test(p)) p = p.replace(/^(\$HOME|%USERPROFILE%|\$env:USERPROFILE|~)/i, require('os').homedir());
+  if (HOME.test(p)) p = p.replace(HOME, require('os').homedir());
   else if (/^\/\w$/.test(p) || !(path.isAbsolute(p) || /^\.\.([\\/]|$)/.test(p))) return false;
   if (/^(\/dev\/|\/tmp(\/|$))/.test(p)) return false;
   const inside = (root) => { const rel = path.relative(root, path.resolve(from, p)); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
@@ -738,6 +743,7 @@ function askReason(command, from, roots = [from], open = []) {
   const text = String(command || '');
   if (INSTALLS.test(text) && (!open.length || REMOVES.test(text))) return 'installe ou enlève un programme sur le PC';
   for (const [re, why] of ASK_FIRST) if (re.test(text)) return why;
+  if (words(text).some((w) => KEYS.test(w.replace(/[\\/]+$/, '')) && isOutside(w, from, roots))) return 'lit des clés ou des mots de passe de ton PC';
   if (WRITES.test(text) && words(text).some((w) => isOutside(w, from, [...roots, ...open]))) return 'touche à des fichiers hors du projet';
   for (const part of text.split(/&&|\|\||[;\n]/)) {
     if (open.length && ERASES.test(part) && words(part).some((w) => isOutside(w, from, roots))) return 'supprime des fichiers hors du projet';

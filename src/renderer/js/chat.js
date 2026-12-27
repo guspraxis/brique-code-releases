@@ -185,7 +185,8 @@ function summary(items, me) {
   return said.join(' · ') || (acts ? count(acts, 'action') : '');
 }
 
-export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTakenBack }) {
+// calm(): true when it can be read less often (another conversation is in use beside it).
+export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTakenBack, calm = () => false }) {
   const list = h('div', { class: 'chat-list' });
   const live = h('div', { class: 'chat-live' });
   const writing = h('div', { class: 'chat-writing', hidden: true });
@@ -236,7 +237,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
         take(t, got);
       } catch { /* the agent was closed, or the PC is away: again soon */ }
     }
-    if (id === mine) timer = setTimeout(tick, session()?.status === 'busy' ? POLL_MS / 2 : POLL_MS);
+    if (id === mine) timer = setTimeout(tick, (session()?.status === 'busy' ? POLL_MS / 2 : POLL_MS) * (calm() ? 3 : 1));
   }
 
   function take(t, got) {
@@ -380,12 +381,13 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
   let loading = null;
   async function loadVersions() {
     if (loading) return;
-    const pid = state.project?.id;
+    const pid = session()?.meta.projectId;
+    if (!pid) return;
     loading = window.brique.versions.list(pid).then((r) => { versions = r.versions; if (id) draw(); }, () => {}).finally(() => { loading = null; });
   }
 
   function review(made, last) {
-    const pid = state.project.id;
+    const pid = session().meta.projectId;
     const total = (k) => made.reduce((n, v) => n + v[k], 0);
     const shown = h('div', { class: 'review-diff', hidden: true });
     const see = h('button', { class: 'btn small review-see', onclick: async () => {
@@ -536,7 +538,7 @@ export function chatView({ onTerminal, onFix, onAgain, onPlan, onKeepPlan, onTak
     return box;
   }
 
-  const off = window.brique.versions.onChanged((info) => { if (info?.projectId === state.project?.id && id) loadVersions(); });
+  const off = window.brique.versions.onChanged((info) => { if (id && info?.projectId === session()?.meta.projectId) loadVersions(); });
   const onVisible = () => { if (!document.hidden) tick(); };
   document.addEventListener('visibilitychange', onVisible);
   for (const old of known.keys()) if (!state.sessions.has(old)) known.delete(old);

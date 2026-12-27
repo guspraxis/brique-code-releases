@@ -73,6 +73,14 @@ const PATHS = {
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  columns: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="16" rx="1.5"/><rect x="16" y="4" width="5" height="16" rx="1.5"/>',
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+  brain: '<path d="M12 5C11 1.5 5 2.5 5 7c-3 1.5-3 7-1 8 0 5 5.5 6.5 8 3.5 2.5 3 8 1.5 8-3.5 2-1 2-6.5-1-8 0-4.5-6-5.5-7-2z"/><path d="M12 5v13.5M5 7c2.5 0 3.5 1.5 3 4M19 7c-2.5 0-3.5 1.5-3 4M4 15c2.5-1 4.5 0 5 2M20 15c-2.5-1-4.5 0-5 2"/>',
+  pin: '<path d="M9 3h6l-1 7 4 4H6l4-4z"/><path d="M12 14v7"/>',
+  bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 1H4z"/><path d="M10 21h4"/>',
+  live: '<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.5 4.5a10.6 10.6 0 0 0 0 15M19.5 4.5a10.6 10.6 0 0 1 0 15"/>',
+  minus: '<path d="M5 12h14"/>',
+  warn: '<path d="M12 4L2.5 20h19z"/><path d="M12 10v4.5M12 17.2h.01"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>',
 };
 

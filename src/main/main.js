@@ -675,7 +675,7 @@ app.whenReady().then(() => {
   setTimeout(() => updater.start(), 8000).unref();
 });
 
-// "Accès depuis la tablette" (remote.js): off until turned on in Comptes, remembered across restarts.
+// "Accès depuis la tablette" (remote.js): off until turned on in Réglages, remembered across restarts.
 function startRemote() {
   remote = new RemoteServer({
     appDir: app.getAppPath(),

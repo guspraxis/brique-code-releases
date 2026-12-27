@@ -1,10 +1,11 @@
 // Brique window: routing between Home, a project's workspace and the AI accounts page.
 import { initUpdates } from './update-ui.js';
 import { h, icon, toast, modal } from './ui.js';
-import { state, update, subscribe, setGameOpener } from './store.js';
+import { state, update, subscribe, setVue } from './store.js';
 import { writeData, setTrust, claimShown, sizeOf, setAgentSize } from './xterms.js';
 import { askAgent, initTeam, adoptRunning } from './agents.js';
 import { renderHome } from './home.js';
+import { renderDirect } from './direct.js';
 import { renderWorkspace, PAGES } from './workspace.js';
 import { initPalette } from './help.js';
 import { initSidebar } from './sidebar.js';
@@ -44,11 +45,12 @@ function route() {
 
 function page() {
   if (state.view === 'workspace' && state.project) return renderWorkspace(app, { top, share: shareGame });
+  if (state.view === 'direct') return renderDirect(app, { top, openTalk });
   if (state.view === 'accounts') return renderConnexions(app);
   if (state.view === 'settings') return renderSettings(app);
   if (state.view === 'skills' && !window.brique.web) return renderSkills(app);
   if (state.view === 'setup') return renderSetup(app, { done: () => update({ view: state.project ? 'workspace' : 'home' }) });
-  return renderHome(app, { openProject });
+  return renderHome(app, { openProject, openTalk });
 }
 
 function viewKey() {
@@ -74,12 +76,13 @@ export async function openProject(project, { firstPrompt = null, ready = true } 
   }
 }
 
-// One conversation, of any project.
-export async function openTalk(projectId, id) {
+// One conversation, of any project. look: how to show it (store.js vue).
+export async function openTalk(projectId, id, look = null) {
   if (state.project?.id !== projectId) {
     const p = (await window.brique.projects.list()).find((x) => x.id === projectId);
     if (p) await openProject(p, { ready: false });
   }
+  if (look) setVue(look);
   if (state.project?.id === projectId) update({ view: 'workspace', tab: 'swarm', nouvelle: false, maximizedId: null, ...(state.sessions.has(id) ? { focusedId: id } : {}) });
 }
 
@@ -167,14 +170,12 @@ function wireEvents() {
 
 async function init() {
   wireEvents();
-  initSidebar(document.getElementById('sidebar'), { openProject, openTalk, openMission });
-  initHud(document.getElementById('hud'));
+  initSidebar(document.getElementById('sidebar'), { openProject, openTalk });
+  initHud(document.getElementById('hud'), { openTalk, openMission });
   initUpdates();
   initAsks();
   // « Versions »: the history of the code stopped saving (Git refused): said once, the person can look in Historique.
   window.brique.versions?.onError?.(({ name, message }) => toast(`Historique de « ${name} » : la dernière version n’a pas pu être gardée (${message}). Tes fichiers sont intacts ; Brique réessaiera à la prochaine tâche.`, 'error', 12000));
-  const openById = async (id) => { const p = (await window.brique.projects.list()).find((x) => x.id === id); if (p) await openProject(p); };
-  setGameOpener(openById);
   initTeam();
   initVoice();
   initDeleteGame();
@@ -191,5 +192,5 @@ async function init() {
   route();
 }
 
-window.__brique = { state, update, openProject, termSize: sizeOf };
+window.__brique = { state, update, openProject, openTalk, termSize: sizeOf };
 init();

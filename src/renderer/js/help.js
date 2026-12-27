@@ -10,8 +10,10 @@ import { folderWindow, readFolders } from './lieu-ui.js';
 
 const GLOSSARY = [
   ['IA', 'Claude Code, Codex, Antigravity… Chacune travaille dans ton projet avec ton abonnement. Une IA peut en lancer d’autres pour l’aider : ses aides.'],
-  ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. « Terminaux », en haut, les montre toutes côte à côte.'],
-  ['Mémoire commune', 'Onglet Mémoire : tes règles, ce que les IA ont appris et ce qui a déjà été fait. Brique le rappelle à la bonne IA au bon moment.'],
+  ['Projets', 'L’accueil : tous tes projets, leurs IA ouvertes, où en est leur plan. Le menu « … » épingle, renomme ou supprime.'],
+  ['En direct', 'Les conversations de tous tes projets, côte à côte. Tu lis et tu réponds sans changer de page.'],
+  ['Conversation', 'L’onglet où tu parles à une IA : ta demande, ce qu’elle fait, sa réponse, les fichiers changés. En haut à droite : toutes côte à côte, une seule, ou les vrais terminaux.'],
+  ['Cerveau', 'Tout ce que Brique sait du projet : ses fichiers, tes règles, ce que les IA ont appris et ce qui a été fait. En onglet, ou à côté de ton travail avec Ctrl + B.'],
   ['Version', 'Une photo de tes fichiers, prise après chaque tâche. Tu peux y revenir depuis l’onglet Historique.'],
   ['Clé API', 'Le mot de passe d’un service (ElevenLabs, OpenAI…) pour ton projet. Rangée dans Connexions › Clés : ton projet s’en sert, tes IA ne la voient pas.'],
   ['MCP', 'Le « câble » qui laisse tes IA parler à Brique : savoir qui fait quoi, te poser une question.'],
@@ -20,6 +22,7 @@ const GLOSSARY = [
 
 const SHORTCUTS = [
   ['Ctrl + N', 'Nouvelle conversation'],
+  ['Ctrl + B', 'Ouvrir ou fermer le cerveau à côté'],
   ['Ctrl + K', 'Tout retrouver : projet, page, fichier, dossier du PC, phrase dite à une IA'],
   ['F8', 'Parler au lieu d’écrire (dictée)'],
   ['Entrée / Maj + Entrée', 'Envoyer / aller à la ligne'],
@@ -97,9 +100,10 @@ export async function openPalette() {
   try { games = await window.brique.projects.list(); } catch { /* none */ }
   const go = (changes) => () => update(changes);
   const items = [
-    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ memoire: 'Mémoire · ', historique: 'Historique · ' }[p.in] || ''}${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
+    ...(state.project ? pages.map((p) => ({ label: p.label, hint: `${{ cerveau: 'Cerveau · ', historique: 'Historique · ' }[p.in] || ''}${state.project.name}`, icon: p.icon, run: go({ view: 'workspace', tab: p.id }) })) : []),
     ...games.map((g) => ({ label: g.name, hint: 'Ouvrir ce projet', icon: 'folder', run: () => window.__brique.openProject(g) })),
-    { label: 'Accueil', hint: 'Tes projets', icon: 'home', run: go({ view: 'home' }) },
+    { label: 'Projets', hint: 'L’accueil', icon: 'home', run: go({ view: 'home' }) },
+    { label: 'En direct', hint: 'Toutes tes conversations côte à côte', icon: 'live', run: go({ view: 'direct' }) },
     { label: 'Connexions', hint: 'Tes IA, GitHub, tes services, tes clés', icon: 'plug', run: go({ view: 'accounts' }) },
     ...(window.brique.web ? [] : [
       { label: 'GitHub', hint: 'Connexions · ton compte', icon: 'branch', run: go({ view: 'accounts', branche: 'github' }) },

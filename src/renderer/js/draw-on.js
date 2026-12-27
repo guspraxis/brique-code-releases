@@ -5,8 +5,7 @@ import { state, onGameLeft } from './store.js';
 const RED = '#ff2d2d';
 
 // image: a data: address. onDone(file, text) gets the drawn picture, saved in the project; it answers false to keep the window open.
-export function drawOn(image, { title = 'Entoure ce qui ne va pas', placeholder = null, action = 'Demander', onDone }) {
-  const pid = state.project.id;
+export function drawOn(image, { projectId: pid = state.project.id, title = 'Entoure ce qui ne va pas', placeholder = null, action = 'Demander', onDone }) {
   const canvas = h('canvas', { class: 'draw-canvas' });
   const pen = canvas.getContext('2d');
   const picture = new Image();

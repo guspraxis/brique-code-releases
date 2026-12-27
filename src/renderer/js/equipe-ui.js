@@ -1,12 +1,13 @@
 // « Orchestrateur »: the helpers at work for the conversation shown, above the request bar.
 import { h } from './ui.js';
-import { projectSessions, update } from './store.js';
+import { state, update } from './store.js';
 import { hasTrustPrompt, answerTrust } from './xterms.js';
 
 export const TAILLE = { petite: 'Petite', moyenne: 'Moyenne', grosse: 'Grosse', enorme: 'Énorme' };
 const tagOf = (meta) => `${meta.agentId}-${meta.number}`;
-export const helpersOf = (s) => projectSessions().filter((x) => x.meta.taille && x.meta.chef === tagOf(s.meta) && x.status !== 'exited');
-export const chiefOf = (s) => (s.meta.taille ? projectSessions().find((x) => tagOf(x.meta) === s.meta.chef && x.status !== 'exited') : null) || null;
+const beside = (s) => [...state.sessions.values()].filter((x) => x.meta.kind === 'agent' && x.meta.projectId === s.meta.projectId && x.status !== 'exited').sort((a, b) => a.meta.number - b.meta.number);
+export const helpersOf = (s) => beside(s).filter((x) => x.meta.taille && x.meta.chef === tagOf(s.meta));
+export const chiefOf = (s) => (s.meta.taille ? beside(s).find((x) => tagOf(x.meta) === s.meta.chef) : null) || null;
 
 export function helperSays(s) {
   if (hasTrustPrompt(s.id)) return ['yellow pulse', 'attend ton accord'];

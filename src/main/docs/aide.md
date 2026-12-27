@@ -6,22 +6,29 @@ Le mode d'emploi de l'app, pour répondre à la personne.
 
 - **Bien démarrer** : au premier lancement, 5 étapes : ton PC, ton IA, GitHub et la dictée (facultatifs), prêt. On le revoit avec « Vérifier
   mon installation » sur l'accueil.
-- **Accueil** : écris ta demande et envoie. Au-dessus, choisis où l'IA travaille : « Nouveau dossier » (créé à ton premier
+- **Projets** (l'accueil) : écris ta demande et envoie. Au-dessus, choisis où l'IA travaille : « Nouveau dossier » (créé à ton premier
   message, pas avant), « Dossier du PC » ou « Dépôt GitHub ». L'IA sait toujours où elle est.
 - **Dossier du PC** : pour un projet que tu as déjà. Brique trouve tout seul les projets de code de ton PC, le dernier
   utilisé en premier : tape un bout du nom, ou « Parcourir ». Tu peux aussi déposer un dossier sur l'accueil. Il reste à sa place, et Brique ne change aucun de tes
   fichiers : il ajoute les siens (.brique, brique.json, le plan, la mémoire), cachés de ton Git. Il trouve tout seul la
   commande des tests. « Retirer de Brique » l'enlève de la liste ; coche la case pour mettre aussi le dossier à la Corbeille.
-- **À gauche** : tes projets, et sous celui qui est ouvert ses conversations. « Nouvelle conversation » (Ctrl+N) : écris
-  ta demande, l'IA choisie sous le texte démarre avec. Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime. En bas, « Connexions », « Skills », « Réglages » et « Aide ». Un point jaune sur « Connexions » : quelque chose t'y attend.
-- **En haut** : le nom du projet et ses onglets. « Lancer » démarre le site ou l'app.
+- **Mes projets**, dessous : une fiche par projet, avec ses conversations ouvertes, où en est son plan et un bouton vers son
+  cerveau. Celui qui attend ta réponse passe devant. « … » l'épingle en haut, le renomme, ouvre son dossier ou le supprime.
+- **En direct** : les conversations de tous tes projets, côte à côte. Tu lis et tu réponds sans changer de page.
+- **À gauche** : « Nouvelle conversation » (Ctrl+N), la recherche, « Projets » et « En direct », avec dessous les IA des autres
+  projets qui t'attendent, travaillent ou ont fini. Puis tes projets récents, et sous celui qui est ouvert ses conversations.
+  Une conversation fermée reste dans la liste : un clic la rouvre en entier. Passe la souris dessus : la poubelle la supprime.
+  En bas, « Connexions », « Skills », « Réglages » et « Aide ». Un point jaune sur « Connexions » : quelque chose t'y attend.
+- **En haut** : le nom du projet et ses onglets. À droite, dans « Conversation », trois affichages : toutes côte à côte, une
+  seule, ou les vrais terminaux. Le bouton cerveau (Ctrl+B) garde le cerveau à côté de ton travail. « Lancer » démarre le site ou l'app.
 - **Tout en bas** : ce que font tes IA, où en est Autopilot, ce qui attend ton avis, le dossier du projet (un clic l'ouvre),
-  GitHub, et ce qu'il reste de chaque abonnement. Chaque élément se clique.
+  GitHub, ce qu'il reste de chaque abonnement, et « Activité » : ce qui s'est passé depuis l'ouverture. Chaque élément se clique.
 - **Conversation** : ta demande, chaque chose que fait l'IA (clique une ligne pour le détail), sa réponse, puis les fichiers
   modifiés, avec « Voir les changements », « Corriger » et « Annuler ». Sa réponse s'affiche pendant qu'elle l'écrit. Si elle
   te pose une question, les boutons sont là, et tu peux dire non avec un mot : elle le lit.
-  « Arrêter » l'interrompt. Pour Claude, Codex, Antigravity et OpenCode ; Gemini montre son terminal. « Terminaux »,
-  en haut, montre toutes les IA côte à côte.
+  « Arrêter » l'interrompt. Pour Claude, Codex, Antigravity et OpenCode ; Gemini montre son terminal.
+  Dès qu'un projet a deux conversations, elles sont côte à côte, chacune avec sa zone d'écriture, son modèle et ses droits.
+  Le « + » à droite en ouvre une autre. Les flèches en haut d'une colonne la mettent seule, en grand.
   Quand l'IA ouvre ton site pour l'essayer, **« Ce que voit l'IA »** s'affiche à droite : la photo, ce qu'elle a fait et les
   erreurs. Un clic agrandit la photo.
   Sous la réponse, clique la durée pour voir où le temps est passé. Dans « … » : « Faire relire par une autre IA »
@@ -61,11 +68,15 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   - **À valider** : ce que chaque IA a fait dans sa copie, à voir, ajouter ou refuser, et le bouton des tests.
   - **GitHub** : mettre ton projet en ligne.
 - **« … » à droite des onglets** : la pause, les équipes, « La main partout », le partage.
-- **Mémoire** : tes règles et les fiches des IA, puis la carte du projet.
+- **Cerveau** (sur le PC) : tout ce que Brique sait du projet.
+  - **Vue d'ensemble** : les fichiers, les fiches et les demandes, avec leurs liens et ce que les IA touchent en ce moment.
+    Clique un point, ou cherche-le : tu vois à quoi il est relié, et « En parler à l'IA » l'écrit dans ta demande.
   - **Carte** : les parties du projet et qui a besoin de qui, avec les IA qui y travaillent. Clique sur une partie pour voir
     ses fichiers et sa fiche. En rouge : deux IA sur le même fichier. « Fichiers » montre tout le détail : molette pour zoomer, double clic pour ouvrir. « Dossier de la mémoire »
     s'ouvre aussi dans Obsidian (« Ouvrir un dossier comme coffre »).
-  - **Cerveau** (sur le PC) : les fichiers, les fiches et les demandes sur une seule carte, avec leurs liens.
+  - **Règles et fiches** : tes règles, ce que les IA ont appris et ce qui a été fait.
+  - **Contrôle** : lancer les tests, ce qui est à revoir dans la mémoire, ce que les IA reçoivent au départ, et un résumé à
+    passer à une nouvelle conversation.
 - **Tokens** : ce qu'une commande affiche pour rien (tests réussis, barres de progression) est raccourci avant d'aller à Claude. Les
   erreurs et les fichiers restent entiers.
 - **Skills** : une façon de faire, écrite une fois, que toutes tes IA ont dans tous tes projets. Écris-la, prends-la sur GitHub ou
@@ -108,7 +119,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   réussis », « Vu dans l'aperçu », ou « Rien n'a été testé » avec un bouton « Faire tester ».
 - **Ce qu'elle fait sans te demander** : le menu à côté, le même pour toutes les IA. « Demander » : un oui avant chaque
   changement. « Plan » : elle propose un plan sans rien changer, puis « Faire ce plan ». « Auto » (conseillé) : elle
-  travaille seule et ne demande que pour le risqué (sortir du dossier, supprimer beaucoup, publier). « Bypass » : elle ne
+  travaille seule et ne demande que pour le risqué (sortir du dossier, lire tes clés, supprimer beaucoup, publier). « Bypass » : elle ne
   demande plus rien. Il se change même pendant qu'elle travaille (Gemini : seulement avant de lancer).
   La première fois, Codex te demande d'accepter son garde-fou : dis oui.
 - **Valider un visuel** : pour un nouvel écran ou un nouveau style, l'IA te montre d'abord une maquette. Clique dedans, regarde-la
@@ -139,7 +150,7 @@ Le mode d'emploi de l'app, pour répondre à la personne.
   plus ». Tu peux modifier le plan quand tu veux.
 - **Entre elles** : les IA peuvent s'envoyer de courts messages et se demander un avis. Elles ne reçoivent d'ordres que de
   toi.
-- **Mémoire commune** (onglet Mémoire) : la même pour toutes les IA, en direct.
+- **Mémoire commune** (onglet Cerveau) : la même pour toutes les IA, en direct.
   - **Tes règles** : ce que tes IA doivent toujours faire, ou jamais. Écris-les là, ou dis-le à une IA : elle la note.
     Si tu dis « toujours », « jamais » ou « arrête de… », Brique te propose d'en faire une règle. Rien n'est gardé sans toi.
   - **Fiches** : ce que les IA savent de chaque partie, les choix et les pièges. Tu peux les corriger. Brique signale

@@ -1,4 +1,4 @@
-// UI test: a mission of Autopilot goes to its end, and says when it waits for the person. Then the project's brain.
+// UI test: a mission of Autopilot goes to its end, and says when it waits for the person. Then the summary to pass on.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(150); } return false; };
@@ -81,27 +81,17 @@
   button('Voir la mission')?.click();
   check(await until(() => b.state.tab === 'game' && !document.querySelector('.modal')), 'opens the mission');
 
-  b.update({ tab: 'memory' });
-  // « Cerveau »: opens, explains the project, closes with Échap.
-  const { openIntelligence } = await import('./js/intelligence.js');
-  openIntelligence();
-  check(await until(() => document.querySelector('.bc-dialog [data-action="learn"]')), 'the brain');
-  document.querySelector('.bc-dialog [data-action="learn"]')?.click();
-  check(await until(() => /fichier/.test(document.querySelector('.bc-focus')?.textContent)), 'what the project is made of');
-  // A summary that could not go to an AI is still there the next time.
-  const brain = (action) => document.querySelector(`.bc-dialog [data-action="${action}"]`);
-  brain('tab-1').click();
-  document.querySelector('.bc-dialog textarea').value = 'Résumé à garder';
-  const who = document.querySelector('.bc-dialog textarea + select');
+  // « Contrôle »: a summary that could not go to an AI is still there the next time.
+  b.update({ tab: 'check' });
+  check(await until(() => document.querySelector('.check-send')), 'the summary');
+  document.querySelector('.check textarea').value = 'Résumé à garder';
+  const who = document.querySelector('.check textarea + .row select');
   who.append(new Option('Absente', 'absente'));
   who.value = 'absente';
-  brain('send').click();
-  check(await until(() => !document.querySelector('.bc-dialog') && document.body.textContent.includes('Ton texte est gardé')), 'says that it did not go');
-  [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Cerveau').click();
-  await until(() => brain('tab-1'));
-  brain('tab-1')?.click();
-  check(document.querySelector('.bc-dialog textarea')?.value === 'Résumé à garder', 'its text is kept');
-  document.querySelector('.bc-dialog [data-action="close"]')?.click();
-  check(await until(() => !document.querySelector('.bc-dialog')), 'closed');
+  document.querySelector('.check-send').click();
+  check(await until(() => document.body.textContent.includes('Ton texte est gardé')), 'says that it did not go');
+  b.update({ tab: 'brain' });
+  b.update({ tab: 'check' });
+  check(await until(() => document.querySelector('.check textarea')?.value === 'Résumé à garder'), 'its text is kept');
   return { ok: errors.length === 0, errors };
 })()

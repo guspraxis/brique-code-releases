@@ -1,5 +1,5 @@
 // API keys the person types in Brique (Gemini, Anthropic), encrypted
-// with the OS account (Electron safeStorage). Some are shown only once (the Creator Hub's Open Cloud key): the file is
+// with the OS account (Electron safeStorage). Some are shown only once: the file is
 // written whole and atomically with a copy (json-file.js), a broken one comes back from its copy, and a file another
 // program holds is never written over (the change is refused and said, every key kept).
 const fs = require('fs');

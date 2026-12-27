@@ -84,7 +84,7 @@ export function renderSettings(root) {
         h('div', {}, h('button', { class: 'btn small danger', onclick: () => window.brique.deconnecter() }, 'Déconnecter cet appareil')));
       return;
     }
-    try { s = s || await window.brique.remote.status(); } catch (err) { s = { on: false, devices: [], addresses: [] }; }
+    try { s = s || await window.brique.remote.status(); } catch { s = { on: false, devices: [], addresses: [] }; }
     const act = (fn, done) => async () => {
       try { renderRemote(await fn()); if (done) toast(done, 'ok'); } catch (err) { toast(err.message, 'error'); }
     };

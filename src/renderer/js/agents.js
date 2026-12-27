@@ -296,7 +296,7 @@ export async function askAgent(text, { sessionId = null, agentId = null, fresh =
   update({ ...(stay ? {} : { tab: 'swarm' }), focusedId: target.id, sessions: state.sessions });
   if (stay) return true;
   // The conversation shows it by itself.
-  if (vue() === 'conversation' && readable(target)) return true;
+  if (vue() !== 'terminal' && readable(target)) return true;
   if (res.status !== 'ready' || res.ahead > 0) toast(`Demande envoyée à ${target.meta.name} dès qu’elle est prête.`);
   else toast(`Demande envoyée à ${target.meta.name} #${target.meta.number}.`, 'ok');
   return true;

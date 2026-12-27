@@ -1,5 +1,5 @@
-// « Supprimer ce projet » (the « … » menu of a game card on the home page) and « Vider l’historique ». What goes is moved
-// to the Windows Recycle Bin, so the person can get it back (src/main/delete-game.js).
+// The « … » menu of a project (pinned on top, renamed, its folder, deleted) and « Vider l’historique ». What goes is moved to
+// the Windows Recycle Bin, so the person can get it back (src/main/delete-game.js).
 import { h, icon, toast, modal } from './ui.js';
 import { state, update } from './store.js';
 import { disposeTerm } from './xterms.js';
@@ -40,7 +40,13 @@ function toggleMenu(anchor, project) {
     const now = anchor.getBoundingClientRect();
     if (Math.abs(now.top - r.top) > 4 || Math.abs(now.left - r.left) > 4) close();
   };
+  const act = (name, label, run) => h('button', { role: 'menuitem', onclick: () => { close(); run(); } }, icon(name), label);
+  const on = isPinned(project.id);
   const menu = h('div', { class: 'game-menu', role: 'menu' },
+    act('pin', on ? 'Ne plus épingler' : 'Épingler en haut', () => pin(project.id, !on)),
+    act('pencil', 'Renommer', () => rename(project)),
+    window.brique.web ? null : act('folder', 'Ouvrir le dossier', () => window.brique.projects.reveal(project.id).catch((err) => toast(err.message, 'error'))),
+    h('hr'),
     h('button', { class: 'danger', role: 'menuitem', onclick: () => { close(); confirmRemove(project); } }, icon('trash'), project.linked ? 'Retirer de Brique' : 'Supprimer ce projet'));
   document.body.append(menu);
   const r = anchor.getBoundingClientRect();
@@ -56,6 +62,31 @@ function toggleMenu(anchor, project) {
   document.addEventListener('keydown', onKey);
   document.addEventListener('scroll', onScroll, true);
   window.addEventListener('resize', close);
+}
+
+// The projects kept on top, on this device.
+const PINS = 'brique-epingles';
+const pins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || []; } catch { return []; } };
+export const isPinned = (id) => pins().includes(id);
+function pin(id, on) {
+  try { localStorage.setItem(PINS, JSON.stringify([...pins().filter((x) => x !== id), ...(on ? [id] : [])])); } catch { toast('Enregistrement impossible sur cet appareil.', 'error'); return; }
+  update({ projets: true });
+}
+
+function rename(project) {
+  const name = h('input', { class: 'input', value: project.name, maxlength: 60, 'aria-label': 'Nom du projet', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
+  const m = modal({
+    title: 'Renommer ce projet', body: [name, h('small', { class: 'faint' }, 'Le nom change dans Brique. Le dossier garde le sien.')],
+    footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn subtle', onclick: () => m.close() }, 'Annuler'), h('button', { class: 'btn primary rename-yes', onclick: save }, 'Renommer')],
+  });
+  name.select();
+  async function save() {
+    try {
+      const now = await window.brique.projects.update(project.id, { name: name.value });
+      m.close();
+      update({ projets: true, ...(state.project?.id === now.id ? { project: { ...state.project, name: now.name } } : {}) });
+    } catch (err) { toast(err.message, 'error'); }
+  }
 }
 
 // Says exactly what goes before anything moves; the game's agents are stopped first (by the PC).

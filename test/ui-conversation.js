@@ -92,9 +92,9 @@
   hit()?.click();
   check(await until(() => b.state.project?.id === project.id && all('.me').length), 'its conversation opens');
 
-  await click('.look-btn');
+  await click('.look-btn[data-vue=terminal]');
   check(await until(() => $('.pane .xterm-rows')) && $('.chat').style.display === 'none', 'its terminal');
-  await click('.look-btn');
+  await click('.look-btn[data-vue=conversation]');
   check(await until(() => $('.chat').style.display !== 'none' && all('.me').length), 'and back');
 
   // An AI Brique cannot read keeps its terminal, alone.

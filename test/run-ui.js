@@ -277,6 +277,7 @@ const tests = [
   { name: 'tabs', script: 'ui-onglets.js' },
   { name: 'chat screen', script: 'ui-conversation.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'requests', script: 'ui-demandes.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
+  { name: 'workspace', script: 'ui-espace.js', conversation: true, vue: '', configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
   { name: 'new conversation', script: 'ui-depart.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' }, envFor: showsMockUp, after: talkInBin },
   { name: 'ready ahead', script: 'ui-avance.js', env: { BRIQUE_AVANCE: '1' } },
   { name: 'live', script: 'ui-direct.js', conversation: true, configDir: true, env: { BRIQUE_FAKE_FIL: '1' } },
@@ -376,7 +377,7 @@ function scriptFile(t, root) {
   const file = path.join(__dirname, t.script);
   const out = path.join(root, t.script);
   // Most tests look at the terminals themselves.
-  const head = (t.conversation ? '' : "localStorage.setItem('brique-vue', 'terminal');\n") + Object.entries(t.data || {}).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};\n`).join('');
+  const head = `localStorage.setItem('brique-vue', '${t.vue ?? (t.conversation ? 'conversation' : 'terminal')}');\n` + Object.entries(t.data || {}).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};\n`).join('');
   fs.writeFileSync(out, head + fs.readFileSync(file, 'utf8'));
   return out;
 }
